@@ -40,6 +40,10 @@ pub fn settings_mark() {
 
 /// Library filters. At most four choices; none selected means everything.
 pub const KINDS: [&str; 3] = ["Playlists", "Albums", "Artists"];
+/// What can be taken out of the column: the places above the library, and what the library lists.
+/// The library itself and the settings always stay.
+pub const PANEL_PLACES: [&str; 4] = ["Search", "Recents", "Local files", "Themes"];
+pub const PANEL_KINDS: [&str; 4] = ["Liked Songs", "Playlists", "Albums", "Artists"];
 /// Height of an entry in the column: with its cover, as a line of text, and as a cover in the rail.
 const ITEM: f32 = 46.;
 const LINE: f32 = 30.;
@@ -136,6 +140,16 @@ fn fits(i: &LibraryItem, kind: usize) -> bool {
         1 => i.kind == Album,
         2 => i.kind == Artist,
         _ => false,
+    }
+}
+/// The name in [`PANEL_KINDS`] of what an entry is.
+fn panel_kind(i: &LibraryItem) -> Option<&'static str> {
+    match i.kind {
+        LibraryKind::LikedSongs => Some("Liked Songs"),
+        LibraryKind::Playlist => Some("Playlists"),
+        LibraryKind::Album => Some("Albums"),
+        LibraryKind::Artist => Some("Artists"),
+        LibraryKind::Other => None,
     }
 }
 /// The later of the days an entry was played and saved.
@@ -266,7 +280,9 @@ impl Desk {
                 .collect();
             filter(held.iter(), kind, &q, sort)
         } else {
-            filter(all, kind, &q, sort)
+            // What was taken out of the column is still found there, and shown by its own filter.
+            let whole = search || kind.is_some_and(|k| self.panel_hides(KINDS[k]));
+            filter(all.filter(|i| whole || !panel_kind(i).is_some_and(|k| self.panel_hides(k))), kind, &q, sort)
         };
         let items = Rc::new(items);
         self.v.found[slot] = Some(Found { page, pages, kind, sort, q, items: items.clone() });
@@ -282,6 +298,36 @@ impl Desk {
             (Icon::Palette, "Themes", Route::Themes),
             (Icon::Books, "Library", Route::library()),
         ]
+    }
+    /// Whether the listener took this out of the column, see [`PANEL_PLACES`] and [`PANEL_KINDS`].
+    pub fn panel_hides(&self, name: &str) -> bool {
+        self.extra.panel_hidden.iter().any(|h| h == name)
+    }
+    /// Takes this out of the column or puts it back. `None` puts everything back.
+    pub fn panel_flip(&mut self, name: Option<&str>) {
+        match name {
+            Some(name) if !self.panel_hides(name) => {
+                self.extra.panel_hidden.push(name.into());
+                // Its filter leaves with it.
+                self.v.kind = self.v.kind.filter(|k| KINDS[*k] != name)
+            }
+            Some(name) => self.extra.panel_hidden.retain(|h| h != name),
+            None => self.extra.panel_hidden.clear(),
+        }
+        self.v.found = Default::default();
+        self.save()
+    }
+    /// The places that are left in the column, with what [`sidebar_index`] says about them.
+    fn panel_places(&self) -> Vec<(usize, Icon, &'static str, Route)> {
+        let all = self.places().into_iter().enumerate();
+        all.filter(|(_, p)| PANEL_PLACES.contains(&p.1) && !self.panel_hides(p.1)).map(|(n, (i, label, route))| (n, i, label, route)).collect()
+    }
+    /// A right click on the column where no entry has a menu of its own opens the choice of what is in it.
+    /// It comes after everything else there.
+    pub fn panel_menu(&mut self, ui: &mut Ui, a: Rect) {
+        if ui.ctx.input.secondary_clicked && self.v.menu.is_none() && self.over(ui, a) {
+            self.popup(ui.ctx, Menu::SidePanel)
+        }
     }
     /// The page with the listener's own files, not the downloads it shares a place with.
     pub fn go_local(&mut self) {
@@ -396,9 +442,11 @@ impl Desk {
         let tall = a.height() >= TALL;
         let round = self.nested(8., PLACE);
         let mut y = if tall { 8. } else { 10. };
+        let places = self.panel_places();
+        let count = places.len() as f32;
         if tall {
-            self.place_rows(ui, sub(a, 8., y, a.width() - 16., PLACE * 4.));
-            y += PLACE * 4. + 8.;
+            self.place_rows(ui, sub(a, 8., y, a.width() - 16., PLACE * count), &places);
+            y += if places.is_empty() { 0. } else { PLACE * count + 8. };
             let b = sub(a, 8., a.height() - PLACE - 8., a.width() - 16., PLACE);
             let on = self.route == Route::Settings;
             let t = ui.ctx.animate_bool(ui.make_id("settings-on"), on, Tuning::SNAP).clamp(0., 1.);
@@ -406,11 +454,10 @@ impl Desk {
             if place(ui, b, round, Icon::Gear, "Settings", on) {
                 self.visit(Route::Settings)
             }
-        } else {
-            let places = [1, 2, 3, 4].map(|n| self.places()[n].clone());
+        } else if !places.is_empty() {
             let at = sidebar_index(&self.route);
-            let cell = (w - 12.) / 4.;
-            for (n, (i, label, route)) in places.into_iter().enumerate() {
+            let cell = (w - 4. * (count - 1.)) / count;
+            for (n, (_, i, label, route)) in places.iter().cloned().enumerate() {
                 let c = sub(a, 16. + n as f32 * (cell + 4.), y, cell, 48.);
                 let (r, h) = hit(ui, label, c, tr(label));
                 let t = ui.ctx.animate_bool(r.id.with("on"), at == sidebar_index(&route), Tuning::SNAP);
@@ -424,8 +471,10 @@ impl Desk {
             }
             y += 56.
         }
-        ui.painter().fill(sub(a, 16., y, w, 1.), 0., Color::white(0.1));
-        y += LIBRARY_GAP - 8.;
+        if !places.is_empty() {
+            ui.painter().fill(sub(a, 16., y, w, 1.), 0., Color::white(0.1));
+            y += LIBRARY_GAP - 8.
+        }
         // The name of the list is a place too, the whole library on a page.
         let b = sub(a, 8., y, a.width() - 16., PLACE);
         let whole = self.route == Route::library();
@@ -437,7 +486,8 @@ impl Desk {
         y += PLACE + 6.;
         let kinds = self.kinds(ui, sub(a, 16., y, w, 28.));
         let bottom = a.bottom() - if tall { PLACE + 12. } else { 0. };
-        self.items(ui, Rect { min: vec2(a.left(), a.top() + y + 8. + kinds), max: vec2(a.right(), bottom) }, false)
+        self.items(ui, Rect { min: vec2(a.left(), a.top() + y + 8. + kinds), max: vec2(a.right(), bottom) }, false);
+        self.panel_menu(ui, a)
     }
     /// The name of the library, its search, order and the plus. The search opens in this line: the
     /// name leaves to the left, the magnifier goes after it and becomes the cross that ends the
@@ -472,12 +522,16 @@ impl Desk {
     }
     /// The places as lines. The mark of the open one slides from line to line, and to the library
     /// below them.
-    fn place_rows(&mut self, ui: &mut Ui, a: Rect) {
+    fn place_rows(&mut self, ui: &mut Ui, a: Rect, places: &[(usize, Icon, &'static str, Route)]) {
         // A folder has a line of its own in the list.
-        let at = sidebar_index(&self.route).filter(|n| (1..5).contains(n) || self.route == Route::library());
+        let at = if self.route == Route::library() {
+            Some(places.len())
+        } else {
+            sidebar_index(&self.route).and_then(|n| places.iter().position(|p| p.0 == n))
+        };
         let last = ui.make_id("place-last");
         if let Some(n) = at {
-            ui.ctx.set(last, (n - 1) as f32 * PLACE + if n == 5 { LIBRARY_GAP } else { 0. })
+            ui.ctx.set(last, n as f32 * PLACE + if n == places.len() && n > 0 { LIBRARY_GAP } else { 0. })
         }
         let to: f32 = ui.ctx.get(last);
         let y = ui.ctx.animate(ui.make_id("place-at"), to, Tuning::SNAP);
@@ -485,8 +539,8 @@ impl Desk {
         let mark = sub(a, 0., y, a.width(), PLACE);
         let round = self.nested(8., PLACE);
         ui.painter().fill(mark, round, accent_color().fade(0.16 * shown));
-        for (n, (i, label, route)) in self.places().into_iter().enumerate().take(5).skip(1) {
-            if place(ui, sub(a, 0., (n - 1) as f32 * PLACE, a.width(), PLACE), round, i, label, at == Some(n)) {
+        for (n, (_, i, label, route)) in places.iter().cloned().enumerate() {
+            if place(ui, sub(a, 0., n as f32 * PLACE, a.width(), PLACE), round, i, label, at == Some(n)) {
                 self.visit(route)
             }
         }
@@ -557,6 +611,7 @@ impl Desk {
         }
         // Next to the column, or it would cover what it sorts.
         let at = (!self.v.rail && !css::studio()).then(|| vec2(self.v.library_edge.right(), anchor.top()));
+        let mut customize = false;
         rust_glass::widgets::popup::popup_at(ctx, Self::sort_id(), anchor, at, 208., |ui| {
             let title = |ui: &mut Ui, s: &str| {
                 let a = row(ui, 28.);
@@ -578,17 +633,29 @@ impl Desk {
                     }
                 }
             }
+            if !css::studio() {
+                customize = ui.add(MenuItem::new(tr("Customize panel")).icon(Icon::Sliders)).clicked()
+            }
             if before != (self.extra.library_sort, self.extra.library_view) {
                 self.save()
             }
-        })
+        });
+        if customize {
+            ctx.set_popup(Self::sort_id(), false);
+            self.popup(ctx, Menu::SidePanel)
+        }
     }
     /// Filters for the kinds the library has, in as many lines as they need. Returns their height.
     pub fn kinds(&mut self, ui: &mut Ui, a: Rect) -> f32 {
         let size = 12.5;
         // The chosen one stays even when nothing is left of its kind, so it can be turned off.
         let all = self.library();
-        let shown: Vec<usize> = (0..KINDS.len()).filter(|k| self.v.kind == Some(*k) || all.iter().any(|i| fits(i, *k))).collect();
+        // The page of the library has all kinds, and these filters above it while the column is folded.
+        let hides = |k: usize| !self.v.rail && self.panel_hides(KINDS[k]);
+        let shown: Vec<usize> = (0..KINDS.len()).filter(|k| self.v.kind == Some(*k) || !hides(*k) && all.iter().any(|i| fits(i, *k))).collect();
+        if shown.is_empty() && !all.is_empty() {
+            return 0.;
+        }
         let words: Vec<f32> = shown.iter().map(|k| ui.ctx.measure(tr(KINDS[*k]), size, Weight::Semibold).x).collect();
         let spare = (a.width() + 4. - words.iter().map(|w| w + 4.).sum::<f32>()) / words.len().max(1) as f32;
         let pad = if spare < 14. { 22. } else { spare.min(28.) };
@@ -621,6 +688,10 @@ impl Desk {
         };
         if items.is_empty() {
             let q = self.library_filter().trim();
+            // There is something, but the listener took it out.
+            if q.is_empty() && self.v.kind.is_none() && self.library().iter().any(|i| panel_kind(i).is_some_and(|k| self.panel_hides(k))) {
+                return;
+            }
             let what = match self.v.kind {
                 None => tr("Nothing").to_string(),
                 Some(k) => {
@@ -798,7 +869,9 @@ impl Desk {
             r.clicked()
         };
         let mut y = 12.;
-        for (n, (i, label, route)) in self.places().into_iter().enumerate().skip(1) {
+        let mut places = self.panel_places();
+        places.push((5, Icon::Books, "Library", Route::library()));
+        for (n, i, label, route) in places {
             if line(ui, y, i, label, at == Some(n)) {
                 self.visit(route)
             }
@@ -811,7 +884,8 @@ impl Desk {
             }
             bottom -= 50.
         }
-        self.items(ui, Rect { min: vec2(a.left(), a.top() + y + 8.), max: vec2(a.right(), bottom) }, true)
+        self.items(ui, Rect { min: vec2(a.left(), a.top() + y + 8.), max: vec2(a.right(), bottom) }, true);
+        self.panel_menu(ui, a)
     }
     /// The library as covers, for people who search by eye. It follows the filters of the column.
     pub fn library_page(&mut self, ui: &mut Ui, route: &Route) {

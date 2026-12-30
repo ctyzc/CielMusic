@@ -620,6 +620,9 @@ pub struct Extras {
     pub reduce: bool,
     /// The library is folded to covers.
     pub compact: bool,
+    /// What the listener took out of the column on the left, by the names in [`library::PANEL_PLACES`] and
+    /// [`library::PANEL_KINDS`]. The same counts while it is folded.
+    pub panel_hidden: Vec<String>,
     pub library_view: LibraryView,
     pub library_sort: LibrarySort,
     /// Orders of the pages of albums and of playlists in the Studio version, once chosen.
