@@ -61,17 +61,35 @@ function Change {
   foreach ($l in @($menu, $desk, $script:pin)) { if ($l) { Link $l "$d\$c.ico"; Soft $l } }
   $c
 }
-function Attempt($name, $do) { $c = Change; Start-Sleep 2; Look "$name wants $c, before"; & $do $c; Start-Sleep 3; Look "$name wants $c, after" }
+function Now {
+  $s = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $p = New-Object Drawing.Bitmap $s.Width, 40
+  [Drawing.Graphics]::FromImage($p).CopyFromScreen(0, $s.Height - 44, 0, 0, $p.Size)
+  foreach ($y in 14, 20, 26) { for ($x = 100; $x -lt $s.Width; $x += 8) { $c = $p.GetPixel($x, $y); foreach ($k in $rgb.Keys) { $q = $rgb[$k]; if ([Math]::Abs($c.R-$q[0])+[Math]::Abs($c.G-$q[1])+[Math]::Abs($c.B-$q[2]) -lt 90) { return $k } } } }
+  'none'
+}
+function Attempt($name, $do) {
+  $r = foreach ($n in 1, 2) {
+    $was = Now; $c = Change; $w = [Diagnostics.Stopwatch]::StartNew(); & $do $c; $did = [int]$w.ElapsedMilliseconds
+    $t = 'never'
+    while ($w.ElapsedMilliseconds -lt 9000) { if ((Now) -eq $c) { $t = "$([int]$w.ElapsedMilliseconds)ms"; break }; Start-Sleep -Milliseconds 100 }
+    "$was>$c $t (done $did)"
+  }
+  $script:out += "$name : " + ($r -join ' | ')
+}
+function Both($ms) { Start-Sleep -Milliseconds $ms; foreach ($l in @($menu, $desk, $script:pin)) { if ($l) { Soft $l } } }
 function All($t) {
   Attempt "$t nothing" { }
   Attempt "$t assoc" { Assoc }
-  Attempt "$t image" { [N]::SHChangeNotify(0x8000, 3, [IntPtr]::Zero, [IntPtr]::Zero) }
-  Attempt "$t updatedir" { [N]::SHChangeNotify(0x1000, 0x1005, (Split-Path $menu), [IntPtr]::Zero) }
-  Attempt "$t delete+create" { [N]::SHChangeNotify(4, 0x1005, $menu, [IntPtr]::Zero); [N]::SHChangeNotify(2, 0x1005, $menu, [IntPtr]::Zero) }
-  Attempt "$t readd 0" { Tell 'readd|0' }
-  Attempt "$t readd 300" { Tell 'readd|300' }
-  Attempt "$t flip 0" { Tell 'flip|0' }
-  Attempt "$t flip 300" { Tell 'flip|300' }
+  Attempt "$t again 500" { Both 500 }
+  Attempt "$t again 1500" { Both 1500 }
+  Attempt "$t again 3000" { Both 3000 }
+  Attempt "$t menu only 1500" { Start-Sleep -Milliseconds 1500; Soft $menu }
+  if ($script:pin) { Attempt "$t pin only 1500" { Start-Sleep -Milliseconds 1500; Soft $script:pin }
+    Attempt "$t pin saved again 1500" { param($c) Start-Sleep -Milliseconds 1500; Link $script:pin "$d\$c.ico"; Soft $script:pin } }
+  else { Attempt "$t readd 300" { Tell 'readd|300' }
+    Attempt "$t 1000 readd 300" { Start-Sleep 1; Tell 'readd|300' }
+    Attempt "$t 1000 flip 300" { Start-Sleep 1; Tell 'flip|300' } }
 }
 Link $menu "$d\red.ico"; Item $menu; Link $desk "$d\red.ico"; Item $desk; Start-Sleep 5
 $a = Start-Process $menu -PassThru; Start-Sleep 5; Look 'B start'
@@ -95,7 +113,7 @@ $out += 'pins: ' + ((Get-ChildItem $pins -ea 0 | % Name) -join ', ')
 Look 'C pinned, not running'
 $script:pin = Get-ChildItem $pins -Filter Probe*.lnk -ea 0 | Select-Object -First 1 -ExpandProperty FullName
 $script:turn = 0
-$a = Start-Process $menu; Start-Sleep 5; Look 'C start'; Pic 'C'
+$a = Start-Process $menu; Start-Sleep 5; Look 'C start'; 
 All 'C'
 if (Test-Path "$d\err.txt") { $out += Get-Content "$d\err.txt" -Raw }
 $text = ($out -join "`n"); Write-Host $text
