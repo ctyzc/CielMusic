@@ -251,7 +251,7 @@ impl Desk {
         if self.finds(&["Zoom level", "zoom", "scale"]) {
             self.zoom_level(ui)
         }
-        if icons::TO_CHOOSE && self.finds(&["App icon", "icon", "logo", "Glass", "Dark", "Graphite", "Silver", "Midnight", "Classic"]) {
+        if icons::TO_CHOOSE && self.finds(&["App icon", "icon", "logo", "Ciel", "Dark", "Graphite", "Silver", "Midnight", "Classic"]) {
             self.app_icon(ui)
         }
         if self.setting_switch(ui, tr("Library as covers only"), self.extra.compact) {

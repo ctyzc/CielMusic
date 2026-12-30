@@ -11,7 +11,7 @@ use std::sync::Mutex;
 pub enum AppIcon {
     /// The one of the program itself.
     #[default]
-    Glass,
+    Ciel,
     Dark,
     Silver,
     Graphite,
@@ -26,7 +26,8 @@ pub enum AppIcon {
     Ivory,
 }
 
-/// One from a later version must not cost the listener all the other settings.
+/// One from a later version must not cost the listener all the other settings. Glass was the usual one up to
+/// 0.2.0, and who has it gets the one of now.
 pub fn known<'de, D: serde::Deserializer<'de>>(from: D) -> Result<AppIcon, D::Error> {
     let name = <serde_json::Value as serde::Deserialize>::deserialize(from)?;
     Ok(serde_json::from_value(name).unwrap_or_default())
@@ -37,7 +38,7 @@ pub const TO_CHOOSE: bool = !cfg!(target_os = "macos");
 
 impl AppIcon {
     pub const ALL: [(Self, &'static str); 12] = [
-        (Self::Glass, "Glass"),
+        (Self::Ciel, "Ciel"),
         (Self::Dark, "Dark"),
         (Self::Graphite, "Graphite"),
         (Self::Silver, "Silver"),
@@ -54,7 +55,7 @@ impl AppIcon {
     /// A file with pictures of 16 to 256 pixels, from `scripts/app-icons.py`.
     fn ico(self) -> &'static [u8] {
         match self {
-            Self::Glass => include_bytes!("../../../assets/cielmusic.ico"),
+            Self::Ciel => include_bytes!("../../../assets/cielmusic.ico"),
             Self::Dark => include_bytes!("../../../assets/icons/dark.ico"),
             Self::Silver => include_bytes!("../../../assets/icons/silver.ico"),
             Self::Graphite => include_bytes!("../../../assets/icons/graphite.ico"),
@@ -72,7 +73,7 @@ impl AppIcon {
     #[cfg(all(unix, any(target_os = "linux", test)))]
     fn large(self) -> &'static [u8] {
         match self {
-            Self::Glass => include_bytes!("../../../assets/cielmusic_logo_512.png"),
+            Self::Ciel => include_bytes!("../../../assets/cielmusic_logo_512.png"),
             Self::Dark => include_bytes!("../../../assets/icons/dark.png"),
             Self::Silver => include_bytes!("../../../assets/icons/silver.png"),
             Self::Graphite => include_bytes!("../../../assets/icons/graphite.png"),
@@ -257,6 +258,9 @@ impl Desk {
     /// All icons next to each other.
     pub fn app_icon(&mut self, ui: &mut Ui) {
         const TILE: f32 = 60.;
+        // The corners in the pictures, see `scripts/app-icons.py`. They are parts of circles.
+        const ROUND: f32 = TILE * 304. / 1024.;
+        const GAP: f32 = 4.;
         let w = ui.available_width();
         let hint = if is_enclosed() { tr("The menu of apps keeps its icon, since this package can’t change it.") } else { "" };
         let hint = ui.layout_text(hint, &TextStyle::new(13.).wrap(w - 30.));
@@ -290,7 +294,7 @@ impl Desk {
             let down = press(ui, &r);
             let tile = rect(b.center().x - TILE * 0.5, b.top() + 4., TILE, TILE).snap(ui.ctx.pixels_per_point);
             let mut p = ui.painter();
-            p.stroke(tile.expand(4.), TILE * 0.3 + 4., 2., accent_color().fade(t.max(h * 0.4)));
+            p.stroke(tile.expand(GAP), Corner::Circular(ROUND + GAP), 2., accent_color().fade(t.max(h * 0.4)));
             p.image(tile.shrink(down * 2.), 0., pictures[n], Rect::from_min_size(Vec2::ZERO, vec2(1., 1.)), Color::WHITE);
             drop(p);
             center(ui, rect(b.left(), tile.bottom() + 7., cell, 20.), name, 12.5, Weight::Medium, MUTED.lerp(WHITE, t.max(h)));
@@ -323,8 +327,9 @@ mod tests {
     fn an_icon_of_a_later_version_costs_no_settings() {
         let read = |icon: &str| serde_json::from_str::<Extras>(&format!(r#"{{"icon":{icon},"zoom":2}}"#)).map(|e| (e.icon, e.zoom)).ok();
         assert_eq!(read("\"Midnight\""), Some((AppIcon::Midnight, 2)));
-        assert_eq!(read("\"Nebula\""), Some((AppIcon::Glass, 2)));
-        assert_eq!(serde_json::from_str::<Extras>(r#"{"zoom":2}"#).unwrap().icon, AppIcon::Glass);
+        assert_eq!(read("\"Nebula\""), Some((AppIcon::Ciel, 2)));
+        assert_eq!(read("\"Glass\""), Some((AppIcon::Ciel, 2)), "from before");
+        assert_eq!(serde_json::from_str::<Extras>(r#"{"zoom":2}"#).unwrap().icon, AppIcon::Ciel);
     }
 
     #[cfg(unix)]
@@ -332,18 +337,18 @@ mod tests {
     fn the_menu_of_apps_gets_the_icon_and_loses_it_again() {
         let theme = std::env::temp_dir().join(format!("imusic-icons-{}", uuid::Uuid::new_v4()));
         let file = |size: u32| theme.join(format!("{size}x{size}/apps/{APP_ID}.png"));
-        assert!(!place(AppIcon::Glass, &theme) && !theme.exists(), "the package has it");
+        assert!(!place(AppIcon::Ciel, &theme) && !theme.exists(), "the package has it");
         assert!(place(AppIcon::Dark, &theme) && !place(AppIcon::Dark, &theme));
         assert_eq!(std::fs::read(file(512)).unwrap(), AppIcon::Dark.large());
         assert!(file(16).exists() && !file(20).exists());
-        assert!(place(AppIcon::Glass, &theme));
+        assert!(place(AppIcon::Ciel, &theme));
         assert!(!file(48).exists());
         // Setup without a package has put the old one there.
         std::fs::write(file(512), AppIcon::Classic.large()).unwrap();
-        assert!(place(AppIcon::Glass, &theme) && !place(AppIcon::Glass, &theme));
-        assert_eq!(std::fs::read(file(512)).unwrap(), AppIcon::Glass.large());
+        assert!(place(AppIcon::Ciel, &theme) && !place(AppIcon::Ciel, &theme));
+        assert_eq!(std::fs::read(file(512)).unwrap(), AppIcon::Ciel.large());
         std::fs::write(file(48), "a picture of the listener").unwrap();
-        for icon in [AppIcon::Silver, AppIcon::Glass] {
+        for icon in [AppIcon::Silver, AppIcon::Ciel] {
             place(icon, &theme);
             assert_eq!(std::fs::read(file(48)).unwrap(), b"a picture of the listener");
         }

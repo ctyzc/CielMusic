@@ -4706,7 +4706,7 @@ async fn icon_of_the_app_in_settings() {
             w.desk().v.settings_query = "logo".into();
             w.wait().await;
             assert!(w.node("App icon: Classic").is_some() && w.node("Language").is_none());
-            w.click("App icon: Glass");
+            w.click("App icon: Ciel");
             w.wait().await;
         }
     }
