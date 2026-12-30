@@ -47,6 +47,8 @@ jobs:
             Start-Sleep 20
             Shot $case.name
             if ($app.HasExited) { throw "$($case.name): программа закрылась с кодом $($app.ExitCode)" }
+            $app.Refresh()
+            if ($app.MainWindowHandle -eq 0) { throw "$($case.name): окно не открылось" }
             Stop-Process $app
             Start-Sleep 2
           }

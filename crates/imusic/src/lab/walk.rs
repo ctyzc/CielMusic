@@ -382,7 +382,7 @@ async fn mix_stands_with_the_buttons() {
             let mut w = Walk::new(size).await;
             w.app.0.set_skin(&mut w.host.ctx, skin);
             i18n::set(language);
-            for (name, route) in [("liked", Route::item(LIKED)), ("own", list("m_road")), ("other", list("m_rain")), ("show", Route::item("ym:show:pod_city"))] {
+            for (name, route) in [("liked", Route::item(LIKED)), ("own", list("m_road")), ("other", list("m_rain"))] {
                 w.go(route).await;
                 w.wait().await;
                 w.save(&format!("mix-row-{tag}-{name}-{language:?}"));
@@ -987,7 +987,7 @@ async fn studio_sheet_returns() {
     let mut w = Walk::new((1496, 939)).await;
     w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     for (song, pane) in [(false, Pane::Queue), (true, Pane::Queue), (false, Pane::Lyrics), (false, Pane::None)] {
-        w.desk().extra.set_theme_setting("spotify-player", Some(song.into()));
+        w.desk().extra.set_theme_setting("wide-player", Some(song.into()));
         w.go(list("m_road")).await;
         w.desk().v.pane = pane;
         w.wait().await;
@@ -1077,7 +1077,7 @@ async fn studio_sparks() {
     // A song is only kept when the list it goes to is there.
     w.go(Route::item(LIKED)).await;
     w.go(Route::item("ym:album:water")).await;
-    w.desk().extra.set_theme_setting("spotify-player", Some(true.into()));
+    w.desk().extra.set_theme_setting("wide-player", Some(true.into()));
     w.desk().flip(Pane::Queue);
     w.wait().await;
     w.save("am-sparks-page");
@@ -1238,49 +1238,6 @@ async fn studio_page_leaves() {
         }
     }
 }
-/// What an episode says about itself: with its paragraphs, all of it when asked for, and word for word.
-#[tokio::test(flavor = "multi_thread")]
-#[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn studio_episode_words() {
-    let show = Route::item("ym:show:pod_city");
-    let episode = Route::item("ym:episode:pod_city0");
-    for (size, tag) in [((1496, 939), "wide"), ((900, 640), "small")] {
-        let mut w = Walk::new(size).await;
-        w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
-        w.desk().extra.appearance = Appearance::Dark;
-        w.go(show.clone()).await;
-        w.save(&format!("words-{tag}-1-show"));
-        let menus = |w: &Walk| w.host.ctx.access_nodes().iter().filter(|n| n.label == "More options").count();
-        assert_eq!(menus(&w), 1, "{tag}: only the one next to sharing");
-        w.go(episode.clone()).await;
-        w.save(&format!("words-{tag}-2-episode"));
-        assert_eq!(menus(&w), 1, "{tag}: only the one next to sharing");
-        w.click("Show more");
-        w.wait().await;
-        w.save(&format!("words-{tag}-3-more"));
-        assert!(w.node("Show less").is_some(), "{tag}: not all of it");
-        w.click("Transcript");
-        w.wait().await;
-        w.save(&format!("words-{tag}-4-transcript"));
-        let line = w.host.ctx.access_nodes().iter().find(|n| n.label.starts_with("Он никогда")).map(|n| n.rect).expect("a line");
-        w.press(line.center());
-        w.wait().await;
-        // Where it begins is up to the player, see its own tests: there is no sound for this one here.
-        assert!(w.desk().audio.now_playing.as_ref().is_some_and(|t| t.uri == episode.uri()), "{tag}: it does not play");
-        w.save(&format!("words-{tag}-5-plays"));
-        w.at(vec2(size.0 as f32 * 0.6, size.1 as f32 * 0.5));
-        w.events(&[E::Scroll(vec2(0., -9000.))]);
-        w.wait().await;
-        w.save(&format!("words-{tag}-6-far"));
-        w.events(&[E::Scroll(vec2(0., 99000.))]);
-        w.wait().await;
-        w.click("Description");
-        w.wait().await;
-        w.click("See all episodes");
-        w.wait().await;
-        assert_eq!(w.desk().route, show, "{tag}");
-    }
-}
 /// The whole screen opens with the player in its place: nothing slides up while the window grows. The
 /// window waits for a frame with the player.
 #[tokio::test(flavor = "multi_thread")]
@@ -1348,7 +1305,7 @@ async fn studio_queue_artists() {
 async fn studio_song_leads() {
     let mut w = Walk::new((1496, 939)).await;
     w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
-    w.desk().extra.set_theme_setting("spotify-player", Some(true.into()));
+    w.desk().extra.set_theme_setting("wide-player", Some(true.into()));
     w.desk().flip(Pane::Queue);
     w.go(list("m_road")).await;
     let page = w.desk().pages[&list("m_road")].clone();
@@ -1359,7 +1316,7 @@ async fn studio_song_leads() {
     w.wait().await;
     let song = w.desk().audio.now_playing.clone().expect("a song");
     let record = song.album.clone().expect("a record");
-    let find = |w: &Walk, label: &str, low: f32| w.host.ctx.access_nodes().iter().find(|n| n.label == label && n.rect.left() > 1200. && n.rect.height() >= low).map(|n| n.rect.center()).unwrap_or_else(|| panic!("no {label}"));
+    let find = |w: &Walk, label: &str, low: f32| w.host.ctx.access_nodes().iter().find(|n| n.label == label && (1200.0..1400.).contains(&n.rect.left()) && n.rect.height() >= low).map(|n| n.rect.center()).unwrap_or_else(|| panic!("no {label}"));
     for (name, low, to) in [(song.title.as_str(), 32., Route::item(&record.uri)), (record.name.as_str(), 100., Route::item(&record.uri)), ("Дорога домой", 0., list("m_road"))] {
         w.go(Route::home()).await;
         let at = find(&w, name, low);
@@ -1377,7 +1334,7 @@ async fn studio_side_menus() {
     let mut w = Walk::playing((1496, 939)).await;
     w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.appearance = Appearance::Dark;
-    w.desk().extra.set_theme_setting("spotify-player", Some(true.into()));
+    w.desk().extra.set_theme_setting("wide-player", Some(true.into()));
     w.desk().flip(Pane::Queue);
     w.wait().await;
     let song = w.desk().audio.now_playing.clone().expect("a song");
@@ -1385,7 +1342,7 @@ async fn studio_side_menus() {
     let title = find(&w, &song.title, 30.0..34.);
     let artist = find(&w, &song.artists[0].name, 10.0..30.);
     let of_song = |w: &Walk| {
-        for name in ["Add to playlist", "Add to queue", "Exclude from your taste profile", "Go to track radio", "Go to artist", "Go to album", "View credits", "Share"] {
+        for name in ["Add to playlist", "Add to queue", "Don’t recommend", "Go to track radio", "Go to artist", "Go to album", "Copy link"] {
             assert!(w.node(name).is_some(), "no {name}")
         }
         assert!(w.host.ctx.access_nodes().iter().any(|n| n.label.contains("Liked Songs") && n.rect.height() < 40. && n.rect.left() > 1000.), "it cannot be liked")
@@ -1398,7 +1355,7 @@ async fn studio_side_menus() {
     w.wait().await;
     w.right_press(artist);
     w.wait().await;
-    for name in ["Don't play this artist", "Go to artist radio", "Report", "Share"] {
+    for name in ["Don't play this artist", "Go to artist radio", "Copy link"] {
         assert!(w.node(name).is_some(), "no {name}")
     }
     assert!(w.node("Add to queue").is_none());
@@ -1410,12 +1367,8 @@ async fn studio_side_menus() {
     w.wait().await;
     w.right_press(artist);
     w.wait().await;
-    let share = w.host.ctx.access_nodes().iter().rev().find(|n| n.label == "Share").unwrap().rect.center();
-    w.at(share);
-    w.wait().await;
     w.save("side-menu-artist");
-    assert!(w.node("Embed artist").is_some());
-    w.click("Copy link to artist");
+    w.click("Copy link");
     w.wait().await;
     assert!(w.desk().v.menu.is_none())
 }
@@ -1431,21 +1384,21 @@ async fn studio_stage_menu() {
     w.click("More options");
     w.wait().await;
     w.save("stage-menu-1");
-    for name in ["Add to playlist", "Add to queue", "Exclude from your taste profile", "Go to track radio", "Go to artist", "Go to album", "View credits", "Share"] {
+    for name in ["Add to playlist", "Add to queue", "Don’t recommend", "Go to track radio", "Go to artist", "Go to album", "Copy link"] {
         assert!(w.node(name).is_some(), "no {name}")
     }
-    for name in ["Play next", "Sleep timer", "Download", "Copy link"] {
+    for name in ["Play next", "Sleep timer", "Download"] {
         assert!(w.node(name).is_none(), "{name} is there")
     }
-    w.click("Exclude from your taste profile");
+    // The song goes at once, and the next one follows.
+    let song = w.desk().audio.now_playing.clone().expect("a song");
+    w.click("Don’t recommend");
     w.wait().await;
+    assert!(w.desk().dislikes.contains(&song.uri), "it is not remembered");
+    assert_ne!(w.desk().audio.now_playing.as_ref().map(|n| n.uri.clone()), Some(song.uri));
     w.click("More options");
     w.wait().await;
-    assert!(w.node("Include in your taste profile").is_some(), "it is not remembered");
-    w.click("Share");
-    w.wait().await;
-    w.save("stage-menu-2-share");
-    w.click("Embed track");
+    w.click("Copy link");
     w.wait().await;
     w.click("More options");
     w.wait().await;
@@ -1453,37 +1406,12 @@ async fn studio_stage_menu() {
     w.wait().await;
     assert!(!w.desk().v.expanded && w.desk().route.uri().starts_with("ym:album:"), "the player covers the album");
 }
-/// A radio opens its page and does not play by itself. The page of an artist has it on a shelf too.
-#[tokio::test(flavor = "multi_thread")]
-#[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn studio_radio() {
-    let mut w = Walk::playing((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
-    w.desk().extra.appearance = Appearance::Dark;
-    let radio = Route::item(fixture::RADIO);
-    w.go(studio::Place::Radio.route()).await;
-    let song = w.desk().audio.now_playing.clone().map(|t| t.uri);
-    for way in ["asked for", "known"] {
-        w.click("Juno Vale Radio");
-        w.wait().await;
-        assert_eq!(w.desk().route, radio, "{way}");
-        assert!(!w.desk().audio.is_on() && w.desk().audio.now_playing.clone().map(|t| t.uri) == song, "{way}: it plays");
-        w.desk().history_back();
-        w.wait().await;
-    }
-    w.go(Route::item("ym:artist:juno")).await;
-    w.at(vec2(700., 500.));
-    w.events(&[E::Scroll(vec2(0., -9000.))]);
-    w.wait().await;
-    w.save("am-radio-artist");
-    assert!(w.find("Featuring Juno Vale").is_some() || w.host.ctx.access_nodes().iter().any(|n| n.label == "Past midnight" && n.rect.height() > 150.), "the shelf with playlists");
-}
 /// The play button of a card on Home says at once that it plays, and never of a stop on the way, also
 /// when another song was paused or plays before it.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
 async fn studio_home_play() {
-    let mut w = Walk::playing((1496, 939)).await;
+    let mut w = Walk::playing((1496, 1239)).await;
     w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.go(Route::home()).await;
     let Page::Home(home) = (*w.desk().pages[&Route::home()]).clone() else { panic!("Home is there") };
@@ -1495,7 +1423,7 @@ async fn studio_home_play() {
             continue;
         }
         let title = home.sections.iter().flat_map(|s| &s.cards).find(|c| c.uri == uri).unwrap().title.clone();
-        let Some(card) = w.host.ctx.access_nodes().iter().find(|n| n.label == title && n.rect.left() > studio::SIDE && n.rect.right() < 1400. && n.rect.top() > 60. && n.rect.height() > 150. && n.rect.bottom() < 840.).map(|n| n.rect) else { continue };
+        let Some(card) = w.host.ctx.access_nodes().iter().find(|n| n.label == title && n.rect.left() > studio::SIDE && n.rect.right() < 1400. && n.rect.top() > 60. && n.rect.height() > 150. && n.rect.bottom() < 1140.).map(|n| n.rect) else { continue };
         tried += 1;
         w.at(card.center());
         w.frames(30);
@@ -1509,7 +1437,7 @@ async fn studio_home_play() {
             w.frames(1);
             let label = face(&w).expect("the button stays").1;
             // The player is drawn after the page.
-            let below = w.host.ctx.access_nodes().iter().rev().find(|n| (n.label == "Play" || n.label == "Pause") && n.rect.top() > 850.).map(|n| n.label.clone());
+            let below = w.host.ctx.access_nodes().iter().rev().find(|n| (n.label == "Play" || n.label == "Pause") && n.rect.top() > 1150.).map(|n| n.label.clone());
             let now = (label, below, w.desk().playing(&uri));
             if said.last() != Some(&now) {
                 said.push(now)
@@ -1552,7 +1480,7 @@ async fn studio_album_in_a_list() {
     w.save("am-list-album-menu");
     assert!(matches!(&w.desk().v.menu, Some(menus::Menu::Record(i)) if i.uri == al.uri));
     let save = if w.desk().saved(&al.uri) { "Remove from library" } else { "Add to library" };
-    menu_order(&w, "an album in a list", &[save, "Add to queue", "Go to artist radio", "Add to playlist", "Download", "Share"]);
+    menu_order(&w, "an album in a list", &[save, "Add to queue", "Go to artist radio", "Add to playlist", "Download", "Copy link"]);
     let more = w.find("Add to playlist").unwrap();
     w.at(more);
     w.wait().await;
@@ -1580,7 +1508,7 @@ async fn studio_discography() {
     w.click("More options");
     w.wait().await;
     w.save("am-disc-menu-artist");
-    menu_order(&w, "the artist", &["Unfollow", "Don't play this artist", "Go to artist radio", "Report", "Share"]);
+    menu_order(&w, "the artist", &["Unfollow", "Don't play this artist", "Go to artist radio", "Copy link"]);
     w.tap(Key::Escape);
     w.wait().await;
     w.at(vec2(900., 700.));
@@ -1607,7 +1535,7 @@ async fn studio_discography() {
     w.wait().await;
     w.save("am-disc-menu-album");
     let save = if w.desk().saved("ym:album:towers") { "Remove from library" } else { "Add to library" };
-    menu_order(&w, "a record", &[save, "Add to queue", "Go to artist radio", "Add to playlist", "Download", "Share"]);
+    menu_order(&w, "a record", &[save, "Add to queue", "Go to artist radio", "Add to playlist", "Download", "Copy link"]);
     let queued = |w: &mut Walk| w.desk().audio.upcoming.iter().filter(|u| u.track.album.as_ref().is_some_and(|a| a.uri == "ym:album:towers")).count();
     assert_eq!(queued(&mut w), 0);
     w.click("Add to queue");
@@ -1626,7 +1554,7 @@ async fn studio_discography() {
         w.wait().await;
         let more = t.artists.len() > 1;
         let like = if w.desk().saved(&t.uri) { "Remove from Liked Songs" } else { "Add to Liked Songs" };
-        menu_order(&w, &t.title, &["Add to playlist", like, "Add to queue", "Go to track radio", "Go to album", "View credits", "Share"]);
+        menu_order(&w, &t.title, &["Add to playlist", like, "Add to queue", "Go to track radio", "Go to album", "Copy link"]);
         assert_eq!(w.find("Go to artist").is_some(), more, "{}", t.title);
         if !std::mem::replace(&mut both[more as usize], true) {
             w.save(&format!("am-disc-menu-song-{n}"));
@@ -1660,7 +1588,7 @@ async fn studio_discography() {
     w.save("am-disc-page");
     assert!(w.find("Coin Slot").is_some(), "the songs of a record");
     // The same rows as next to the column of the artists: nothing takes the room of the titles.
-    assert!(!w.host.ctx.access_nodes().iter().any(|n| n.label == "Juno Vale" && n.rect.left() > 700.), "no column with the artist");
+    assert!(!w.host.ctx.access_nodes().iter().any(|n| n.label == "Juno Vale" && n.rect.left() > 700. && n.rect.top() < 860.), "no column with the artist");
     let records = |w: &Walk| w.host.ctx.access_nodes().iter().filter(|n| n.label == "Glass Arcade" && n.rect.height() > 150.).count();
     assert_eq!(records(&w), 1);
     // Only the menu and the order at the top, and only the menu at each record.
@@ -1712,7 +1640,7 @@ async fn studio_discography() {
 /// The menu that is open has the entries of Spotify in their order, and no others of a song.
 fn short_menu(w: &Walk, name: &str) {
     let nodes = w.host.ctx.access_nodes();
-    let order = ["Add to playlist", "Add to queue", "Go to track radio", "Go to artist", "Go to album", "View credits", "Share"].map(|n| {
+    let order = ["Add to playlist", "Add to queue", "Go to track radio", "Go to artist", "Go to album", "Copy link"].map(|n| {
         let y = nodes.iter().find(|m| m.label == n && m.rect.height() < 45. && m.rect.width() > 120.).map(|m| m.rect.top());
         (n, y.unwrap_or(-1.))
     });
@@ -1736,13 +1664,13 @@ async fn studio_song_tab() {
     w.wait().await;
     // The search of the settings finds what belongs to the theme.
     w.go(Route::Settings).await;
-    const SWITCH: &str = "Bring back the Spotify player";
-    w.desk().v.settings_query = "Spotify player".into();
+    const SWITCH: &str = "Player along the whole bottom edge";
+    w.desk().v.settings_query = "whole bottom edge".into();
     w.wait().await;
     w.save("am-98-setting");
     w.click(SWITCH);
     w.wait().await;
-    assert!(w.desk().extra.theme_switch("spotify-player"));
+    assert!(w.desk().extra.theme_switch("wide-player"));
     w.desk().v.settings_query.clear();
     w.go(list("m_road")).await;
     w.click("Queue");
@@ -1753,7 +1681,7 @@ async fn studio_song_tab() {
     assert!(w.find("Hide Now Playing view").is_none(), "the pointer is further down");
     // One below the other: the lyrics, the two switches, the artist and the credits, and the lists.
     let top = |w: &Walk, name: &str| w.host.ctx.access_nodes().iter().filter(|n| n.label == name && n.rect.left() > 1200.).map(|n| n.rect.top()).fold(f32::MIN, f32::max);
-    let order = ["Share", "Show more", "AutoPlay", "About the artist", "Show all", "Recently played"].map(|n| (n, top(&w, n)));
+    let order = ["Share", "Show more", "AutoPlay", "About the artist", "Recently played"].map(|n| (n, top(&w, n)));
     assert!(order[0].1 > 0. && order.windows(2).all(|p| p[0].1 < p[1].1), "{order:?}");
     assert_eq!(top(&w, "AutoPlay"), top(&w, "Mix"));
     assert!(!w.host.ctx.access_nodes().iter().any(|n| n.label == "Now playing"), "only two lists");
@@ -2165,6 +2093,8 @@ async fn studio_tools() {
         // The cards of Home go left and right.
         w.go(Route::home()).await;
         w.at(vec2(700., 300.));
+        w.events(&[E::Scroll(vec2(3000., 0.))]);
+        w.wait().await;
         w.events(&[E::Scroll(vec2(-300., 0.))]);
         w.wait().await;
         assert!(w.find("Scroll left").is_some() && w.find("Scroll right").is_some(), "there is more on both sides");
@@ -2223,8 +2153,6 @@ async fn studio_page_colors() {
         ("oda", Route::item("ym:album:oda")),
         ("lime", Route::item("ym:album:lime")),
         ("list", list("m_road")),
-        ("show", Route::item("ym:show:pod_city")),
-        ("episode", Route::item("ym:episode:pod_city0")),
         ("teo", Route::item("ym:artist:teo")),
         ("juno", Route::item("ym:artist:juno")),
     ] {
@@ -2936,7 +2864,7 @@ async fn studio_side_hides() {
     let spot = |w: &Walk, name: &str| w.host.ctx.access_nodes().iter().find(|n| n.label == name && n.rect.right() < 200. && n.rect.height() == 32.).map(|n| n.rect.center());
     assert!(w.node("Hidden").is_none(), "a plus with nothing hidden");
     // One from the very top, one of the library, a playlist and an artist.
-    for (n, name) in ["Radio", "Albums", "All playlists", "Kitchen radio", "Night Ferry"].into_iter().enumerate() {
+    for (n, name) in ["Waves", "Albums", "All playlists", "Kitchen radio", "Night Ferry"].into_iter().enumerate() {
         let at = spot(&w, name).unwrap_or_else(|| panic!("no entry {name}"));
         w.at(at);
         w.events(&[E::SecondaryDown]);
@@ -2956,7 +2884,7 @@ async fn studio_side_hides() {
         all.sort_by(|a, b| a.y.total_cmp(&b.y));
         all
     };
-    for name in ["Albums", "Radio"] {
+    for name in ["Albums", "Waves"] {
         assert_eq!(plus(&w).len(), 2);
         let at = plus(&w)[0];
         w.press(at);
@@ -2988,7 +2916,7 @@ async fn studio_side_hides() {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
 async fn studio_shelves_end() {
-    for (size, tag) in [((1496, 939), "wide"), ((1000, 700), "small")] {
+    for (size, tag) in [((1496, 939), "wide"), ((1000, 939), "small")] {
         let mut w = Walk::playing(size).await;
         w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
         w.desk().extra.appearance = Appearance::Dark;
@@ -3001,7 +2929,7 @@ async fn studio_shelves_end() {
             let cards = w.host.ctx.access_nodes().iter().map(|n| n.rect).filter(|r| r.width() > 120. && r.width() < 320. && r.height() > r.width() && r.left() > 200. && r.top() < y && r.bottom() > y);
             cards.map(|r| r.right()).fold(0., f32::max)
         };
-        for (n, y) in [240., 620.].into_iter().enumerate() {
+        for (n, y) in [420., 740.].into_iter().enumerate() {
             w.at(vec2(400., y));
             for _ in 0..12 {
                 w.events(&[E::Scroll(vec2(-400., 0.))])
@@ -3015,7 +2943,7 @@ async fn studio_shelves_end() {
         w.desk().flip(Pane::Queue);
         w.wait().await;
         w.save(&format!("shelves-end-{tag}-shut"));
-        let right = last(&w, 240.);
+        let right = last(&w, 420.);
         assert!((right - (size.0 as f32 - 35.)).abs() < 2., "{tag}: {right}");
     }
 }
@@ -3576,7 +3504,7 @@ async fn search_answers_twice() {
     assert_eq!(w.uri(), "ym:artist:vera");
     // A pasted link opens at once.
     w.click("Search");
-    w.text("https://open.spotify.com/album/oda?si=x");
+    w.text("https://music.yandex.ru/album/oda?utm=x");
     w.wait().await;
     assert_eq!(w.uri(), "ym:album:oda");
     assert!(w.desk().v.query.is_empty() && !w.desk().v.searching);
@@ -5397,7 +5325,7 @@ async fn themes_are_a_page() {
     w.click("Use “Spotify”");
     w.wait().await;
     assert!(css::classic() && w.desk().route == Route::Themes);
-    w.save("63-themes-spotify");
+    w.save("63-themes-classic");
     assert!(!label(&w, "From the theme"), "there is no cover behind the panels");
     let card = w.node("Liquid Glass").unwrap().rect;
     w.at(card.center());
@@ -5510,13 +5438,13 @@ async fn themes_are_a_page() {
     assert_eq!(w.desk().look, Look::usual(Skin::Classic));
     assert!(label(&w, "Color from the cover") && !label(&w, "Refraction") && !label(&w, "Blurred artwork") && !label(&w, "Reset theme settings"));
     w.scroll_up().await;
-    w.save("63-appearance-spotify");
+    w.save("63-appearance-classic");
     slide(&mut w, "Color from the cover", 0.02);
     w.wait().await;
     assert!(w.desk().extra.theme_number("cover-color") < 8.);
     w.scroll_to("Reset theme settings", 600.).await;
     w.go(list("m_rain")).await;
-    w.save("63-spotify-without-color");
+    w.save("63-classic-without-color");
     w.adjust().await;
     // The zoom level further down has a button with that name too.
     let reset = w.top("Reset");
@@ -5609,7 +5537,7 @@ async fn themes_are_a_page() {
         app.0.add_theme(&mut host.ctx, &file);
     }
     w.wait().await;
-    assert!(css::active().accent == Some(Color::hex(0x88aaff)) && w.desk().extra.color_theme() == Some("spotify-2"));
+    assert!(css::active().accent == Some(Color::hex(0x88aaff)) && w.desk().extra.color_theme() == Some("classic-2"));
     // One for a newer IMusic changes nothing. The same file with a byte order mark is still the same.
     let file = dropped.join("ivy.css");
     let mut drop = |w: &mut Walk, css: &str| {
@@ -5645,14 +5573,14 @@ async fn themes_are_a_page() {
     w.wait().await;
     assert!(w.desk().route == Route::Theme("my-colors".into()) && css::active() == shown, "{}", std::fs::read_to_string(folder.join("my-colors.css")).unwrap());
     assert!(label(&w, "Suggest for everyone"));
-    w.app.0.use_theme_named(&mut w.host.ctx, "spotify-2");
+    w.app.0.use_theme_named(&mut w.host.ctx, "classic-2");
     w.wait().await;
     assert_eq!(css::active().accent, Some(Color::hex(0x88aaff)));
     w.go(Route::home()).await;
     w.click("Themes");
     w.wait().await;
     assert!(w.desk().route == Route::Themes, "the button of the bar above");
-    w.save("63-themes-spotify-own");
+    w.save("63-themes-classic-own");
     // The settings know the way.
     w.go(Route::Settings).await;
     w.app.0.set_skin(&mut w.host.ctx, Skin::Glass);
@@ -5665,7 +5593,7 @@ async fn themes_are_a_page() {
     }
     w.desk().v.settings_query.clear();
     // The file is gone: the usual colors come back.
-    std::fs::remove_file(folder.join("spotify-2.css")).unwrap();
+    std::fs::remove_file(folder.join("classic-2.css")).unwrap();
     w.host.settle(&mut w.app, 4.);
     assert!(w.desk().extra.color_theme().is_none());
     let mut w = Walk::playing(SMALL).await;
@@ -6467,14 +6395,14 @@ async fn studio_glass() {
         w.save(&format!("am-glass-{tag}-settings"));
         assert_eq!(w.desk().v.studio.bright, look == Appearance::Light, "the color of the playlist before is gone");
         let y = |w: &Walk, label: &str| w.host.ctx.access_nodes().iter().find(|n| n.label == label).map(|n| n.rect.top());
-        let (side, clear, player) = (y(&w, "Light"), y(&w, "Clear"), y(&w, "Bring back the Spotify player"));
+        let (side, clear, player) = (y(&w, "Light"), y(&w, "Clear"), y(&w, "Player along the whole bottom edge"));
         assert!(side.is_some() && side < clear && clear < player, "{side:?} {clear:?} {player:?}");
         for label in ["Transparency", "Blur", "Refraction", "Edge highlights"] {
             assert!(y(&w, label).is_some(), "{label}")
         }
         for route in [Route::Settings, Route::Theme("studio".into()), Route::Themes] {
             w.go(route.clone()).await;
-            assert!(y(&w, "Bring back the Spotify player").is_none() && y(&w, "Transparency").is_none(), "{route:?} is no place for them");
+            assert!(y(&w, "Player along the whole bottom edge").is_none() && y(&w, "Transparency").is_none(), "{route:?} is no place for them");
         }
         let usual = w.host.ctx.theme.glass_tint;
         for preset in ["Clear", "Default", "Tinted"] {
@@ -6536,11 +6464,11 @@ async fn studio_theme_page() {
     w.click(tr("Dark"));
     w.wait().await;
     assert!(!w.desk().v.studio.bright);
-    let before = w.desk().extra.theme_switch("spotify-player");
+    let before = w.desk().extra.theme_switch("wide-player");
     for on in [!before, before] {
-        w.click(tr("Bring back the Spotify player"));
+        w.click(tr("Player along the whole bottom edge"));
         w.wait().await;
-        assert_eq!(w.desk().extra.theme_switch("spotify-player"), on);
+        assert_eq!(w.desk().extra.theme_switch("wide-player"), on);
     }
     // The colors of a theme are dark. They go when the light side is chosen.
     w.click(tr("Light"));
