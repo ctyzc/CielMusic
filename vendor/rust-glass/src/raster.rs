@@ -369,11 +369,28 @@ fn even_image(span: &mut [[u8; 4]], s: &ShapeInst, tex: &Texture, x: usize, iw: 
     let ty = (((s.uv[1] + v * (s.uv[3] - s.uv[1])) * tex.h as f32) as usize).min(tex.h - 1);
     let line = tex.data[ty * tex.w * 4..(ty + 1) * tex.w * 4].as_chunks::<4>().0;
     let (wide, l) = (s.uv[2] - s.uv[0], s.rect[0]);
+    // A small picture over a large area, such as a blurred cover, would show its pixels.
+    let fy = (s.uv[1] + v * (s.uv[3] - s.uv[1])) * tex.h as f32 - 0.5;
+    let near = |f: f32, n: usize| (f.max(0.) as usize).min(n - 1);
+    let (y0, y1, down) = (near(fy, tex.h), near(fy + 1., tex.h), (fy.max(0.).fract() * 256.) as u32);
+    let below = tex.data[y1 * tex.w * 4..(y1 + 1) * tex.w * 4].as_chunks::<4>().0;
+    let above = tex.data[y0 * tex.w * 4..(y0 + 1) * tex.w * 4].as_chunks::<4>().0;
+    let smooth = (wide * tex.w as f32 * iw).abs() < 0.5;
     let tinted = s.color[..3] != [1.; 3];
     for (i, p) in span.iter_mut().enumerate() {
         // Worked out for each on its own, so that it does not matter where a part begins.
         let u = ((x + i) as f32 + 0.5 - l) * iw;
-        let src = line[(((s.uv[0] + u * wide) * tex.w as f32) as usize).min(tex.w - 1)];
+        let fx = (s.uv[0] + u * wide) * tex.w as f32;
+        let src = if smooth {
+            let fx = fx - 0.5;
+            let (x0, x1, right) = (near(fx, tex.w), near(fx + 1., tex.w), (fx.max(0.).fract() * 256.) as u32);
+            std::array::from_fn(|k| {
+                let mix = |a: u8, b: u8| a as u32 * (256 - right) + b as u32 * right;
+                ((mix(above[x0][k], above[x1][k]) * (256 - down) + mix(below[x0][k], below[x1][k]) * down + 32768) >> 16) as u8
+            })
+        } else {
+            line[(fx as usize).min(tex.w - 1)]
+        };
         let mut c = [src[2], src[1], src[0], 255];
         if tinted {
             for k in 0..3 {
