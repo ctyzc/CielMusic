@@ -15,8 +15,15 @@ concurrency:
 
 jobs:
   windows:
-    name: Тесты и сборка
-    runs-on: windows-latest
+    name: Тесты и сборка (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, os: windows-latest }
+          # Сборка x64 на Windows ARM идёт через эмуляцию и заметно медленнее.
+          - { arch: arm64, os: windows-11-arm }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -55,13 +62,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: shots-${{ github.run_number }}
+          name: shots-${{ matrix.arch }}-${{ github.run_number }}
           path: shots
           retention-days: 7
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
-          name: IMusic-windows-${{ github.run_number }}
+          name: IMusic-windows-${{ matrix.arch }}-${{ github.run_number }}
           path: dist/windows/*.exe
           retention-days: 14
           if-no-files-found: error

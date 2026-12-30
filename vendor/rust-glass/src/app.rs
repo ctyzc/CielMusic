@@ -397,6 +397,23 @@ fn frame_interval(limit: Option<Duration>, paced: Paced, refresh_hz: f32) -> Opt
     }
 }
 
+/// Minimum time between frames that the processor draws, where the last ones took `ms` each. It has
+/// other work than motion, so that gets a third of the time.
+fn software_interval(limit: Option<Duration>, ms: f32) -> Duration {
+    let share = Duration::from_secs_f32((ms * 3.0 / 1000.0).max(0.0).min(0.05));
+    limit.unwrap_or_default().max(UNPACED_INTERVAL).max(share)
+}
+
+#[test]
+fn slow_software_frames_leave_time_for_the_rest() {
+    let eco = Duration::from_micros(33333);
+    assert_eq!(software_interval(None, 1.0), UNPACED_INTERVAL);
+    assert_eq!(software_interval(None, 10.0).as_micros().abs_diff(30_000) / 10, 0);
+    assert_eq!(software_interval(None, 500.0).as_micros().abs_diff(50_000) / 10, 0);
+    assert_eq!(software_interval(Some(eco), 1.0), eco);
+    assert_eq!(software_interval(None, f32::NAN), UNPACED_INTERVAL);
+}
+
 #[test]
 fn frames_the_surface_does_not_pace_are_limited() {
     let eco = Duration::from_micros(33333);
@@ -1085,11 +1102,17 @@ impl<A: App> Host<A> {
         } else {
             #[cfg(windows)]
             if let Some(raster) = &mut live.raster {
-                let pixels = raster.draw(&self.ctx, width as usize, height as usize);
-                live.window.pre_present_notify();
-                crate::raster::present(&live.window, pixels, width, height);
-                // Drawn in full, and how long that took is in `encode_ms`.
-                self.info.gpu = crate::FrameStats { redrawn_px: u64::from(width) * u64::from(height), ..Default::default() };
+                let (pixels, mut parts) = raster.draw(&self.ctx, width as usize, height as usize);
+                // How long that took is in `encode_ms`.
+                let drawn = parts.iter().map(|p| ((p[2] - p[0]) * (p[3] - p[1])) as u64).sum();
+                self.info.gpu = crate::FrameStats { redrawn_px: drawn, ..Default::default() };
+                if std::mem::take(&mut self.exposed) {
+                    parts = vec![[0, 0, width as usize, height as usize]]
+                }
+                if !parts.is_empty() {
+                    live.window.pre_present_notify();
+                    crate::raster::present(&live.window, pixels, width, height, &parts)
+                }
             }
         }
         let encode_ms = enc.elapsed().as_secs_f32() * 1000.0;
@@ -1587,7 +1610,13 @@ impl<A: App> ApplicationHandler<HostEvent> for Host<A> {
             self.redraw = true;
         }
         if self.redraw {
-            if let Some(dt) = frame_interval(self.app.frame_limit(), self.paced, self.info.refresh_hz) {
+            let limit = self.app.frame_limit();
+            let interval = if live.raster.is_some() {
+                Some(software_interval(limit, self.info.ui_ms + self.info.encode_ms))
+            } else {
+                frame_interval(limit, self.paced, self.info.refresh_hz)
+            };
+            if let Some(dt) = interval {
                 let ready = self.last + dt;
                 if now < ready {
                     el.set_control_flow(ControlFlow::WaitUntil(ready));

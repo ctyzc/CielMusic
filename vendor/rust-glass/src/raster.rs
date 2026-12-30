@@ -13,22 +13,50 @@ struct Texture {
     h: usize,
     data: Vec<u8>,
 }
+/// The window is compared with the frame before in squares of so many pixels.
+const TILE: usize = 64;
+/// Fewer pixels than this are drawn by one thread: starting others takes longer.
+const ALONE: usize = 120_000;
+
+/// A part of the window in pixels: left, top, right, bottom.
+pub(crate) type Part = [usize; 4];
+
+/// What lies behind everything and is as large as the window: a picture and the shades on it.
+struct Background {
+    key: u64,
+    pixels: Vec<u8>,
+}
 #[derive(Default)]
 pub(crate) struct Raster {
     glyph: Texture,
     sprite: Texture,
     images: HashMap<u32, Texture>,
-    background: Option<(u32, usize, usize, ShapeInst, Vec<u8>)>,
+    /// How often an image was uploaded in place of another one with its number.
+    versions: HashMap<u32, u64>,
+    background: Option<Background>,
     frame: Vec<u8>,
+    size: (usize, usize),
+    /// What was drawn in every tile of the last frame. Empty when that frame is gone.
+    tiles: Vec<u64>,
+    next: Vec<u64>,
+}
+/// One shape with what it is drawn from.
+struct Item<'a> {
+    shape: &'a ShapeInst,
+    texture: Option<&'a Texture>,
+    /// Where it may draw anything.
+    bounds: Part,
 }
 impl Raster {
     /// Gives back what is as large as the window until the next frame.
     pub fn rest(&mut self) {
         self.frame = Vec::new();
+        self.tiles = Vec::new();
         self.background = None
     }
     pub fn upload(&mut self, ctx: &mut Context) {
         for u in ctx.uploads.drain(..) {
+            *self.versions.entry(u.id.0).or_default() += 1;
             self.images.insert(
                 u.id.0,
                 Texture {
@@ -40,12 +68,15 @@ impl Raster {
         }
         for id in ctx.removed_images.drain(..) {
             self.images.remove(&id.0);
-            if self.background.as_ref().is_some_and(|c| c.0 == id.0) {
-                self.background = None
+            // What showed it is drawn again without it.
+            if let Some(v) = self.versions.get_mut(&id.0) {
+                *v += 1
             }
         }
         let text = &mut ctx.text;
-        text.atlas_reset = false;
+        if std::mem::take(&mut text.atlas_reset) {
+            self.tiles.clear()
+        }
         for u in text.uploads.drain(..) {
             let (t, n, b) = if u.color {
                 (&mut self.sprite, SPRITE_ATLAS_SIZE as usize, 4)
@@ -67,59 +98,219 @@ impl Raster {
             }
         }
     }
-    pub fn draw(&mut self, ctx: &Context, w: usize, h: usize) -> &[u8] {
+    /// Brings the picture of the window up to date, and returns it with the parts that changed.
+    pub fn draw(&mut self, ctx: &Context, w: usize, h: usize) -> (&[u8], Vec<Part>) {
         let d = &ctx.paint.data;
-        self.frame.resize(w * h * 4, 0);
-        let mut first = true;
+        if self.size != (w, h) || self.frame.len() != w * h * 4 {
+            self.size = (w, h);
+            self.frame.clear();
+            self.frame.resize(w * h * 4, 0);
+            self.tiles.clear();
+            self.background = None
+        }
+        let (across, down) = (w.div_ceil(TILE), h.div_ceil(TILE));
+        // A mask counts with all it is combined with. Those come before it.
+        let mut masks: Vec<u64> = Vec::with_capacity(d.masks.len());
+        for m in &d.masks {
+            let parent = if m.parent == 0 { 0 } else { masks.get(m.parent as usize - 1).copied().unwrap_or(0) };
+            masks.push(hash(parent ^ 0x51, bytemuck::bytes_of(m)))
+        }
+        self.next.clear();
+        self.next.resize(across * down, 0);
+        let mut items: Vec<Item> = Vec::with_capacity(d.shapes.len());
+        let paper = hash(1, bytemuck::bytes_of(&d.clear));
+        let (mut behind, mut still) = (paper, 0);
         for cmd in &d.cmds {
             let Cmd::Shapes { start, end, image } = *cmd else {
                 continue;
             };
+            let version = self.versions.get(&image.0).copied().unwrap_or(0);
             for s in &d.shapes[start as usize..end as usize] {
+                let bounds = bounds(s, w, h);
+                let [x0, y0, x1, y1] = bounds;
+                if x0 >= x1 || y0 >= y1 {
+                    continue;
+                }
                 let texture = match s.kind {
                     1 => Some(&self.glyph),
                     2 => Some(&self.sprite),
                     3 | LEANING | SOFT_IMAGE => self.images.get(&image.0),
                     _ => None,
                 };
-                if first {
-                    first = false;
-                    // The wallpaper is opaque and static between theme changes.
-                    if s.kind == 3
-                        && s.mask == 0
-                        && s.color[3] == 1.
-                        && s.radius[0] <= 0.02
-                        && s.radius[1] <= 0.02
-                        && s.rect[0] <= 0.
-                        && s.rect[1] <= 0.
-                        && s.rect[2] >= w as f32
-                        && s.rect[3] >= h as f32
-                        && s.clip[0] <= 0.
-                        && s.clip[1] <= 0.
-                        && s.clip[2] >= w as f32
-                        && s.clip[3] >= h as f32
-                    {
-                        if let Some((id, cw, ch, prev, px)) = &self.background
-                            && (*id, *cw, *ch) == (image.0, w, h)
-                            && bytemuck::bytes_of(prev) == bytemuck::bytes_of(s)
-                        {
-                            self.frame.copy_from_slice(px);
-                        } else {
-                            paint(&mut self.frame, w, h, s, &d.masks, texture);
-                            self.background = Some((image.0, w, h, *s, self.frame.clone()));
-                        }
-                        continue;
-                    }
-                    let c = bgra(d.clear);
-                    for p in self.frame.chunks_exact_mut(4) {
-                        p.copy_from_slice(&c)
+                // The numbers of masks change from frame to frame, what they are does not.
+                let mask = if s.mask == 0 { 0 } else { masks[s.mask as usize - 1] };
+                let mut key = hash(mask, bytemuck::bytes_of(&ShapeInst { mask: 0, ..*s }));
+                if matches!(s.kind, 3 | LEANING | SOFT_IMAGE) {
+                    key = mix(key ^ (u64::from(image.0) << 32 | version & 0xffff_ffff))
+                }
+                if still == items.len() && s.mask == 0 && bounds == [0, 0, w, h] {
+                    still += 1;
+                    behind = mix(behind.rotate_left(5) ^ key);
+                }
+                for row in y0 / TILE..=(y1 - 1) / TILE {
+                    for t in &mut self.next[row * across..][x0 / TILE..=(x1 - 1) / TILE] {
+                        *t = mix(t.rotate_left(5) ^ key)
                     }
                 }
-                paint(&mut self.frame, w, h, s, &d.masks, texture);
+                items.push(Item { shape: s, texture, bounds });
             }
         }
-        &self.frame
+        self.next.iter_mut().for_each(|t| *t = mix(*t ^ paper));
+        let known = self.tiles.len() == self.next.len();
+        let mut parts: Vec<Part> = Vec::new();
+        for row in 0..down {
+            let mut n = 0;
+            while n < across {
+                let fresh = |n: usize| !known || self.tiles[row * across + n] != self.next[row * across + n];
+                if !fresh(n) {
+                    n += 1;
+                    continue;
+                }
+                let from = n;
+                while n < across && fresh(n) {
+                    n += 1
+                }
+                parts.push([from * TILE, row * TILE, (n * TILE).min(w), ((row + 1) * TILE).min(h)])
+            }
+        }
+        std::mem::swap(&mut self.tiles, &mut self.next);
+        if parts.is_empty() {
+            return (&self.frame, parts);
+        }
+        // It stays the same between two songs.
+        if still > 0 && self.background.as_ref().is_none_or(|b| b.key != behind) {
+            let mut pixels = self.background.take().map_or_else(|| vec![0; w * h * 4], |b| b.pixels);
+            let all: Vec<Part> = (0..down).map(|row| [0, row * TILE, w, ((row + 1) * TILE).min(h)]).collect();
+            share(&mut pixels, w, &all, |band, part| {
+                clear(band, w, part, bgra(d.clear));
+                for i in &items[..still] {
+                    paint(band, w, part[1], part, i, &d.masks)
+                }
+            });
+            self.background = Some(Background { key: behind, pixels })
+        }
+        let behind = self.background.as_ref().filter(|_| still > 0);
+        share(&mut self.frame, w, &parts, |band, part| {
+            match behind {
+                Some(b) => {
+                    let at = part[1] * w * 4;
+                    for y in part[1]..part[3] {
+                        let (from, to) = ((y * w + part[0]) * 4, (y * w + part[2]) * 4);
+                        band[from - at..to - at].copy_from_slice(&b.pixels[from..to])
+                    }
+                }
+                None => clear(band, w, part, bgra(d.clear)),
+            }
+            for i in &items[still..] {
+                paint(band, w, part[1], part, i, &d.masks)
+            }
+        });
+        (&self.frame, together(parts))
     }
+}
+/// Joins parts that lie below each other, since each is sent to the window on its own.
+fn together(parts: Vec<Part>) -> Vec<Part> {
+    let mut out: Vec<Part> = Vec::new();
+    for p in parts {
+        match out.iter_mut().rev().find(|o| o[3] == p[1] && o[0] == p[0] && o[2] == p[2]) {
+            Some(o) => o[3] = p[3],
+            None => out.push(p),
+        }
+    }
+    out
+}
+/// Draws the `parts` of a picture, each a row of tiles or less, on several threads when that is worth it.
+/// `draw` gets the lines of the picture that the part lies in.
+fn share(pixels: &mut [u8], w: usize, parts: &[Part], draw: impl Fn(&mut [u8], Part) + Sync) {
+    let many: usize = parts.iter().map(|p| (p[2] - p[0]) * (p[3] - p[1])).sum();
+    // Those of one row share its lines, so they stay together.
+    let mut rows: Vec<(&mut [u8], &[Part])> = Vec::new();
+    let (mut rest, mut line) = (pixels, 0);
+    for row in parts.chunk_by(|a, b| a[1] == b[1]) {
+        let (_, below) = std::mem::take(&mut rest).split_at_mut((row[0][1] - line) * w * 4);
+        let (band, below) = below.split_at_mut((row[0][3] - row[0][1]) * w * 4);
+        (rest, line) = (below, row[0][3]);
+        rows.push((band, row));
+    }
+    let threads = if many < ALONE { 1 } else { std::thread::available_parallelism().map_or(1, |n| n.get()).min(6).min(rows.len()) };
+    if threads < 2 {
+        return rows.into_iter().for_each(|(band, row)| row.iter().for_each(|p| draw(band, *p)));
+    }
+    let rows = std::sync::Mutex::new(rows.into_iter());
+    let work = || {
+        loop {
+            let next = rows.lock().unwrap_or_else(|e| e.into_inner()).next();
+            let Some((band, row)) = next else { return };
+            row.iter().for_each(|p| draw(band, *p))
+        }
+    };
+    std::thread::scope(|s| {
+        for _ in 1..threads {
+            s.spawn(work);
+        }
+        work()
+    })
+}
+fn mix(h: u64) -> u64 {
+    let h = (h ^ (h >> 32)).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    h ^ (h >> 29)
+}
+fn hash(start: u64, bytes: &[u8]) -> u64 {
+    let (words, rest) = bytes.as_chunks::<8>();
+    let h = words.iter().fold(start, |h, b| mix(h.rotate_left(5) ^ u64::from_le_bytes(*b)));
+    rest.iter().fold(h, |h, b| mix(h.rotate_left(5) ^ u64::from(*b)))
+}
+fn clear(band: &mut [u8], w: usize, part: Part, color: [u8; 4]) {
+    for row in band.chunks_exact_mut(w * 4) {
+        for p in row[part[0] * 4..part[2] * 4].as_chunks_mut::<4>().0 {
+            *p = color
+        }
+    }
+}
+/// The pixels a shape may touch.
+fn bounds(s: &ShapeInst, w: usize, h: usize) -> Part {
+    let [l, t, r, b] = s.rect;
+    let [cl, ct, cr, cb] = s.clip;
+    let pad = 1. + 2.5 * s.soft + if s.kind == 5 { s.stroke } else { 0. };
+    let pad = if s.turn != 0. { pad * 1.5 + 0.5 * (r - l).max(b - t) } else { pad };
+    // A clip cuts at the middle of a pixel, as in common.wgsl.
+    let from = |edge: f32, clip: f32| (edge - pad).floor().max((clip - 0.5).ceil()) as usize;
+    let to = |edge: f32, clip: f32| (edge + pad).ceil().min((clip + 0.5).floor()) as usize;
+    [from(l.min(r), cl), from(t.min(b), ct), to(l.max(r), cr).min(w), to(t.max(b), cb).min(h)]
+}
+/// The pixels of the line at `y` that lie at least `inset` inside of a rounded rectangle. May leave
+/// some out at the corners.
+fn inside(r: [f32; 4], radius: [f32; 2], inset: f32, y: f32) -> (f32, f32) {
+    let deep = |by: f32| y >= r[1] + by && y <= r[3] - by;
+    if !deep(inset) {
+        return (f32::MAX, f32::MIN);
+    }
+    let by = if deep(inset.max(radius[1])) { inset } else { inset.max(radius[0]) };
+    (r[0] + by, r[2] - by)
+}
+/// Where the line at `y` is not touched by a mask, nor by those it is combined with.
+fn unmasked(mut id: u32, masks: &[MaskInst], y: f32) -> (f32, f32) {
+    let mut out = (f32::MIN, f32::MAX);
+    while id != 0 {
+        let m = &masks[id as usize - 1];
+        if m.invert > 0.5 {
+            return (f32::MAX, f32::MIN);
+        }
+        let (a, b) = inside(m.rect, m.radius, 0.5 + m.soft.max(0.), y);
+        let [l, t, r, d] = m.feather.map(|f| f.max(0.));
+        if y < m.rect[1] + t || y > m.rect[3] - d {
+            return (f32::MAX, f32::MIN);
+        }
+        out = (out.0.max(a).max(m.rect[0] + l), out.1.min(b).min(m.rect[2] - r));
+        id = m.parent;
+    }
+    out
+}
+fn blend(p: &mut [u8; 4], c: [u8; 4], alpha: u32) {
+    for k in 0..3 {
+        p[k] = ((p[k] as u32 * (256 - alpha) + c[k] as u32 * alpha + 128) >> 8) as u8;
+    }
+    p[3] = 255;
 }
 fn bgra(c: [f32; 4]) -> [u8; 4] {
     [
@@ -170,24 +361,40 @@ fn mask_alpha(mut id: u32, masks: &[MaskInst], x: f32, y: f32) -> f32 {
     }
     alpha
 }
-fn paint(
-    dst: &mut [u8],
-    w: usize,
-    h: usize,
-    s: &ShapeInst,
-    masks: &[MaskInst],
-    texture: Option<&Texture>,
-) {
+/// A part of a line of an image that nothing cuts.
+fn even_image(span: &mut [[u8; 4]], s: &ShapeInst, tex: &Texture, x: usize, iw: f32, v: f32) {
+    if !(0. ..1.).contains(&v) {
+        return;
+    }
+    let ty = (((s.uv[1] + v * (s.uv[3] - s.uv[1])) * tex.h as f32) as usize).min(tex.h - 1);
+    let line = tex.data[ty * tex.w * 4..(ty + 1) * tex.w * 4].as_chunks::<4>().0;
+    let (wide, l) = (s.uv[2] - s.uv[0], s.rect[0]);
+    let tinted = s.color[..3] != [1.; 3];
+    for (i, p) in span.iter_mut().enumerate() {
+        // Worked out for each on its own, so that it does not matter where a part begins.
+        let u = ((x + i) as f32 + 0.5 - l) * iw;
+        let src = line[(((s.uv[0] + u * wide) * tex.w as f32) as usize).min(tex.w - 1)];
+        let mut c = [src[2], src[1], src[0], 255];
+        if tinted {
+            for k in 0..3 {
+                c[k] = (c[k] as f32 * s.color[2 - k] + 0.5) as u8;
+            }
+        }
+        let a = src[3] as f32 / 255. * s.color[3];
+        if a >= 0.999 {
+            *p = c
+        } else if a > 0. {
+            blend(p, c, (a * 256.) as u32)
+        }
+    }
+}
+/// Draws what `part` shows of a shape. `dst` are the lines of the picture from `top` on.
+fn paint(dst: &mut [u8], w: usize, top: usize, part: Part, item: &Item, masks: &[MaskInst]) {
+    let (s, texture) = (item.shape, item.texture);
     let [l, t, r, b] = s.rect;
-    let [cl, ct, cr, cb] = s.clip;
-    let pad = 1. + 2.5 * s.soft + if s.kind == 5 { s.stroke } else { 0. };
-    let pad = if s.turn != 0. { pad * 1.5 + 0.5 * (r - l).max(b - t) } else { pad };
     let (sin, cos) = s.turn.sin_cos();
-    // A clip cuts at the middle of a pixel, as in common.wgsl.
-    let from = |edge: f32, clip: f32| (edge - pad).floor().max((clip - 0.5).ceil()) as usize;
-    let to = |edge: f32, clip: f32| (edge + pad).ceil().min((clip + 0.5).floor()) as usize;
-    let (x0, x1) = (from(l.min(r), cl), to(l.max(r), cr).min(w));
-    let (y0, y1) = (from(t.min(b), ct), to(t.max(b), cb).min(h));
+    let b0 = item.bounds;
+    let (x0, y0, x1, y1) = (b0[0].max(part[0]), b0[1].max(part[1]), b0[2].min(part[2]), b0[3].min(part[3]));
     if x0 >= x1 || y0 >= y1 {
         return;
     }
@@ -196,11 +403,53 @@ fn paint(
     let iw = 1. / dx.max(0.001);
     let ih = 1. / dy.max(0.001);
     let base = bgra(s.color);
+    // Most of a large shape is the same everywhere, and only its edge has to be worked out.
+    let plain = s.turn == 0. && match s.kind {
+        0 => true,
+        3 => texture.is_some_and(|t| t.w > 0 && t.h > 0),
+        _ => false,
+    };
+    let hollow = s.kind == 0 && s.stroke > 0.;
+    let inset = if hollow { s.stroke + 1. } else { 0.5 + 2.9 * s.soft };
     for j in y0..y1 {
         let y = j as f32 + 0.5;
         let v = (y - t) * ih;
-        let row = &mut dst[(j * w + x0) * 4..(j * w + x1) * 4];
-        for (i, p) in row.chunks_exact_mut(4).enumerate() {
+        let row = &mut dst[((j - top) * w + x0) * 4..((j - top) * w + x1) * 4];
+        let mut even = (x1, x1);
+        if plain {
+            let (mut from, mut to) = inside(s.rect, s.radius, inset, y);
+            if s.mask != 0 && !hollow {
+                let (a, b) = unmasked(s.mask, masks, y);
+                (from, to) = (from.max(a), to.min(b))
+            }
+            // The middle of the first and of the last pixel lie between them.
+            if from + 1. < to {
+                let (a, b) = (((from - 0.5).ceil().max(0.) as usize).clamp(x0, x1), ((to - 0.5).floor().max(0.) as usize).clamp(x0, x1));
+                if a < b {
+                    even = (a, b)
+                }
+            }
+        }
+        if even.0 < even.1 && !hollow {
+            let span = row[(even.0 - x0) * 4..(even.1 - x0) * 4].as_chunks_mut::<4>().0;
+            if let (3, Some(tex)) = (s.kind, texture) {
+                even_image(span, s, tex, even.0, iw, v)
+            } else if s.color != s.color2 && s.uv[..2] != [0.; 2] {
+                for (i, p) in span.iter_mut().enumerate() {
+                    let u = ((even.0 + i) as f32 + 0.5 - l) * iw;
+                    let m = (u * s.uv[0] + v * s.uv[1]).clamp(0., 1.);
+                    let c: [f32; 4] = std::array::from_fn(|k| s.color[k] + m * (s.color2[k] - s.color[k]));
+                    if c[3] >= 0.999 { *p = bgra(c) } else { blend(p, bgra(c), (c[3] * 256.) as u32) }
+                }
+            } else if s.color[3] >= 0.999 {
+                span.fill(base)
+            } else {
+                let alpha = (s.color[3].max(0.) * 256.) as u32;
+                span.iter_mut().for_each(|p| blend(p, base, alpha))
+            }
+        }
+        for i in (0..even.0 - x0).chain(even.1 - x0..x1 - x0) {
+            let p = &mut row[i * 4..i * 4 + 4];
             let x = (x0 + i) as f32 + 0.5;
             // The masks are not turned with it.
             let at = (x, y);
@@ -343,7 +592,7 @@ mod tests {
     /// Paints `s` on black and returns the rows of the picture in BGRA.
     fn painted(w: usize, h: usize, s: ShapeInst, texture: Option<&Texture>) -> Vec<Vec<[u8; 4]>> {
         let mut px = vec![0; w * h * 4];
-        paint(&mut px, w, h, &s, &[], texture);
+        paint(&mut px, w, 0, [0, 0, w, h], &Item { shape: &s, texture, bounds: bounds(&s, w, h) }, &[]);
         let row = |r: &[u8]| r.chunks_exact(4).map(|p| [p[0], p[1], p[2], p[3]]).collect();
         px.chunks_exact(w * 4).map(row).collect()
     }
@@ -351,6 +600,44 @@ mod tests {
     fn shape(kind: u32, rect: [f32; 4]) -> ShapeInst {
         let (uv, clip) = ([0., 0., 1., 1.], [-1e6, -1e6, 1e6, 1e6]);
         ShapeInst { rect, uv, clip, kind, color: [1.; 4], color2: [1.; 4], ..Zeroable::zeroed() }
+    }
+
+    #[test]
+    fn only_what_changed_is_drawn_and_it_looks_like_all_of_it() {
+        use crate::{geometry::rect, prelude::*};
+        const SIZE: [usize; 2] = [700, 500];
+        let mut ctx = Context::new();
+        let mut kept = Raster::default();
+        let mut last = Vec::new();
+        for i in 0..40 {
+            // Something moves, then everything rests.
+            let x = i.min(30) as f32;
+            ctx.begin_frame(vec2(700., 500.), 1., i as f64 / 60., &[]);
+            let all = ctx.screen;
+            let mut p = ctx.background();
+            p.fill(all, 0., Color::hex(0x204060));
+            p.gradient(all, 0., Color::black(0.4), Color::white(0.1), vec2(0.3, 1.));
+            p.shadow(rect(40. + x, 60., 200., 120.), 20., 12., Color::black(0.5));
+            p.fill(rect(40. + x, 60., 200., 120.), 20., Color::white(0.3));
+            p.stroke(rect(300., 300., 250., 90.), 14., 2., Color::white(0.6));
+            ctx.end_frame();
+            kept.upload(&mut ctx);
+            let (pixels, parts) = kept.draw(&ctx, SIZE[0], SIZE[1]);
+            let drawn: usize = parts.iter().map(|p| (p[2] - p[0]) * (p[3] - p[1])).sum();
+            match i {
+                0 => assert_eq!(drawn, SIZE[0] * SIZE[1]),
+                1..=30 => assert!(drawn > 0 && drawn < SIZE[0] * SIZE[1] / 2, "{drawn}"),
+                _ => assert_eq!(drawn, 0),
+            }
+            let mut fresh = Raster::default();
+            assert!(pixels == fresh.draw(&ctx, SIZE[0], SIZE[1]).0, "frame {i}");
+            // Outside of the parts nothing may differ from what the window shows.
+            for (n, (a, b)) in pixels.as_chunks::<4>().0.iter().zip(last.as_chunks::<4>().0).enumerate() {
+                let (x, y) = (n % SIZE[0], n / SIZE[0]);
+                assert!(a == b || parts.iter().any(|p| x >= p[0] && x < p[2] && y >= p[1] && y < p[3]));
+            }
+            last = pixels.to_vec();
+        }
     }
 
     #[test]
@@ -393,7 +680,7 @@ mod tests {
         (s.rect, s.clip, s.uv) = ([0., 0., 4., 4.], [0., 0., 4., 4.], [0., 0., 1., 1.]);
         (s.color, s.color2, s.kind) = ([1.; 4], [0.1, 0.1, 1000., 0.3], LEANING);
         let mut pixels = vec![0; 4 * 4 * 4];
-        paint(&mut pixels, 4, 4, &s, &[], Some(&red));
+        paint(&mut pixels, 4, 0, [0, 0, 4, 4], &Item { shape: &s, texture: Some(&red), bounds: bounds(&s, 4, 4) }, &[]);
         // Blue comes first here.
         assert!(pixels.chunks(4).all(|p| p == [0, 0, 255, 255]), "{pixels:?}");
     }
@@ -411,7 +698,7 @@ mod tests {
 }
 
 #[cfg(windows)]
-pub(crate) fn present(window: &winit::window::Window, pixels: &[u8], w: u32, h: u32) {
+pub(crate) fn present(window: &winit::window::Window, pixels: &[u8], w: u32, h: u32, parts: &[Part]) {
     use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
     #[link(name = "user32")]
     unsafe extern "system" {
@@ -442,28 +729,20 @@ pub(crate) fn present(window: &winit::window::Window, pixels: &[u8], w: u32, h: 
         return;
     };
     let hwnd = win.hwnd.get();
-    // BITMAPINFOHEADER: top-down BGRA, one plane, 32 bits per pixel, BI_RGB.
-    let header = [40u32, w, h.wrapping_neg(), (32 << 16) | 1, 0, 0, 0, 0, 0, 0];
     assert_eq!(pixels.len(), w as usize * h as usize * 4);
     // SAFETY: the live window owns the handle. The 32-bit rows are DWORD-aligned
     // and both buffers remain alive until the synchronous transfer completes.
     unsafe {
         let dc = GetDC(hwnd);
         if dc != 0 {
-            SetDIBitsToDevice(
-                dc,
-                0,
-                0,
-                w,
-                h,
-                0,
-                0,
-                0,
-                h,
-                pixels.as_ptr(),
-                header.as_ptr(),
-                0,
-            );
+            for &[x0, y0, x1, y1] in parts {
+                let (lines, wide) = ((y1 - y0) as u32, (x1 - x0) as u32);
+                // BITMAPINFOHEADER: top-down BGRA, one plane, 32 bits per pixel, BI_RGB. The picture is
+                // said to begin at the first line of the part and to end after its last one.
+                let header = [40u32, w, lines.wrapping_neg(), (32 << 16) | 1, 0, 0, 0, 0, 0, 0];
+                let bits = pixels[y0 * w as usize * 4..y1 * w as usize * 4].as_ptr();
+                SetDIBitsToDevice(dc, x0 as i32, y0 as i32, wide, lines, x0 as i32, 0, 0, lines, bits, header.as_ptr(), 0);
+            }
             ReleaseDC(hwnd, dc);
         }
     }

@@ -5260,12 +5260,15 @@ async fn themes_are_a_page() {
     let nord = css::active();
     assert!(w.desk().route == Route::Themes && nord.accent != usual.accent && between.accent != nord.accent);
     assert!(folder.join("nord.css").is_file() && w.desk().extra.color_theme() == Some("nord"));
-    // The cover lies over its background until the listener wants to see that.
-    assert_eq!(nord.wallpaper_alpha(), 1.);
+    // Its background comes along, and the listener can have the cover back.
+    assert!(w.desk().extra.theme_choice("background") == "From the theme" && nord.wallpaper_alpha() == 0.);
+    w.click("From the music");
+    w.wait().await;
+    assert_eq!(css::active().wallpaper_alpha(), 1.);
     w.save("63-themes-nord-music");
     w.click("From the theme");
     w.wait().await;
-    assert!(w.desk().extra.theme_choice("background") == "From the theme" && css::active().wallpaper_alpha() == 0.);
+    assert_eq!(css::active().wallpaper_alpha(), 0.);
     w.save("63-themes-nord");
     w.go(list("m_rain")).await;
     w.desk().v.pane = Pane::Queue;
