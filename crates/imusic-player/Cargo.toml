@@ -1,0 +1,19 @@
+[package]
+name = "imusic-player"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+lab = ["imusic-audio/lab"]
+
+[dependencies]
+imusic-core = { path = "../imusic-core" }
+imusic-audio = { path = "../imusic-audio" }
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+# Its silent output, so tests of the whole player are not heard.
+imusic-audio = { path = "../imusic-audio", features = ["lab"] }
