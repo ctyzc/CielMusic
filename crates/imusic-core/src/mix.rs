@@ -241,7 +241,7 @@ impl Default for Transition {
 /// Ready-made transitions, in the order Spotify lists them.
 pub const PRESETS: [Preset; 10] = Preset::ALL;
 
-/// What [`plan`] knows about a song. Tempo is 0 and there is no grid when Spotify has none.
+/// What [`plan`] knows about a song. Tempo is 0 and there is no grid when none is known.
 #[derive(Clone, Copy)]
 pub struct Song<'a> {
     pub duration_ms: u64,

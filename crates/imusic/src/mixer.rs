@@ -1,5 +1,5 @@
 //! Mix: songs of a playlist go over into each other in time. What the listener chooses is kept on
-//! this computer, by playlist and pair of songs; tempo, key and beats come from Spotify.
+//! this computer, by playlist and pair of songs.
 use super::*;
 use imusic_core::mix::{plan, Beatmatch, FxStyle, Grid, LoopStyle, Song, Tempo, Transition};
 use imusic_player::{Blend, Curve, EqBlend, UpcomingSource};

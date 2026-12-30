@@ -515,7 +515,7 @@ mod linux {
                 title: "Title".into(),
                 artists: vec!["A".into(), "B".into()],
                 album: Some("Album".into()),
-                art_url: Some("https://i.scdn.co/image/abc".into()),
+                art_url: Some("https://avatars.yandex.net/get-music-content/abc".into()),
                 duration_ms: 61_000,
                 ..Default::default()
             };
@@ -526,7 +526,7 @@ mod linux {
             assert!(m.contains_key("xesam:album"));
             assert_eq!(
                 String::try_from(m["mpris:artUrl"].try_clone().unwrap()).unwrap(),
-                "https://i.scdn.co/image/abc"
+                "https://avatars.yandex.net/get-music-content/abc"
             );
             assert!(m.contains_key("mpris:length"));
 
@@ -576,7 +576,7 @@ mod linux {
                 name: "Test Album".into(),
             });
             song.art.sources.push(ImageSource {
-                url: "https://i.scdn.co/image/testcover".into(),
+                url: "https://avatars.yandex.net/get-music-content/testcover".into(),
                 width: Some(640),
                 height: Some(640),
             });
@@ -622,7 +622,7 @@ mod linux {
             assert_eq!(text(&metadata["xesam:title"]), "Test Title");
             assert_eq!(
                 text(&metadata["mpris:artUrl"]),
-                "https://i.scdn.co/image/testcover"
+                "https://avatars.yandex.net/get-music-content/testcover"
             );
             assert_eq!(
                 i64::try_from(&metadata["mpris:length"]).unwrap(),
@@ -835,17 +835,8 @@ mod macos {
 
     fn normalize_art_url(raw: &str) -> Option<String> {
         let raw = raw.trim();
-        if let Some(id) = raw.strip_prefix("ym:image:") {
-            if !id.is_empty() {
-                return Some(format!("https://i.scdn.co/image/{id}"));
-            }
-            return None;
-        }
         if raw.starts_with("https://") || raw.starts_with("http://") {
             return Some(raw.to_string());
-        }
-        if raw.len() >= 32 && raw.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return Some(format!("https://i.scdn.co/image/{raw}"));
         }
         None
     }
@@ -1265,20 +1256,11 @@ mod macos {
         }
 
         #[test]
-        fn normalize_art_url_handles_classic_uris_and_https() {
+        fn normalize_art_url_only_takes_addresses() {
             assert_eq!(
-                normalize_art_url("ym:image:ab67616d0000b273"),
-                Some("https://i.scdn.co/image/ab67616d0000b273".into())
+                normalize_art_url("https://avatars.yandex.net/get-music-content/test"),
+                Some("https://avatars.yandex.net/get-music-content/test".into())
             );
-            assert_eq!(
-                normalize_art_url("https://i.scdn.co/image/test"),
-                Some("https://i.scdn.co/image/test".into())
-            );
-            assert_eq!(
-                normalize_art_url("0123456789abcdef0123456789abcdef"),
-                Some("https://i.scdn.co/image/0123456789abcdef0123456789abcdef".into())
-            );
-            assert_eq!(normalize_art_url("ym:image:"), None);
             assert_eq!(normalize_art_url("not-a-url"), None);
         }
     }

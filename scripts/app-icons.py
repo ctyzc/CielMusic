@@ -1,74 +1,69 @@
-"""Makes the icons of the app from the large pictures in assets/icons.
+"""Draws the icons of the app into assets: an "i" that sends out waves.
 
     python scripts/app-icons.py
 
-Needs Pillow. The pictures come from assets/macos/IMusic.icon, drawn by Icon Composer without margins.
-Below 48 pixels glass turns to mud, so these sizes are drawn here: a plain body and bars on whole pixels.
+Needs Pillow and rsvg-convert. Below 48 pixels there is one wave instead of two, and no shine.
 """
 import io
+import math
 import struct
+import subprocess
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image
 from PIL.PngImagePlugin import PngInfo
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
-# The body from top to bottom, and the bars.
+# The body from top to bottom, the letter, and the waves from the letter outwards.
 LOOKS = {
-    "glass": (("8a63ff", "4a1fa8"), ("ffffff", "f1eaff")),
-    "dark": (("343436", "141416"), ("b39dff", "7d55f7")),
-    "silver": (("9b9b9d", "7b7b7d"), ("ffffff", "ffffff")),
-    "graphite": (("4c4c4e", "2a2a2c"), ("ffffff", "ececec")),
-    "midnight": (("1d1240", "0a0618"), ("9471ff", "6a41e6")),
-    "classic": (("4b2499", "6b45da"), ("f8f0ff", "f8f0ff")),
+    "glass": (("#4a48f0", "#8a1fb0"), "#ffffff", ("#ffffff", "#ffb08a")),
+    "dark": (("#343436", "#141416"), "#f4f2ff", ("#a99cff", "#ff8f6b")),
+    "silver": (("#a3a3a8", "#77777c"), "#ffffff", ("#ffffff", "#ffffff")),
+    "graphite": (("#4c4c4e", "#2a2a2c"), "#ffffff", ("#e4e4e6", "#b9b9bd")),
+    "midnight": (("#15123f", "#07051a"), "#8c86ff", ("#6f67f5", "#b43fd0")),
+    "classic": (("#1b1b1b", "#121212"), "#ffffff", ("#1ed760", "#1ed760")),
 }
-# Width of a bar, the gap and the heights.
-SMALL = {
-    16: (2, 1, (4, 8, 12, 7, 4)),
-    20: (2, 1, (5, 10, 14, 8, 4)),
-    24: (2, 2, (6, 12, 16, 10, 6)),
-    32: (3, 2, (9, 16, 22, 14, 8)),
-    40: (4, 3, (11, 20, 28, 17, 10)),
-}
-LARGE = (48, 64, 128, 256)
-FINE = 16
+SIZES = (16, 20, 24, 32, 40, 48, 64, 128, 256)
 
 
-def gradient(n, ends):
-    top, bottom = ([int(c[i:i + 2], 16) for i in (0, 2, 4)] for c in ends)
-    line = Image.new("RGB", (1, n))
-    for y in range(n):
-        k = y / (n - 1)
-        line.putpixel((0, y), tuple(round(a + (b - a) * k) for a, b in zip(top, bottom)))
-    return line.resize((n, n))
+def arc(x, y, r, half):
+    dx, dy = r * math.cos(math.radians(half)), r * math.sin(math.radians(half))
+    return f"M{x + dx:.1f} {y - dy:.1f}A{r} {r} 0 0 1 {x + dx:.1f} {y + dy:.1f}"
 
 
-def body(n, corner=0.31, power=2.6):
-    size, r = n * FINE, corner * n * FINE
-    mask = Image.new("L", (size, size))
-    draw = ImageDraw.Draw(mask)
-    for y in range(size):
-        up = min(max(r - y - 0.5, y + 0.5 - (size - r), 0) / r, 1)
-        inset = round(r * (1 - (1 - up ** power) ** (1 / power)))
-        draw.line((inset, y, size - 1 - inset, y), fill=255)
-    return mask.resize((n, n), Image.LANCZOS)
+def svg(look, small):
+    (top, bottom), letter, waves = LOOKS[look]
+    if small:
+        x, y, w, dot, rings = 330, 512, 132, 82, [(330, 46)]
+        stem = (450, 790)
+    else:
+        x, y, w, dot, rings = 322, 512, 92, 60, [(210, 48), (370, 48)]
+        stem = (440, 742)
+    first, last = waves
+    lines = "".join(
+        f'<path d="{arc(x, y, r, half)}" stroke="{first if n == 0 and not small else last}" stroke-width="{w}" stroke-linecap="round" fill="none"/>'
+        for n, (r, half) in enumerate(rings)
+    )
+    shine = "" if small else (
+        '<rect x="5" y="5" width="1014" height="1014" rx="299" fill="none" stroke="url(#edge)" stroke-width="10"/>'
+        '<rect width="1024" height="1024" rx="304" fill="url(#light)"/>'
+    )
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<defs>
+<linearGradient id="body" x1="0.2" y1="0" x2="0.8" y2="1"><stop stop-color="{top}"/><stop offset="1" stop-color="{bottom}"/></linearGradient>
+<linearGradient id="edge" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff" stop-opacity="0.45"/><stop offset="0.5" stop-color="#fff" stop-opacity="0.04"/><stop offset="1" stop-color="#fff" stop-opacity="0.2"/></linearGradient>
+<radialGradient id="light" cx="0.3" cy="0" r="0.9"><stop stop-color="#fff" stop-opacity="0.18"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="1024" height="1024" rx="304" fill="url(#body)"/>{shine}
+<circle cx="{x}" cy="{stem[0] - w / 2 - dot - 44 + (12 if small else 0)}" r="{dot}" fill="{letter}"/>
+<path d="M{x} {stem[0] + w / 2}V{stem[1] - w / 2}" stroke="{letter}" stroke-width="{w}" stroke-linecap="round"/>
+{lines}
+</svg>'''
 
 
-def small(n, look):
-    back, front = LOOKS[look]
-    width, gap, heights = SMALL[n]
-    mask = Image.new("L", (n * FINE, n * FINE))
-    draw = ImageDraw.Draw(mask)
-    x = (n - 5 * width - 4 * gap) // 2
-    for h in heights:
-        y = (n - h) / 2
-        draw.rounded_rectangle((x * FINE, y * FINE, (x + width) * FINE - 1, (y + h) * FINE - 1), width * FINE / 2, 255)
-        x += width + gap
-    out = gradient(n, back)
-    out.paste(gradient(n, front), (0, 0), mask.resize((n, n), Image.BOX))
-    out = out.convert("RGBA")
-    out.putalpha(body(n))
-    return out
+def draw(look, n):
+    data = subprocess.run(["rsvg-convert", "-w", str(n * 4), "-h", str(n * 4)], input=svg(look, n < 48).encode(), stdout=subprocess.PIPE, check=True).stdout
+    return Image.open(io.BytesIO(data)).convert("RGBA").resize((n, n), Image.LANCZOS)
 
 
 def png(image):
@@ -93,8 +88,6 @@ def ico(images):
 for look in LOOKS:
     # The usual one is where the packages take it from.
     usual = look == "glass"
-    large = Image.open(ASSETS / ("imusic_logo_512.png" if usual else f"icons/{look}.png")).convert("RGBA")
-    sizes = [small(n, look) for n in SMALL] + [large.resize((n, n), Image.LANCZOS) for n in LARGE]
-    path = ASSETS / ("imusic.ico" if usual else f"icons/{look}.ico")
-    path.write_bytes(ico(sizes))
-    print(path.name, path.stat().st_size)
+    (ASSETS / ("imusic_logo_512.png" if usual else f"icons/{look}.png")).write_bytes(png(draw(look, 512)))
+    (ASSETS / ("imusic.ico" if usual else f"icons/{look}.ico")).write_bytes(ico([draw(look, n) for n in SIZES]))
+(ASSETS / "logo.svg").write_text(svg("glass", False))

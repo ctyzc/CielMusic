@@ -226,7 +226,7 @@ impl Desk {
         self.mix_menu(ctx);
         self.leave_mix(ctx)
     }
-    /// The color Spotify picked for a cover, or its average, dark enough for white text.
+    /// The average color of a cover, dark enough for white text.
     pub fn cover_color(&self, art: Option<(&ImageSet, Option<u32>)>) -> Color {
         let hex = art.and_then(|(art, color)| color.or_else(|| self.art.color(art))).unwrap_or(0x535353);
         let (hue, sat, value) = Color::hex(hex).to_hsv();

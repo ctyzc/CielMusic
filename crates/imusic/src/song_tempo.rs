@@ -131,9 +131,9 @@ impl Desk {
             }
             if self.v.settings_query.trim().is_empty() {
                 para(ui, tr(if self.extra.paces.vinyl {
-                    "Pitch follows speed. Press the BPM next to a song on the player to change only that one."
+                    "Pitch follows speed. Tempo in the menu of the player changes only the song that plays."
                 } else {
-                    "The key stays the same. Press the BPM next to a song on the player to change only that one."
+                    "The key stays the same. Tempo in the menu of the player changes only the song that plays."
                 }))
             }
         }

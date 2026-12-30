@@ -1,4 +1,4 @@
-//! The devices in the column on the right: those of Spotify Connect, the switch that links IMusic
+//! The devices in the column on the right: the switch that links IMusic
 //! to them, and what this computer plays the sound on.
 use super::*;
 

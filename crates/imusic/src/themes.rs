@@ -7,12 +7,8 @@ mod editor;
 use super::*;
 use crate::{css::CustomTheme, pages::TEXT};
 use rust_glass::context::HostCommand;
-use std::{io::Read, path::Path, rc::Rc, time::SystemTime};
+use std::{path::Path, rc::Rc, time::SystemTime};
 
-/// The branch that the Themes workflow fills: all shared themes in one file, and their pictures.
-const BRANCH: &str = "https://raw.githubusercontent.com/ctyzc/imusic/theme-gallery/";
-const GALLERY: &str = "themes.json";
-const AVATARS: &str = "https://avatars.githubusercontent.com/";
 /// Where GitHub lets anybody propose a new file.
 const SHARE: &str = "https://github.com/ctyzc/imusic/new/main/themes";
 /// What people hand to an assistant that makes a theme or a color theme with them, for everyone.
@@ -21,10 +17,6 @@ const GUIDE: &str = include_str!("../../../themes/AGENTS.md");
 const STYLE_GUIDE: &str = include_str!("../../../themes/CUSTOM_CSS.md");
 const MOST_BYTES: u64 = 64 << 10;
 const MOST_THEMES: usize = 500;
-/// Seconds until the gallery is loaded again, which is how long GitHub hands out an old one, and until
-/// that is tried again after it failed.
-const FRESH: f64 = 300.;
-const RETRY: f64 = 30.;
 /// The least width of the card of a theme and of a color theme, and the space between two.
 const CARD: f32 = 300.;
 const TILE: (f32, f32) = (168., 94.);
@@ -38,7 +30,22 @@ const OFFICIAL: [(&str, Skin, &str); 3] = [
     ("liquid-glass", Skin::Glass, include_str!("../../../themes/liquid-glass.css")),
     ("studio", Skin::Studio, include_str!("../../../themes/studio.css")),
 ];
-/// Pictures of Studio for as long as the gallery has none of it. The test `pictures_of_the_themes` takes them.
+/// The color themes of the `themes` folder.
+const COLORS: [(&str, &str); 12] = [
+    ("catppuccin-mocha", include_str!("../../../themes/catppuccin-mocha.css")),
+    ("deep-sea", include_str!("../../../themes/deep-sea.css")),
+    ("dracula", include_str!("../../../themes/dracula.css")),
+    ("ember", include_str!("../../../themes/ember.css")),
+    ("everforest", include_str!("../../../themes/everforest.css")),
+    ("gruvbox", include_str!("../../../themes/gruvbox.css")),
+    ("nord", include_str!("../../../themes/nord.css")),
+    ("rose-pine", include_str!("../../../themes/rose-pine.css")),
+    ("sakura", include_str!("../../../themes/sakura.css")),
+    ("synthwave-84", include_str!("../../../themes/synthwave-84.css")),
+    ("tokyo-night", include_str!("../../../themes/tokyo-night.css")),
+    ("true-black", include_str!("../../../themes/true-black.css")),
+];
+/// Pictures of Studio. The test `pictures_of_the_themes` takes them.
 const MUSIC: [&[u8]; 7] = [
     include_bytes!("../../../assets/themes/studio/1.jpg"),
     include_bytes!("../../../assets/themes/studio/2.jpg"),
@@ -49,8 +56,6 @@ const MUSIC: [&[u8]; 7] = [
     include_bytes!("../../../assets/themes/studio/7.jpg"),
 ];
 const BUNDLED: &str = "bundled:music/";
-/// The picture of Glongq, who made it, until the gallery has that too.
-const GLONGQ: &str = "https://avatars.githubusercontent.com/u/281254837?v=4&s=96";
 /// A picture that comes with the app, by its address.
 pub fn bundled(url: &str) -> Option<Vec<u8>> {
     MUSIC.get(url.strip_prefix(BUNDLED)?.parse::<usize>().ok()?).map(|p| p.to_vec())
@@ -89,36 +94,11 @@ pub struct Theme {
     pub colors: CustomTheme,
     pub facts: Facts,
 }
-/// What only the gallery knows about a theme.
-#[derive(Clone, Debug, Default, PartialEq, serde::Deserialize)]
-#[serde(default)]
+/// What is shown about a theme beside its file.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Facts {
-    /// The picture of the author on GitHub. Empty when nobody there has that name.
-    avatar: String,
-    /// Days, such as 2026-12-25.
-    created: String,
-    changed: String,
     /// The app in this theme.
     pictures: Vec<String>,
-}
-impl Facts {
-    /// With full addresses. What leads elsewhere is left out.
-    fn placed(mut self) -> Self {
-        self.avatar = address(&self.avatar).unwrap_or_default();
-        self.pictures = self.pictures.iter().filter_map(|p| address(p)).take(8).collect();
-        self
-    }
-}
-fn address(path: &str) -> Option<String> {
-    #[cfg(feature = "lab")]
-    if lab::fixture::active() {
-        return Some(format!("fixture:{path}"));
-    }
-    if path.starts_with(AVATARS) {
-        return Some(path.into());
-    }
-    let plain = path.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_./?".contains(&b));
-    (plain && !path.is_empty() && !path.starts_with('/') && !path.contains("..")).then(|| format!("{BRANCH}{path}"))
 }
 
 impl Theme {
@@ -213,11 +193,7 @@ fn file(id: &str) -> PathBuf {
     // Linux tells them apart.
     if cfg!(target_os = "linux") && !usual.exists() && loud.exists() { loud } else { usual }
 }
-/// The gallery as it was the last time, for a start without a network.
-fn copy_of_gallery() -> PathBuf {
-    user_data::data_dir().join("theme-gallery.json")
-}
-/// Whether a name from the gallery may become a file name.
+/// Whether a name may become a file name.
 fn is_id(id: &str) -> bool {
     (2..=40).contains(&id.len()) && !id.starts_with('-') && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
@@ -254,28 +230,12 @@ fn files() -> Vec<(String, Stamp)> {
     all.truncate(MOST_THEMES);
     all
 }
-/// The gallery in the form [`GALLERY`] has. What is not right about a theme leaves only that one out.
-fn gallery(bytes: &[u8]) -> Option<Vec<Rc<Theme>>> {
-    #[derive(serde::Deserialize)]
-    struct Entry {
-        id: String,
-        css: String,
-        #[serde(flatten)]
-        facts: Facts,
-    }
-    #[derive(serde::Deserialize)]
-    struct Index {
-        format: u32,
-        themes: Vec<Entry>,
-    }
-    let index: Index = serde_json::from_slice(bytes).ok().filter(|i: &Index| i.format == 1)?;
-    let good = index.themes.into_iter().filter(|t| is_id(&t.id) && t.css.len() as u64 <= MOST_BYTES);
-    let read = |t: Entry| Rc::new(Theme { facts: t.facts.placed(), ..Theme::read(&t.id, &t.css) });
-    Some(good.take(MOST_THEMES).map(read).collect())
+fn shelf() -> Vec<Rc<Theme>> {
+    COLORS.iter().map(|(id, css)| Rc::new(Theme::read(id, &css.replace("\r\n", "\n")))).collect()
 }
-/// The colors of a color theme that another one names. This also works before the gallery is there.
+/// The colors of a color theme that another one names.
 fn named(id: &str) -> CustomTheme {
-    let shared = || gallery(&std::fs::read(copy_of_gallery()).ok()?)?.into_iter().find(|t| t.id == id).map(|t| (*t).clone());
+    let shared = || shelf().into_iter().find(|t| t.id == id).map(|t| (*t).clone());
     let theme = Some(id).filter(|id| !id.is_empty()).and_then(|id| open(id).or_else(shared)).filter(|t| t.base.is_none());
     theme.map_or_else(Default::default, |t| t.colors.colors_only())
 }
@@ -353,57 +313,11 @@ fn take_apart(e: &mut Extras, old: Theme) {
         e.set_color_theme(Some(&chosen))
     }
 }
-fn fetch() -> Option<Vec<u8>> {
-    #[cfg(feature = "lab")]
-    if lab::fixture::active() {
-        return Some(shelf_of_the_repository());
-    }
-    if cfg!(test) {
-        return None;
-    }
-    download()
-}
-fn download() -> Option<Vec<u8>> {
-    let answer = updater::http_client(20).ok()?.get(format!("{BRANCH}{GALLERY}")).send().ok()?.error_for_status().ok()?;
-    let mut bytes = Vec::new();
-    answer.take(8 << 20).read_to_end(&mut bytes).ok()?;
-    Some(bytes)
-}
-/// What the workflow would publish now.
-#[cfg(any(test, feature = "lab"))]
-fn shelf_of_the_repository() -> Vec<u8> {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../themes");
-    let paths = std::fs::read_dir(folder).expect("the themes of the repository").flatten().map(|e| e.path());
-    let mut themes: Vec<_> = paths
-        .filter(|p| p.extension().is_some_and(|e| e == "css"))
-        .map(|p| (p.file_stem().unwrap().to_str().unwrap().to_owned(), std::fs::read_to_string(&p).unwrap().replace("\r\n", "\n")))
-        .collect();
-    themes.sort();
-    // The lab has the pictures it took itself, if it did.
-    let taken = |id: &str| -> Vec<String> {
-        let folder = std::env::var_os("IMUSIC_FIXTURE").map(|f| PathBuf::from(f).join("art/pictures").join(id));
-        let names = (1..=8).map(|n| format!("{n}.jpg")).take_while(|n| folder.as_ref().is_some_and(|f| f.join(n).is_file()));
-        names.map(|n| format!("pictures/{id}/{n}")).collect()
-    };
-    let themes: Vec<_> = themes
-        .into_iter()
-        .map(|(id, css)| serde_json::json!({ "pictures": taken(&id), "id": id, "css": css, "avatar": "avatar.jpg", "created": "2026-12-24", "changed": "2026-12-25" }))
-        .collect();
-    serde_json::json!({ "format": 1, "themes": themes }).to_string().into_bytes()
-}
-
 /// Shows what was chosen before there is a [`Desk`].
 pub fn start(e: &Extras) {
     css::set_theme(outfit(e, e.color_theme().and_then(open)), false)
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Load {
-    Not,
-    Running,
-    Done,
-    Failed,
-}
 pub struct Themes {
     official: Vec<Rc<Theme>>,
     mine: Vec<Rc<Theme>>,
@@ -413,9 +327,6 @@ pub struct Themes {
     /// What [`files`] said when `mine` was read, and when that was asked.
     files: Vec<(String, Stamp)>,
     looked: f64,
-    load: Load,
-    loaded: f64,
-    rx: Option<mpsc::Receiver<Option<Vec<u8>>>>,
     /// The file that is shown, how often it was missing, and when that was asked.
     shown: Option<Option<Stamp>>,
     missing: u32,
@@ -442,20 +353,16 @@ impl Default for Themes {
                 .map(|(id, skin, css)| {
                     let mut theme = Theme::read(id, &css.replace("\r\n", "\n"));
                     if *skin == Skin::Studio {
-                        theme.facts.pictures = (0..MUSIC.len()).map(|n| format!("{BUNDLED}{n}")).collect();
-                        theme.facts.avatar = address(GLONGQ).unwrap_or_default()
+                        theme.facts.pictures = (0..MUSIC.len()).map(|n| format!("{BUNDLED}{n}")).collect()
                     }
                     Rc::new(theme)
                 })
                 .collect(),
             mine: Vec::new(),
-            shared: Vec::new(),
+            shared: shelf(),
             usual: Rc::default(),
             files: Vec::new(),
             looked: never,
-            load: Load::Not,
-            loaded: never,
-            rx: None,
             shown: None,
             missing: 0,
             checked: never,
@@ -469,7 +376,7 @@ impl Default for Themes {
     }
 }
 impl Themes {
-    /// Looks at the folder once a second, and at the gallery now and then.
+    /// Looks at the folder once a second.
     fn refresh(&mut self, now: f64) {
         if now - self.looked > 1. {
             self.looked = now;
@@ -482,49 +389,6 @@ impl Themes {
                 self.files = files
             }
         }
-        if self.load == Load::Not {
-            let copy = std::fs::read(copy_of_gallery()).ok().and_then(|b| gallery(&b));
-            self.fill(copy.unwrap_or_default())
-        }
-        if let Some(answer) = self.rx.as_ref().and_then(|rx| rx.try_recv().ok()) {
-            self.rx = None;
-            self.load = Load::Failed;
-            if let Some((bytes, shelf)) = answer.and_then(|b| gallery(&b).map(|t| (b, t))) {
-                let _ = user_data::write_settings(&copy_of_gallery(), &bytes);
-                self.fill(shelf);
-                self.load = Load::Done
-            }
-        }
-        let wait = match self.load {
-            Load::Not => 0.,
-            Load::Running => return,
-            Load::Done => FRESH,
-            Load::Failed => RETRY,
-        };
-        if now - self.loaded > wait {
-            self.load_again(now)
-        }
-    }
-    /// What the gallery says about the official themes are only pictures and dates.
-    fn fill(&mut self, all: Vec<Rc<Theme>>) {
-        let (official, shared): (Vec<_>, _) = all.into_iter().partition(|t| is_official(&t.id));
-        for theme in &mut self.official {
-            if let Some(new) = official.iter().find(|t| t.id == theme.id) {
-                let mut facts = new.facts.clone();
-                if facts.pictures.is_empty() {
-                    facts.pictures = theme.facts.pictures.clone()
-                }
-                *theme = Rc::new(Theme { facts, ..(**theme).clone() })
-            }
-        }
-        self.shared = shared;
-        // The chosen one may name one of these.
-        self.shown = None
-    }
-    fn load_again(&mut self, now: f64) {
-        let (tx, rx) = mpsc::channel();
-        (self.load, self.loaded, self.rx) = (Load::Running, now, Some(rx));
-        std::thread::spawn(move || tx.send(fetch()));
     }
     fn mine(&self, id: &str) -> Option<&Rc<Theme>> {
         self.mine.iter().find(|t| t.id == id)
@@ -929,7 +793,6 @@ impl Desk {
         if let Some((theme, act)) = act {
             self.theme_act(ui.ctx, &theme, act)
         }
-        self.gallery_state(ui);
         ui.space(34.);
         self.suggest_theme(ui);
         ui.space(34.);
@@ -948,9 +811,6 @@ impl Desk {
     }
     fn look_at_themes(&mut self, ctx: &mut Context) {
         self.themes.refresh(ctx.time);
-        if self.themes.load == Load::Running {
-            ctx.request_repaint_after(Duration::from_millis(100))
-        }
     }
     /// The title of the color themes, and at its end whether the gallery is shown too.
     fn color_filter(&mut self, ui: &mut Ui) {
@@ -1009,23 +869,6 @@ impl Desk {
         drop(p);
         if r.clicked() {
             self.new_colors(ui.ctx)
-        }
-    }
-    fn gallery_state(&mut self, ui: &mut Ui) {
-        match self.themes.load {
-            Load::Running if self.themes.shared.is_empty() => {
-                let a = row(ui, 84.);
-                spinner(ui, a.center(), 1.)
-            }
-            Load::Failed => {
-                ui.space(14.);
-                para(ui, tr("The themes of other people could not be loaded."));
-                ui.space(10.);
-                if buttons(ui, "gallery", false, &[("Try Again", Some(Icon::Undo))]).is_some() {
-                    self.themes.load_again(ui.ctx.time)
-                }
-            }
-            _ => (),
         }
     }
     fn theme_act(&mut self, ctx: &mut Context, theme: &Theme, act: Act) {
@@ -1102,7 +945,7 @@ impl Desk {
         }
         let (y, words) = (a.width() * SHAPE + 10., a.width() - 4.);
         text(ui, sub(a, 2., y, words, 20.), name, 14.5, Weight::Semibold, WHITE);
-        self.theme_author(ui, sub(a, 2., y + 21., words, 18.), theme, state, &facts, 12.5);
+        self.theme_author(ui, sub(a, 2., y + 21., words, 18.), theme, state, 12.5);
         act
     }
     /// A color theme among others, which is a sample of itself. A press wears it, and the dots lead to its
@@ -1182,7 +1025,7 @@ impl Desk {
         act
     }
     /// Who made a theme, in one line. Returns how wide that is.
-    fn theme_author(&mut self, ui: &mut Ui, a: Rect, theme: &Theme, state: State, facts: &Facts, size: f32) -> f32 {
+    fn theme_author(&mut self, ui: &mut Ui, a: Rect, theme: &Theme, state: State, size: f32) -> f32 {
         let other = if state.ahead {
             Some(tf("Needs I'Music {version}", &[("version", &theme.needs)]))
         } else if theme.is_unsigned() {
@@ -1195,13 +1038,8 @@ impl Desk {
             return ui.ctx.measure(&s, size, Weight::Regular).x.min(a.width());
         }
         let by = tr("By|theme");
-        let mut x = ui.ctx.measure(by, size, Weight::Regular).x + 6.;
+        let x = ui.ctx.measure(by, size, Weight::Regular).x + 6.;
         text(ui, sub(a, 0., 0., x, a.height()), by, size, Weight::Regular, MUTED);
-        if !facts.avatar.is_empty() {
-            let side = (size + 4.5).round();
-            self.cover(ui, sub(a, x, ((a.height() - side) * 0.5).round(), side, side), &photo_of(facts), true, Icon::User);
-            x += side + 6.
-        }
         text(ui, sub(a, x, 0., a.width() - x, a.height()), &theme.author, size, Weight::Medium, muted_color().lerp(text_color(), 0.5));
         (x + ui.ctx.measure(&theme.author, size, Weight::Medium).x).min(a.width())
     }
@@ -1210,11 +1048,6 @@ impl Desk {
         self.look_at_themes(ui.ctx);
         ui.spacing = 0.;
         let Some(theme) = self.themes.find(id).cloned() else {
-            // The gallery may still be on its way after a start.
-            if self.themes.load == Load::Running {
-                let a = row(ui, 200.);
-                return spinner(ui, a.center(), 1.);
-            }
             if crate::ui_kit::state(ui, Icon::Palette, tr("This theme is no longer there"), "", Some((tr("Themes"), Icon::Palette))) {
                 self.go(Route::Themes)
             }
@@ -1224,7 +1057,7 @@ impl Desk {
         page_title(ui, theme.title());
         ui.space(4.);
         let a = row(ui, 24.);
-        let mut x = self.theme_author(ui, a, &theme, state, &facts, 14.);
+        let mut x = self.theme_author(ui, a, &theme, state, 14.);
         if theme.is_official() {
             x += 14. + official_mark(ui, a.min + vec2(x + 14., 0.), false)
         }
@@ -1290,7 +1123,7 @@ impl Desk {
             });
             ui.space(26.)
         }
-        self.theme_maker(ui, &theme, &facts);
+        self.theme_maker(ui, &theme);
         ui.space(12.)
     }
     /// One picture large, and all of them in a line below it.
@@ -1343,31 +1176,11 @@ impl Desk {
             self.themes.view = (theme.id.clone(), n, at, ui.ctx.time)
         }
     }
-    /// The author with a way to the page on GitHub, and the days of the theme.
-    fn theme_maker(&mut self, ui: &mut Ui, theme: &Theme, facts: &Facts) {
+    /// Who made the theme, and its version.
+    fn theme_maker(&mut self, ui: &mut Ui, theme: &Theme) {
+        let mut lines: Vec<(&str, String)> = Vec::new();
         if !theme.is_unsigned() {
-            let known = !facts.avatar.is_empty();
-            let name = ui.ctx.measure(&theme.author, 16., Weight::Semibold).x;
-            let a = row(ui, 52.);
-            let b = sub(a, 0., 0., (name + if known { 78. } else { 12. }).max(150.).min(a.width()), 52.);
-            let mut h = 0.;
-            if known {
-                let (r, over) = hit_line(ui, "author", b, &theme.author);
-                h = over;
-                ui.painter().fill(b.expand2(vec2(6., 4.)), 14., Color::white(0.07 * h));
-                self.cover(ui, sub(b, 0., 4., 44., 44.), &photo_of(facts), true, Icon::User);
-                if r.clicked() {
-                    ui.ctx.host_commands.push(HostCommand::OpenUrl(format!("https://github.com/{}", theme.author)))
-                }
-            }
-            let x = if known { 58. } else { 0. };
-            text(ui, sub(b, x, 5., b.width() - x, 18.), tr("Author"), 12.5, Weight::Regular, MUTED);
-            text(ui, sub(b, x, 24., b.width() - x, 22.), &theme.author, 16., Weight::Semibold, text_color().lerp(accent_color(), h));
-            ui.space(16.)
-        }
-        let mut lines: Vec<(&str, String)> = vec![(tr("Created|theme"), pages::day(&facts.created, true))];
-        if facts.changed != facts.created {
-            lines.push((tr("Changed|theme"), pages::day(&facts.changed, true)))
+            lines.push((tr("Author"), theme.author.clone()))
         }
         lines.push((tr("Version|theme"), theme.version.clone()));
         lines.retain(|(_, s)| !s.is_empty());
@@ -1421,9 +1234,6 @@ fn copied(ctx: &mut Context, guide: String) {
     ctx.copy_text(guide);
     ctx.toast(Some(Icon::Copy), tr("Guide copied, paste it into your assistant"))
 }
-fn photo_of(facts: &Facts) -> ImageSet {
-    ImageSet { sources: vec![ImageSource { url: facts.avatar.clone(), width: None, height: None }] }
-}
 /// Marks what comes from the makers of IMusic, on a picture or beside a name. Returns how wide it is.
 fn official_mark(ui: &mut Ui, at: Vec2, on_picture: bool) -> f32 {
     let s = tr("Official");
@@ -1472,8 +1282,14 @@ fn warn(ui: &mut Ui, s: &str) {
 mod tests {
     use super::*;
 
-    fn shelf() -> Vec<Rc<Theme>> {
-        gallery(&shelf_of_the_repository()).expect("a gallery")
+    fn repository() -> Vec<Rc<Theme>> {
+        // The files of the repository, all of which come with the app.
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../themes");
+        let mut paths: Vec<_> = std::fs::read_dir(folder).unwrap().flatten().map(|f| f.path()).filter(|p| p.extension().is_some_and(|e| e == "css")).collect();
+        paths.sort();
+        let all: Vec<_> = paths.iter().map(|p| Rc::new(Theme::read(p.file_stem().unwrap().to_str().unwrap(), &std::fs::read_to_string(p).unwrap().replace("\r\n", "\n")))).collect();
+        assert_eq!(all.len(), OFFICIAL.len() + COLORS.len(), "a file is missing in COLORS");
+        all
     }
     /// The example of a guide: the block with a name.
     fn example(guide: &'static str) -> &'static str {
@@ -1484,7 +1300,7 @@ mod tests {
     fn every_shared_theme_is_fit_for_the_gallery() {
         let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../themes");
         let files = std::fs::read_dir(folder).unwrap().flatten().filter(|f| f.path().extension().is_some_and(|e| e == "css")).count();
-        let all = shelf();
+        let all = repository();
         assert_eq!(all.len(), files, "file names have 2 to 40 small letters, digits and hyphens");
         let mut names = HashSet::new();
         let mut wrong = Vec::new();
@@ -1550,7 +1366,7 @@ mod tests {
         let all = Themes::default().official;
         assert!(all.iter().all(|t| !t.author.is_empty() && !t.about.is_empty()));
         let music = all.iter().find(|t| t.base == Some(Skin::Studio)).unwrap();
-        assert!(!music.is_official() && music.facts.pictures.len() == MUSIC.len() && music.facts.avatar == GLONGQ, "it is there before the gallery has it");
+        assert!(!music.is_official() && music.facts.pictures.len() == MUSIC.len());
     }
     #[test]
     fn a_style_sheet_is_no_theme_any_more() {
@@ -1577,7 +1393,7 @@ mod tests {
             take_apart(&mut e, of(head, "--gap: 12px"));
             assert_eq!(e.color_theme(), there)
         }
-        let all = shelf();
+        let all = repository();
         let nord = all.iter().find(|t| t.id == "nord").unwrap().colors;
         let theme = of(" * @base glass\n * @colors nord", "--accent: #ff0000");
         let own = Themes { shared: all, ..Default::default() }.colors(&theme);
@@ -1699,7 +1515,7 @@ mod tests {
     fn a_new_color_theme_begins_with_what_is_shown() {
         let blank = Theme::read("my-colors", &beginning("Mine", ""));
         assert_eq!((blank.name.as_str(), blank.author.as_str(), blank.colors), ("Mine", "me", CustomTheme::default()));
-        let nord = shelf().into_iter().find(|t| t.id == "nord").unwrap();
+        let nord = repository().into_iter().find(|t| t.id == "nord").unwrap();
         let copy = Theme::read("my-colors", &beginning("Mine", &colors_of(&nord.css)));
         assert_eq!((copy.colors, copy.name.as_str()), (nord.colors, "Mine"));
         assert!(copy.css.matches("@name").count() == 1 && rules(&copy.css) == rules(&nord.css), "it can be told that nothing was changed");
@@ -1733,54 +1549,14 @@ mod tests {
         assert_eq!(slug("Night Drive (2)"), "night-drive-2");
         assert_eq!(slug("..\\..\\x y"), "x-y");
         assert_eq!(slug("Ночь"), "my-colors");
-        let index = br##"{"format":1,"more":2,"themes":[{"id":"../up","css":":root{--text:#fff}"},{"id":"good","css":":root{--text:#fff}","x":1}]}"##;
-        assert_eq!(gallery(index).unwrap().iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["good"]);
-        assert!(gallery(b"{\"format\":2,\"themes\":[]}").is_none() && gallery(b"<html>").is_none());
-    }
-    #[test]
-    fn a_theme_comes_with_its_pictures_and_its_author() {
-        if std::env::var_os("IMUSIC_FIXTURE").is_some() {
-            return;
-        }
-        let index = br##"{"format":1,"themes":[{"id":"good","css":":root{--text:#fff}",
-            "avatar":"https://avatars.githubusercontent.com/u/1?v=4&s=96","created":"2026-12-25","changed":"2026-12-26",
-            "pictures":["pictures/good/1.jpg?12ab","https://example.com/x.jpg","../up.jpg","/up.jpg"]},
-            {"id":"other","css":":root{--text:#fff}","avatar":"https://example.com/me.png"},
-            {"id":"classic","css":":root{--radius:0}","pictures":["pictures/classic/1.jpg?0a1b"]}]}"##;
-        let themes = gallery(index).unwrap();
-        let facts = &themes[0].facts;
-        assert_eq!((facts.pictures.as_slice(), facts.created.as_str()), ([format!("{BRANCH}pictures/good/1.jpg?12ab")].as_slice(), "2026-12-25"));
-        assert!(facts.avatar.starts_with(AVATARS) && themes[1].facts == Facts::default());
-        // An official theme takes its pictures from there, and nothing else.
-        let mut all = Themes::default();
-        all.fill(themes);
-        let classic = all.find("classic").unwrap();
-        assert_eq!((classic.facts.pictures.len(), classic.colors.radius), (1, Some(8.)));
-        assert_eq!((all.official.len(), all.listed().len(), all.shared.len()), (OFFICIAL.len(), 3, 2));
     }
     #[test]
     fn a_theme_is_proposed_with_its_text() {
-        for t in shelf().iter().filter(|t| t.base.is_none()) {
+        for t in repository().iter().filter(|t| t.base.is_none()) {
             let url = proposal(t).expect("short enough");
             assert!(url.starts_with(&format!("{SHARE}?filename={}.css&message=Color%20theme%3A%20", t.id)) && url.contains("&value=%2F%2A%2A%0A") && !url.contains([' ', '#', '\n']));
         }
         assert!(proposal(&Theme { css: "x".repeat(9000), ..Default::default() }).is_none());
-    }
-    #[test]
-    #[ignore = "loads the gallery from GitHub"]
-    fn the_published_gallery_can_be_read() {
-        let themes = gallery(&download().expect("an answer")).expect("a gallery");
-        assert!(themes.len() >= 13 && themes.iter().all(|t| t.fits() && t.colors != CustomTheme::default()));
-        for theme in themes.iter().filter(|t| t.base.is_some()) {
-            assert!(!theme.facts.pictures.is_empty() && !theme.facts.avatar.is_empty(), "{}", theme.id);
-            for url in theme.facts.pictures.iter().chain([&theme.facts.avatar]) {
-                assert!(url.starts_with("https://"), "{url}");
-                let answer = updater::http_client(20).unwrap().get(url).send().and_then(|a| a.error_for_status()).unwrap();
-                let picture = image::load_from_memory(&answer.bytes().unwrap()).unwrap();
-                let shape = picture.height() as f32 / picture.width() as f32;
-                assert!((shape - if *url == theme.facts.avatar { 1. } else { SHAPE }).abs() < 0.02, "{url}: {shape}");
-            }
-        }
     }
     #[test]
     fn a_theme_says_what_it_needs() {

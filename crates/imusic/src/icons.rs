@@ -190,8 +190,8 @@ fn everywhere(icon: AppIcon) {
 
 #[cfg(all(unix, any(target_os = "linux", test)))]
 fn place(icon: AppIcon, theme: &std::path::Path) -> bool {
-    // The script notes this in every picture, and the old one is from before that.
-    let ours = |png: &[u8]| png.windows(12).take(200).any(|w| w == b"I'Music icon") || png == AppIcon::Classic.large();
+    // The script notes this in every picture.
+    let ours = |png: &[u8]| png.windows(11).take(200).any(|w| w == b"IMusic icon");
     let mut changed = false;
     let mut touched = Vec::new();
     for (size, png) in icon.pictures().chain([(512, icon.large())]) {

@@ -215,7 +215,7 @@ impl Desk {
             (Route::Settings, _) => self.settings(ui),
             (Route::Themes, _) => self.themes_page(ui),
             (Route::Theme(id), _) => self.theme_page(ui, id),
-            (Route::Home(id), _) => self.home(ui, route, id, p),
+            (Route::Home(_), _) => self.home(ui, route, p),
             (_, None) => self.pending(ui, route),
             (Route::Recents(from), Some(Page::Recent(r))) => self.recents(ui, *from, r),
             (_, Some(p)) => match p {
@@ -960,7 +960,7 @@ impl Desk {
 
     // ----- home, recents -----
 
-    fn home(&mut self, ui: &mut Ui, route: &Route, id: &str, p: Option<&Page>) {
+    fn home(&mut self, ui: &mut Ui, route: &Route, p: Option<&Page>) {
         if css::studio() {
             return self.home_studio(ui, route, p);
         }
@@ -968,73 +968,15 @@ impl Desk {
             Some(Page::Home(h)) => Some(h),
             _ => None,
         };
-        if let Some(h) = h.filter(|h| !h.chips.is_empty()) {
-            self.v.chips = h.chips.clone();
-        }
         ui.spacing = 0.;
-        let mut chips: Vec<_> = self.v.chips.iter().map(|c| (c.id.clone(), tr(&c.label).to_string())).collect();
-        if !chips.iter().any(|c| c.0.is_empty()) {
-            chips.insert(0, (String::new(), tr("All").into()))
-        }
-        let labels: Vec<_> = chips.iter().map(|c| c.1.as_str()).collect();
-        let active = chips.iter().position(|c| c.0 == id).unwrap_or(0);
-        let picked = self.choices(ui, "facets", &labels, active);
-        ui.space(16.);
-        self.home_cards(ui, route, h);
-        if let Some(n) = picked {
-            if let Some(h) = h {
-                self.v.home_prev = Some(h.clone());
-                self.v.home_dir = if n >= active { 1. } else { -1. };
-                self.v.home_at = ui.ctx.time;
-            }
-            // Only the cards below slide: the facet buttons stay still.
-            self.v.next_transition = Some(Transition::None);
-            self.go(Route::Home(chips[n].0.clone()));
-        }
-    }
-    fn home_cards(&mut self, ui: &mut Ui, route: &Route, h: Option<&HomeData>) {
-        let w = ui.available_width();
-        let top = ui.next_pos().y;
-        let Some(h) = h else {
-            if let Some(prev) = self.v.home_prev.clone() {
-                // The cards leave at once, and the next ones come in when they are there.
-                let (out, _) = self.swap(ui.ctx, self.v.home_at);
-                if out < 1. {
-                    let entered = std::mem::replace(&mut self.v.entered, f64::NEG_INFINITY);
-                    self.home_layer(ui, &prev, vec2(-self.v.home_dir * 8. * out, 0.), 1. - out, top, w, 0);
-                    self.v.entered = entered
-                }
-                self.v.home_at = self.v.home_at.max(ui.ctx.time - SWAP * LEFT);
-            }
-            return self.pending(ui, route);
-        };
+        ui.space(6.);
+        self.wave_card(ui);
+        let Some(h) = h else { return self.pending(ui, route) };
         if h.sections.is_empty() {
-            self.v.home_prev = None;
-            state(ui, Icon::Music, tr("Nothing in this category yet"), tr("Choose another one above"), None);
+            state(ui, Icon::Music, tr("Nothing here yet"), tr("Check back later"), None);
             return;
         }
-        let switching = self.v.home_prev.is_some();
-        let dir = if self.v.home_dir == 0. { 1. } else { self.v.home_dir };
-        // The new body slides in from the side the chosen button points at.
-        let (out, inn) = if switching { self.swap(ui.ctx, self.v.home_at) } else { (1., 1.) };
-        let (old_dx, new_dx) = (-dir * 8. * out, dir * 16. * (1. - inn));
-        let (old_alpha, new_alpha) = (1. - out, inn);
-        let entered = self.v.entered;
-        if switching {
-            self.v.entered = f64::NEG_INFINITY;
-        }
-        let mut old_h = 0.;
-        if old_alpha > 0.001 {
-            if let Some(prev) = self.v.home_prev.clone() {
-                old_h = self.home_layer(ui, &prev, vec2(old_dx, 0.), old_alpha, top, w, 0);
-            }
-        }
-        let new_h = self.home_layer(ui, h, vec2(new_dx, 0.), new_alpha, top, w, 1);
-        self.v.entered = entered;
-        ui.allocate(vec2(w, new_h.max(old_h)));
-        if inn >= 1. {
-            self.v.home_prev = None;
-        }
+        self.home_body(ui, h)
     }
     fn home_body(&mut self, ui: &mut Ui, h: &HomeData) {
         let Some(first) = h.sections.first() else {
@@ -1048,35 +990,6 @@ impl Desk {
         for s in &h.sections[1..] {
             self.home_strip(ui, &s.title, &s.cards, Route::whole(s).map(|r| (r, s.total)));
         }
-    }
-    /// A Home facet's cards below the fixed line of buttons, moved and faded while switching.
-    fn home_layer(
-        &mut self,
-        ui: &mut Ui,
-        h: &HomeData,
-        off: Vec2,
-        alpha: f32,
-        top: f32,
-        w: f32,
-        tag: u8,
-    ) -> f32 {
-        let (layer, id, clip, mask, opacity, surface) =
-            (ui.layer, ui.id, ui.clip, ui.mask, ui.opacity, ui.surface);
-        let mut dui = Ui::new(
-            ui.ctx,
-            layer,
-            id.with(("home-layer", tag)),
-            rect(ui.max_rect.min.x + off.x, top + off.y, w, 6000.),
-        );
-        dui.clip = clip;
-        dui.mask = mask;
-        dui.surface = surface;
-        dui.spacing = 0.;
-        dui.enabled = ui.enabled && tag == 1;
-        // A page that goes is switched off as a whole, and its opacity makes up for that already.
-        dui.opacity = opacity * alpha / if dui.enabled || !ui.enabled { 1. } else { OFF };
-        self.home_body(&mut dui, h);
-        dui.used().height()
     }
     /// A line of choices, one of them taken. Returns another one when it is pressed.
     pub fn choices(&self, ui: &mut Ui, key: &'static str, labels: &[&str], on: usize) -> Option<usize> {

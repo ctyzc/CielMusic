@@ -149,7 +149,7 @@ impl OfflinePlaylist {
     }
 }
 
-/// Spotify Ogg streams can start with a small metadata page and carry trailing
+/// Ogg streams can start with a small metadata page and carry trailing
 /// padding that standard players reject. Cut the file down to its complete
 /// Vorbis pages; anything that is not an Ogg file is left alone.
 pub fn playable_ogg(data: &[u8]) -> &[u8] {
@@ -487,7 +487,7 @@ impl OfflineManifest {
         (self.playlists.len(), self.downloaded_tracks.len()) != before
     }
 
-    /// Playlist entries shown in the library when Spotify cannot be reached.
+    /// Playlist entries shown in the library when the service cannot be reached.
     pub fn library(&self) -> LibraryV3 {
         let mut items: Vec<LibraryItem> = self
             .playlists

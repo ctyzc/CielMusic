@@ -459,7 +459,7 @@ fn kinds<'a>(p: &'a ArtistPage, first: (&'static str, Vec<&'a Card>)) -> Vec<(&'
     std::iter::once(first).chain(own.map(|(label, cards)| (label, cards.iter().collect()))).filter(|k| !k.1.is_empty()).collect()
 }
 /// The places of these records in the order that is chosen for them. Those of the same day keep the order
-/// that Spotify gives them, in both directions.
+/// that they come with, in both directions.
 fn records_in_order(p: &ArtistPage, cards: &[&Card], order: CardOrder) -> Vec<usize> {
     let day = |c: &Card| p.releases.get(&c.uri).map(|f| (f.year, &f.date));
     let names: Vec<String> = if order.key == LibrarySort::Name { cards.iter().map(|c| c.title.to_lowercase()).collect() } else { Vec::new() };
@@ -486,7 +486,7 @@ const PHOTO_SLOWER: f32 = 0.4;
 /// Between these places of the page all of the picture is blurred more and more and goes over into the
 /// color of the page. Before it stays as it is. Both change evenly, and depend on no size.
 const PHOTO_GOES: (f32, f32) = (180., 380.);
-/// The shelves of Home below the first one. Spotify gives a single recommendation a shelf of its own
+/// The shelves of Home below the first one. A single recommendation gets a shelf of its own
 /// and shows it as a wide card. Several of those share one shelf here, which is called `made`, and so
 /// do shelves with the same title.
 fn home_rows<'a>(sections: &'a [HomeSection], made: &'a str) -> Vec<HomeRow<'a>> {
@@ -510,7 +510,7 @@ fn home_rows<'a>(sections: &'a [HomeSection], made: &'a str) -> Vec<HomeRow<'a>>
     }
     rows
 }
-/// One of those shelves. Spotify has no page with `all` of one that was put together here.
+/// One of those shelves. There is no page with `all` of one that was put together here.
 struct HomeRow<'a> {
     title: &'a str,
     cards: Cow<'a, [Card]>,
@@ -603,15 +603,9 @@ fn luminance(c: Color) -> f32 {
     0.2126 * c.r.powf(2.2) + 0.7152 * c.g.powf(2.2) + 0.0722 * c.b.powf(2.2)
 }
 
-/// The bars of the icon of the app as a plain symbol, where Music shows that of Apple while nothing plays.
+/// The waves of the icon of the app, where Music shows a mark of its own while nothing plays.
 fn app_mark(ui: &mut Ui, a: Rect) {
-    // The proportions of the app icon: 500 wide and 460 tall.
-    let k = a.width() / 600.;
-    let mid = a.center();
-    for (n, tall) in [180., 330., 460., 270., 150.].into_iter().enumerate() {
-        let x = (n as f32 - 2.) * 110. * k;
-        ui.painter().fill(Rect::from_center_size(mid + vec2(x, 0.), vec2(60., tall) * k), 30. * k, Color::white(0.5))
-    }
+    ui.painter().icon(a.center(), a.width() * 0.9, Icon::Broadcast, Color::white(0.5))
 }
 /// A symbol without a button around it, as in the bars of Music.
 #[allow(clippy::too_many_arguments)]
@@ -1522,7 +1516,7 @@ impl Desk {
         const FIELD: f32 = 218.;
         /// What is left free next to that field at least.
         const SPARE: f32 = 40.;
-        /// The widest and the narrowest field for all of Spotify.
+        /// The widest and the narrowest field for the whole catalog.
         const SEARCH: f32 = 440.;
         const LEAST: f32 = 120.;
         let glass = Material { dark_range: (0.07, 0.34), shadow: 0.12, ..ctx.theme.regular };
@@ -3472,18 +3466,11 @@ impl Desk {
 
     pub fn home_studio(&mut self, ui: &mut Ui, route: &Route, p: Option<&Page>) {
         ui.spacing = 0.;
-        let title = match self.v.chips.iter().find(|c| matches!(route, Route::Home(id) if !id.is_empty() && *id == c.id)) {
-            Some(c) => tr(&c.label),
-            None => tr("Home"),
-        };
-        page_title(ui, title);
+        page_title(ui, tr("Home"));
         self.wave_card(ui);
         let Some(Page::Home(h)) = p else { return self.pending(ui, route) };
-        if !h.chips.is_empty() {
-            self.v.chips = h.chips.clone()
-        }
         let Some((first, rest)) = h.sections.split_first() else {
-            state(ui, Icon::Music, tr("Nothing in this category yet"), tr("Check back later"), None);
+            state(ui, Icon::Music, tr("Nothing here yet"), tr("Check back later"), None);
             return;
         };
         self.picks(ui, if first.title.is_empty() { tr("Top picks for you") } else { i18n::label(&first.title) }, &first.cards);
@@ -3982,7 +3969,7 @@ impl Desk {
                 *cards = places.iter().map(|n| cards[*n]).collect()
             }
             if kinds.is_empty() {
-                state(ui, Icon::Music, tr("Nothing in this category yet"), tr("Check back later"), None);
+                state(ui, Icon::Music, tr("Nothing here yet"), tr("Check back later"), None);
                 return;
             }
             let (label, cards) = self.pick_kind(ui, Route::Records(i.uri.clone()), kinds);

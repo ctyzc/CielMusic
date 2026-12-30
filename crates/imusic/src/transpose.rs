@@ -250,7 +250,7 @@ impl Desk {
             None => (),
         }
     }
-    /// Spotify colors the places on the wheel. Another song may tell the color of this one.
+    /// The places on the wheel have colors. Another song may tell the color of this one.
     pub fn key_color(&self, mut t: Tempo) -> Tempo {
         if t.color.is_none() {
             t.color = self.mixer.tempos.values().find(|o| o.key == t.key).and_then(|o| o.color)
@@ -265,7 +265,7 @@ impl Desk {
                 self.change_transpose(|t| t.all = n)
             }
             if self.v.settings_query.trim().is_empty() {
-                para(ui, tr("In semitones, the tempo stays the same. Press the key next to a song on the player to change only that one."))
+                para(ui, tr("In semitones, the tempo stays the same. Key in the menu of the player changes only the song that plays."))
             }
         }
         let own = self.extra.transpose.songs.len();

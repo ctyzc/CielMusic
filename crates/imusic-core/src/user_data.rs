@@ -1,4 +1,4 @@
-//! Local user data that lives outside Spotify's own directories:
+//! Local user data that lives outside the cache:
 //! an offline/UI cache of Liked Songs and UI/player preferences under
 //! `%LOCALAPPDATA%\imusic` on Windows, `~/Library/Application Support/imusic`
 //! on macOS and `~/.local/share/imusic` on Linux.

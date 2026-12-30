@@ -292,9 +292,9 @@ mod tests {
     async fn http_tunnels_and_logs_in() {
         let (port, seen) = proxy();
         let settings = ProxySettings { username: USER.into(), password: PASSWORD.into(), ..settings(ProxyMode::Http, "127.0.0.1", port) };
-        get(&settings, "https://spotify.invalid/").await.unwrap_err();
+        get(&settings, "https://music.invalid/").await.unwrap_err();
         let request = seen.recv().unwrap();
-        assert!(request.starts_with("ONNECT spotify.invalid:443 "), "{request}");
+        assert!(request.starts_with("ONNECT music.invalid:443 "), "{request}");
         assert!(request.contains(&format!("Basic {}\r\n", STANDARD.encode(format!("{USER}:{PASSWORD}")))), "{request}");
     }
 

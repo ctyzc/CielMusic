@@ -1042,7 +1042,7 @@ impl Desk {
         let title_w = (if album { free * 0.57 } else { free }).max(60.);
         let tempo_x = text_x + title_w + 18.;
         let album_x = tempo_x + tempo_w;
-        // Spotify leaves the popular songs of an artist without one.
+        // The service leaves the popular songs of an artist without one.
         let names = if flat { !list.uri.starts_with("ym:artist:") } else { album || plays || added || mix };
         if names {
             let a = row(ui, if flat { 34. } else { 26. });
@@ -1471,7 +1471,7 @@ impl Desk {
                     self.v.lang_at = ui.ctx.time.max(0.001);
                     self.save();
                     crate::tray::refresh_language();
-                    // Spotify's own titles are in the old language.
+                    // Titles of the service are in the old language.
                     self.pages.retain(|r, _| matches!(r, Route::Profile | Route::Library(_)));
                     self.loading.clear();
                     self.errors.clear();

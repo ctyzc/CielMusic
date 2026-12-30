@@ -453,7 +453,7 @@ pub struct BioLayout {
     pub line_h: f32,
 }
 
-/// Parses Spotify biography HTML into paragraphs of inline text/link segments.
+/// Parses the HTML of a biography into paragraphs of inline text/link segments.
 pub fn parse_bio_blocks(html: &str) -> Vec<Vec<(String, Option<String>)>> {
     let mut runs: Vec<(String, Option<String>)> = Vec::new();
     let mut link: Option<String> = None;
@@ -1465,7 +1465,7 @@ pub fn beside(ui: &mut Ui, id: Id, a: Rect, label: &str) {
     tooltip(ui.ctx, id, Rect::from_center_size(mid, Vec2::ZERO), label)
 }
 
-/// Corner radius of a square cover. Spotify prints labels into the corners of its own covers,
+/// Corner radius of a square cover. The service prints labels into the corners of its own covers,
 /// so it has to stay small.
 pub fn cover_radius(width: f32) -> f32 {
     if let Some(r) = css::active().cover_radius {
@@ -2314,13 +2314,12 @@ mod tests {
         assert!(!art.reserve("avatar", 1., true));
     }
 
-    const ALBUM: &str = "https://i.scdn.co/image/ab67616d0000";
-    const HASH: &str = "2c5b24ecfa39523a75c993c4";
-    fn listed(sizes: &[(&str, Option<u32>)]) -> ImageSet {
-        ImageSet { sources: sizes.iter().map(|(size, width)| ImageSource { url: format!("{ALBUM}{size}{HASH}"), width: *width, height: *width }).collect() }
+    const ALBUM: &str = "https://avatars.yandex.net/get-music-content/1/a/";
+    fn listed(sizes: &[(u32, Option<u32>)]) -> ImageSet {
+        ImageSet { sources: sizes.iter().map(|(size, width)| ImageSource { url: format!("{ALBUM}{size}x{size}"), width: *width, height: *width }).collect() }
     }
     fn album() -> ImageSet {
-        listed(&[("1e02", Some(300)), ("4851", Some(64)), ("b273", Some(640))])
+        listed(&[200, 400, 800].map(|n| (n, Some(n))))
     }
     fn pixels() -> (u32, u32, Vec<u8>, u32, Vec<u8>) {
         (1, 1, vec![0; 4], 7, vec![0; 80 * 80 * 4])
@@ -2330,31 +2329,29 @@ mod tests {
     fn artwork_source_follows_quality_and_scale() {
         use ArtworkQuality::*;
         let art = Art::default();
-        let pick = |set: &ImageSet, side, ppp, q| art.source(set, side, ppp, q, 0.).unwrap()[ALBUM.len()..][..4].to_owned();
+        let pick = |set: &ImageSet, side, ppp, q| art.source(set, side, ppp, q, 0.).unwrap()[ALBUM.len()..].split('x').next().unwrap().parse::<u32>().unwrap();
         for (side, ppp, low, default, highest) in [
-            (38., 1., "4851", "1e02", "1e02"),
-            (38., 2., "4851", "1e02", "1e02"),
-            (64., 2.5, "4851", "1e02", "1e02"),
-            (132., 1., "4851", "1e02", "b273"),
-            (168., 1., "1e02", "1e02", "b273"),
-            (168., 1.5, "1e02", "b273", "b273"),
-            (168., 2., "1e02", "b273", "b273"),
-            (230., 1., "1e02", "1e02", "b273"),
-            (272., 1., "1e02", "b273", "82c1"),
-            (460., 1.5, "1e02", "b273", "82c1"),
-            (460., 2., "b273", "b273", "82c1"),
+            (38., 1., 200, 200, 200),
+            (38., 2., 200, 200, 200),
+            (64., 2.5, 200, 400, 400),
+            (132., 1., 200, 200, 800),
+            (168., 1., 200, 400, 800),
+            (168., 2., 200, 800, 800),
+            (272., 1., 200, 400, 1000),
+            (460., 1.5, 400, 800, 1000),
+            (460., 2., 400, 800, 1000),
         ] {
             for (q, want) in [(Low, low), (Default, default), (Highest, highest)] {
                 assert_eq!(pick(&album(), side, ppp, q), want, "{side} pt at {ppp}, {q:?}");
             }
         }
         // Without a width a source is only taken when there is no other.
-        let some = listed(&[("4851", None), ("1e02", Some(300)), ("b273", Some(0))]);
-        let none = listed(&[("4851", None), ("b273", None)]);
+        let some = listed(&[(200, None), (400, Some(400)), (800, Some(0))]);
+        let none = listed(&[(200, None), (800, None)]);
         for q in ArtworkQuality::ALL {
-            assert_eq!(pick(&some, 38., 1., q), "1e02");
-            assert_eq!(pick(&some, 200., 1., q), "1e02");
-            assert_eq!(pick(&none, 38., 1., q), "b273");
+            assert_eq!(pick(&some, 38., 1., q), 400);
+            assert_eq!(pick(&some, 200., 1., q), 400);
+            assert_eq!(pick(&none, 38., 1., q), 800);
         }
         assert!(art.source(&ImageSet::default(), 38., 1., Highest, 0.).is_none());
     }
@@ -2376,7 +2373,7 @@ mod tests {
     #[test]
     fn missing_best_artwork_is_not_asked_for_again() {
         let (mut ctx, mut art, set) = (Context::new(), Art::default(), album());
-        let (best, listed) = (set.best_url().unwrap(), set.pick(640).unwrap());
+        let (best, listed) = (set.best_url().unwrap(), set.pick(800).unwrap());
         let source = |art: &Art, now| art.source(&set, 460., 1., ArtworkQuality::Highest, now).unwrap();
         art.insert(&mut ctx, best.clone(), Err(false));
         assert_eq!((source(&art, 1.), source(&art, 61.)), (listed.clone(), best.clone()));
@@ -2400,7 +2397,7 @@ mod tests {
             limit: Arc::new(tokio::sync::Semaphore::new(0))
         };
         let (mut ctx, mut art, set) = (Context::new(), Art::default(), album());
-        let (small, large, best) = (set.pick(300).unwrap(), set.pick(640).unwrap(), set.best_url().unwrap());
+        let (small, large, best) = (set.pick(80).unwrap(), set.pick(800).unwrap(), set.best_url().unwrap());
         let highest = ArtworkQuality::Highest;
         assert!(art.picture(&ctx, &jobs, &set, 38., highest).is_none());
         assert_eq!(art.pending, HashSet::from([small.clone()]));
@@ -2452,7 +2449,7 @@ mod tests {
     #[tokio::test]
     async fn a_cover_is_loaded_in_full_once_it_is_shown_large() {
         let jobs = Jobs { api: ApiClient::new(""), user: String::new(), tx: mpsc::channel().0, limit: Arc::new(tokio::sync::Semaphore::new(0)) };
-        let (mut ctx, mut art, set) = (Context::new(), Art::default(), listed(&[("b273", Some(640))]));
+        let (mut ctx, mut art, set) = (Context::new(), Art::default(), listed(&[(640, Some(640))]));
         let url = set.pick(640).unwrap();
         let (quality, side) = (ArtworkQuality::Default, COVER_PX as f32);
         let picture = |px: usize| (px as u32, px as u32, vec![0; px * px * 4], 7, vec![0; 80 * 80 * 4]);

@@ -193,7 +193,7 @@ svg('book', lin('a', [(0, '#24344d'), (1, '#0c1420')]), bg('url(#a)') + '<rect x
     + '<path d="M120 420 L260 280 L360 370 L430 310 L520 400 V550 H120 Z" fill="#39546e"/><circle cx="410" cy="200" r="42" fill="#d56b3d"/>', .4, 30)
 svg('avatar', lin('a', [(0, '#90a7ff'), (1, '#33206e')], 1, 1), bg('url(#a)') + '<circle cx="320" cy="250" r="110" fill="#fff" opacity=".92"/><path d="M90 640 C100 450 220 400 320 400 S540 450 550 640 Z" fill="#fff" opacity=".92"/>', .3, 31)
 
-# labels printed into the corners, like the covers Spotify makes for its own mixes
+# labels printed into the corners, like the covers of ready-made mixes
 svg('badge', rad('a', [(0, '#4a4a52', 1), (1, '#0b0b0d', 1)], .5, .4, .7), bg('url(#a)') + txt(320, 350, 'MIXTAPE', 110, '#e9e9ee', 800, anchor='middle')
     + '<circle cx="52" cy="52" r="26" fill="#d4f53c"/><rect x="0" y="524" width="272" height="116" fill="#d4f53c"/><rect x="430" y="524" width="210" height="116" fill="#d4f53c"/>'
     + txt(26, 606, 'Daily Mix', 54, '#101010', 700) + txt(612, 606, '05', 84, '#101010', 800, anchor='end'), .2, 32)

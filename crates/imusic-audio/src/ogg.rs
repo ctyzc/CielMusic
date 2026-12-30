@@ -26,7 +26,7 @@ impl DecodedAudio {
     }
 }
 
-/// Spotify Ogg files can start with a small non-Vorbis `OggS` page (e.g.
+/// Some Ogg files can start with a small non-Vorbis `OggS` page (e.g.
 /// playlist/stream metadata). Skip leading pages until the Vorbis
 /// identification header page (`\x01vorbis`).
 pub fn vorbis_start(data: &[u8]) -> Result<usize, String> {
@@ -60,10 +60,10 @@ pub fn vorbis_start(data: &[u8]) -> Result<usize, String> {
     Err("no Vorbis header found in Ogg file".into())
 }
 
-/// Returns the byte range of the Vorbis logical stream inside a Spotify Ogg
+/// Returns the byte range of the Vorbis logical stream inside an Ogg
 /// container: skips the leading metadata page and trims trailing padding or
 /// partial bytes after the last complete Ogg page. The `ogg` crate treats any
-/// byte after the final page as corruption, while some Spotify CDN files carry
+/// byte after the final page as corruption, while some files carry
 /// a trailing zero padding byte.
 pub fn ogg_stream_bounds(data: &[u8]) -> Result<(usize, usize), String> {
     let start = vorbis_start(data)?;
@@ -187,7 +187,7 @@ mod tests {
 
     #[test]
     fn bounds_skip_metadata_page_and_trim_trailing_padding() {
-        let mut data = page(6, b"spotify-metadata");
+        let mut data = page(6, b"foreign-metadata");
         let hdr = page(2, b"\x01vorbis\0\0\0\0\x02\x44\xac");
         let start = data.len();
         data.extend_from_slice(&hdr);

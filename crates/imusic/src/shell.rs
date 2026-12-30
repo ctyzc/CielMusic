@@ -50,7 +50,7 @@ fn shelf_at(w: f32, room: f32) -> Option<f32> {
     (w > (RAIL + SHELF_MIN) * 0.5).then(|| w.clamp(SHELF_MIN, room.max(SHELF_MIN)))
 }
 
-/// Seconds without a key until Spotify is asked what it offers for a search.
+/// Seconds without a key until the service is asked what it offers for a search.
 const SUGGEST_AFTER: f64 = 0.25;
 
 /// Maximum width the inspector may take in a window with `most` left over after `PAGE_MIN`.
@@ -997,7 +997,7 @@ impl Desk {
         }
     }
     /// Below the search field of the Studio version: what was opened before while it is empty, and
-    /// what Spotify offers while one types.
+    /// what the service offers while one types.
     fn search_list_studio(&mut self, ctx: &mut Context) {
         const WORD: f32 = 24.;
         const THING: f32 = 63.;

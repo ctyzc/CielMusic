@@ -56,14 +56,14 @@ there before you judge it.
 
 ## Corners, sizes and glass
 
-The two columns on the right are what Liquid Glass and Spotify have without it. Studio only follows the
+The two columns on the right are what Liquid Glass and Classic have without it. Studio only follows the
 corners of buttons and covers (24 and 8), the size of covers (184) and the space between them (21).
 
 Sizes are in `px`. A value beyond the two ends is cut.
 
-| Variable | Value | What it changes | Liquid Glass | Spotify |
+| Variable | Value | What it changes | Liquid Glass | Classic |
 | --- | --- | --- | --- | --- |
-| `--radius` | 0 to 42 | Corners of the panels. Spotify goes up to 24. | 20 | 8 |
+| `--radius` | 0 to 42 | Corners of the panels. Classic goes up to 24. | 20 | 8 |
 | `--button-radius` | 0 to 24 | Corners of buttons and chips. 24 is fully round. The play button is always a circle. | 24 | 24 |
 | `--cover-radius` | 0 to 40 | Corners of a cover in a row of covers. Others follow by their size. | 12 | 6 |
 | `--gap` | 4 to 28 | Space around and between the panels. | 12 | 8 |

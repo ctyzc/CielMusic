@@ -446,7 +446,7 @@ pub type ListLook = PlaylistSortSetting;
 /// What the button with three lines puts in order: the songs of a list, or the covers of a page.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Sorted {
-    /// `plays` tells whether Spotify counted how often these songs were played.
+    /// `plays` tells whether it is known how often these songs were played.
     Songs { uri: String, liked: bool, plays: bool },
     Cards(studio::Place),
     /// The discography of an artist.
@@ -866,7 +866,7 @@ pub struct View {
     pub app_icons: Option<[rust_glass::ImageId; 6]>,
     /// The button that the menu of sort orders and views grows from.
     pub library_sort: Rect,
-    /// The list that played last, and since when which ones did. Spotify learns that later.
+    /// The list that played last, and since when which ones did. The service learns that later.
     /// When what is on an open page of the library had played last. It stays in its place there, and
     /// moves up with the next visit.
     pub library_plays: HashMap<Route, HashMap<String, String>>,
@@ -887,12 +887,6 @@ pub struct View {
     pub library_grabbed: f32,
     /// Lists and texts that were asked to show everything.
     pub opened: HashSet<String>,
-    /// Home categories stay in place while the next one loads.
-    pub chips: Vec<HomeChip>,
-    /// The Home facet that is sliding out while another one slides in.
-    pub home_prev: Option<HomeData>,
-    pub home_dir: f32,
-    pub home_at: f64,
     /// What the open list shows, and what fades out of it since `list_at`.
     pub list_look: Option<ListLook>,
     pub list_old: Option<ListLook>,
@@ -1028,7 +1022,7 @@ pub struct View {
     pub hero_stand: Option<(Route, ImageId, f64)>,
     pub rendering_old: bool,
     pub search_history_open: bool,
-    /// Below the field of the Studio version while one types: what Spotify offered, whether it is
+    /// Below the field of the Studio version while one types: what the service offered, whether it is
     /// seen, when to ask for more, and the line that the arrow keys went to.
     pub suggestions: imusic_core::catalog::Suggestions,
     pub suggest_open: bool,
@@ -1279,7 +1273,7 @@ pub fn sidebar_index(route: &Route) -> Option<usize> {
         _ => None,
     }
 }
-/// Name of a list or track, with Spotify's built-in ones translated.
+/// Name of a list or track, with the built-in ones translated.
 pub fn item_title<'a>(uri: &str, title: &'a str) -> &'a str {
     if matches!(uri, LIKED_SONGS_URI) {
         tr("Liked Songs")

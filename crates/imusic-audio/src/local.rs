@@ -1200,9 +1200,9 @@ mod tests {
             }
         }
     }
-    /// `IMUSIC_REAL` is an MP3 file, such as a preview of Spotify.
+    /// `IMUSIC_REAL` is an MP3 file.
     #[test]
-    #[ignore = "needs a file of Spotify"]
+    #[ignore = "needs a file"]
     fn real_previews_can_be_played() {
         let bytes = std::fs::read(std::env::var("IMUSIC_REAL").unwrap()).unwrap();
         let audio = decode_file_bytes(bytes, "mp3").unwrap();

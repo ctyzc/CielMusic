@@ -531,7 +531,7 @@ pub fn lyrics(path: &Path) -> Option<Lyrics> {
     })
 }
 
-/// True for local-file URIs handled without any Spotify network request.
+/// True for local-file URIs handled without any network request.
 pub fn is_local_uri(uri: &str) -> bool {
     uri.starts_with("ym:local:")
 }

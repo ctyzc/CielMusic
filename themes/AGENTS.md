@@ -1,14 +1,14 @@
 # How to make a theme for IMusic
 
 This guide is for an AI assistant that somebody asked for a theme, and for people who write one
-themselves. IMusic is a desktop app that plays Spotify, written in Rust. Three things are easily mixed up,
+themselves. IMusic is a desktop app that plays Yandex Music, written in Rust. Three things are easily mixed up,
 so find out first which one it is:
 
 | | What it is | Who gets it |
 | --- | --- | --- |
-| **A theme** | A whole look, like Spotify, Liquid Glass and Studio: where things are, how they are drawn and how they move. It is **written in Rust** and becomes part of the app. | Everyone, with the next version of IMusic, once its pull request is merged. [Part one](#part-one-a-theme) |
-| **A color theme** | One CSS file that only names colors. Each theme keeps the color theme chosen for it. | Everyone, in the gallery, once its pull request is merged. [Part two](#part-two-a-color-theme) |
-| **A change for oneself** | The settings of the theme in use, under **Themes > Appearance**, such as other corners and sizes. Or Custom CSS, which lies over every theme. | Only the person who made it. No pull request. [CUSTOM_CSS.md](https://github.com/Davidonchik/imusic/blob/main/themes/CUSTOM_CSS.md) |
+| **A theme** | A whole look, like Classic, Liquid Glass and Studio: where things are, how they are drawn and how they move. It is **written in Rust** and becomes part of the app. | Everyone, with the next version of IMusic, once its pull request is merged. [Part one](#part-one-a-theme) |
+| **A color theme** | One CSS file that only names colors. Each theme keeps the color theme chosen for it. | Everyone, with the next version of IMusic, once its pull request is merged. [Part two](#part-two-a-color-theme) |
+| **A change for oneself** | The settings of the theme in use, under **Themes > Appearance**, such as other corners and sizes. Or Custom CSS, which lies over every theme. | Only the person who made it. No pull request. [CUSTOM_CSS.md](https://github.com/ctyzc/imusic/blob/main/themes/CUSTOM_CSS.md) |
 
 **CSS does not make a theme.** A file that gives Liquid Glass other corners, sizes and colors is a change
 for oneself, however good it looks. It is not taken into the project, a test turns it down, and the app only
@@ -25,11 +25,11 @@ Do not start with ideas of your own. Ask this in one message, and leave out what
   for oneself.
 - **What is it about?** A mood, a place, a season, a film, a picture, an app they like, or a palette that
   exists.
-- For a theme: **what is in another place, or works in another way**, than in Spotify, Liquid Glass and Studio? If
+- For a theme: **what is in another place, or works in another way**, than in Classic, Liquid Glass and Studio? If
   the answer is only colors, corners and sizes, it is no theme.
 - **Which colors must be in it**, and which must not? One main color is enough.
 - **What should it be called?**
-- **What is their user name on GitHub?** It is shown under the theme with their picture. `gh api user`
+- **What is their user name on GitHub?** It is shown under the theme. `gh api user`
   knows it when they are signed in.
 
 If they say "surprise me", decide yourself and tell them the idea in one sentence before you write.
@@ -41,13 +41,12 @@ except for the themes folder. They hold the account.
 
 ### Before you write
 
-Read the [IMusic skill](https://github.com/Davidonchik/imusic/blob/main/.agents/skills/imusic/SKILL.md):
-it has the map of the code, how to build and test it, and the rules every change follows. Then look at how
-the three themes are made. `shell.rs`, `library.rs`, `pages.rs`, `playback.rs` and `stage.rs` draw Liquid
-Glass, `spotify.rs`, `sidebar.rs` and `toolbar.rs` what is different in Spotify, and `studio.rs` what is
+Read [CLAUDE.md](https://github.com/ctyzc/imusic/blob/main/CLAUDE.md): it has the map of the code, and
+how to build and test it. Then look at how the three themes are made. `shell.rs`, `library.rs`, `pages.rs`, `playback.rs` and `stage.rs` draw Liquid
+Glass, `classic.rs`, `sidebar.rs` and `toolbar.rs` what is different in Classic, and `studio.rs` what is
 different in Studio.
 
-Show the idea before the work: an [issue](https://github.com/Davidonchik/imusic/issues) with a picture or
+Show the idea before the work: an [issue](https://github.com/ctyzc/imusic/issues) with a picture or
 a sketch and a few sentences. Then nobody writes thousands of lines for something that does not fit.
 
 You need Rust, a computer that can run the app, and a way to look at its window.
@@ -59,12 +58,12 @@ In the code a theme is a `Skin`. All paths are in `crates/imusic/src`, unless th
 | Place | What goes there |
 | --- | --- |
 | `model.rs` | A new `Skin`, and its name in `Skin::ALL`. The settings keep it by the name in the code. |
-| `<name>.rs` | A new module with the layout, as `classic_layout` is in `spotify.rs` and `studio_layout` in `studio.rs`. What only your theme has is in there, and not between the lines of the others. |
+| `<name>.rs` | A new module with the layout, as `classic_layout` is in `classic.rs` and `studio_layout` in `studio.rs`. What only your theme has is in there, and not between the lines of the others. |
 | `shell.rs` | `shell` calls the layout of the theme that is on. |
-| `css.rs` | The colors, as `CustomTheme::spotify()` has them, for `resolve_in`. And a function like `css::classic()` that tells whether yours is on. |
+| `css.rs` | The colors, as `CustomTheme::classic()` has them, for `resolve_in`. And a function like `css::classic()` that tells whether yours is on. |
 | `ui_kit.rs` | The sizes, in `Look::usual`. Widgets are shared: reuse them, and add what is missing there. |
 | `skin.rs` | The small picture and the sentence for the first start, where everybody chooses a theme. |
-| `themes/<name>.css` | Not the theme, only what the Themes page and the gallery say about it: the name, the author, a description, `@base` with a name of its own, and the sizes of `Look::usual` in numbers. A test compares the two. |
+| `themes/<name>.css` | Not the theme, only what the Themes page says about it: the name, the author, a description, `@base` with a name of its own, and the sizes of `Look::usual` in numbers. A test compares the two. |
 | `themes.rs` | The theme in `OFFICIAL`, the list of all themes. The Themes page follows from that. `shape_editor` in `themes/editor.rs` leaves out the sliders for corners and sizes that change nothing in your theme. |
 | `appearance.rs` | Your list of settings in `settings_of`. See [below](#settings-of-its-own). |
 | `lab/walk.rs` | The walks that go through all themes, so that they go through yours too. |
@@ -114,7 +113,7 @@ let haze = self.extra.theme_number("haze") / 100.;
 ### What a theme has to do
 
 1. **All of the app works in it**: Home, search, playlists, albums, artists, profiles, the library, local
-   files, the queue, lyrics, devices, DJ, Mix with its editor, the equalizer, settings, menus, dialogs, the
+   files, the queue, lyrics, My Wave, Mix with its editor, the equalizer, settings, menus, dialogs, the
    big player, full screen and the mini player.
 2. **The other themes stay as they are.** Take the same pictures before and after, and compare them.
 3. **Color themes and Custom CSS go on working.** Take colors from `css::active()`, `accent_color()`,
@@ -132,8 +131,8 @@ let haze = self.extra.theme_number("haze") / 100.;
 - **Description**: what it is about in a few sentences, pictures of Home, a playlist, the lyrics, the queue
   and the settings, what does not work yet, on which systems you tried it, and that an assistant wrote it,
   if one did.
-- `cargo test --locked --workspace` passes, and so does the **Test** workflow on all three systems.
-- The **Official** mark is for Spotify and Liquid Glass. A theme of somebody else, such as Studio,
+- `cargo test --locked --workspace` passes, and so does the **Windows** workflow.
+- The **Official** mark is for Classic and Liquid Glass. A theme of somebody else, such as Studio,
   is shown with the name of its author.
 
 Ask the person before you publish anything in their name. A theme comes to everybody with the next version
@@ -150,7 +149,7 @@ of IMusic, not on the day it is merged.
 | A look at its window, by screenshots or control of the computer | To judge the result | Ask them for screenshots of the pages below |
 | GitHub, by `gh` or a browser they are signed in to | To propose it | They press **Suggest for everyone** on the page of the color theme, which opens GitHub with the file filled in |
 
-Look through the other files in [`themes`](https://github.com/Davidonchik/imusic/tree/main/themes) too: a
+Look through the other files in [`themes`](https://github.com/ctyzc/imusic/tree/main/themes) too: a
 new one needs a name of its own and should not look like one of them.
 
 ### Write it, and look at it
@@ -190,13 +189,11 @@ there are no elements to select, no layout, no fonts, no images, no `url()`, no 
 - `@author` is a user name on GitHub, without `@`.
 - `@description` says what it is about, in one or two sentences and up to 300 letters.
 - `@version` starts at `1.0.0` and grows with every change that is proposed.
-- `@needs` is only for a file that uses something the last release does not have yet: the version that
-  has it, such as `0.3.0`. Older ones then ask for an update instead of showing half of the colors.
 - There is no `@base`. That line is for the themes that come with the app.
 
 **The background.** In Liquid Glass the blurred cover of the song lies over the background by default.
 **Background of the window > From the theme** on the Themes page shows the one of the color theme. In
-Spotify the gaps between the panels have the color of `--bg-top`, and the panels that of `--surface-bg`
+Classic the gaps between the panels have the color of `--bg-top`, and the panels that of `--surface-bg`
 over it.
 
 Save the file in the themes folder. It appears on the Themes page at once, and a press puts it on. From
@@ -221,19 +218,19 @@ Every variable may be left out, and then that part stays as the theme has it. Co
 
 | Variable | Value | What it colors |
 | --- | --- | --- |
-| `--bg-top` | color | Top of the window. The gaps between panels in Spotify. |
-| `--bg-bottom` | color | Bottom of the window. Spotify has only `--bg-top`. |
+| `--bg-top` | color | Top of the window. The gaps between panels in Classic. |
+| `--bg-bottom` | color | Bottom of the window. Classic has only `--bg-top`. |
 | `--bg-color` | color or `linear-gradient(a, b)` | Both of them at once. |
 | `--bg-glow` | color | A soft light at the top right, Liquid Glass. |
 | `--wallpaper-opacity` | 0 to 1 | How much of the blurred cover is seen over the background of the theme, Liquid Glass. Nothing of it without this. |
 | `--bg-overlay-opacity` | 0 to 1 | How much that cover is darkened, 1 is usual. With `--bg-image` it is how much black lies over that picture, 0.55 is usual. |
-| `--bg-image` | `url("name.jpg")` | A picture behind the whole window, JPEG, PNG or WebP, in the themes folder next to the file. The Spotify theme becomes clear glass over it. Only for oneself: a shared color theme may not have it. |
+| `--bg-image` | `url("name.jpg")` | A picture behind the whole window, JPEG, PNG or WebP, in the themes folder next to the file. The Classic theme becomes clear glass over it. Only for oneself: a shared color theme may not have it. |
 | `--accent` | color | The current song, switches, sliders, whatever is on. |
 | `--text` | color | Titles and names. |
 | `--muted` | color | Second lines: artists, notes. |
 | `--faint` | color | The least important text. |
 | `--ink` | color | Words on a chip filled with `--text`, so nearly the background. |
-| `--surface-bg` | color or `linear-gradient(a, b)` | Cards and lines on the glass. The panels of Spotify. Best half transparent. |
+| `--surface-bg` | color or `linear-gradient(a, b)` | Cards and lines on the glass. The panels of Classic. Best half transparent. |
 | `--surface-border` | color | The edge of cards. |
 | `--surface-opacity` | 0 to 1 | Opacity of both. |
 | `--button-bg` | color or `linear-gradient(a, b)` | Buttons. Without it the buttons of Liquid Glass stay real glass, which looks best. |
@@ -244,7 +241,7 @@ Every variable may be left out, and then that part stays as the theme has it. Co
 | `--button-opacity` | 0 to 1 | Opacity of buttons. |
 | `--button-active-bg` | color or `linear-gradient(a, b)` | The main button of a page or dialog. |
 | `--button-active-color` | color | Words on it. |
-| `--tag-bg` | color | The moods above the liked songs, Spotify. |
+| `--tag-bg` | color | The moods above the liked songs, Classic. |
 | `--play-bg` | color or `linear-gradient(a, b)` | The round play button. |
 | `--play-color` | color | The sign on it. |
 | `--icon-color` | color | Icons, `--muted` otherwise. |
@@ -255,7 +252,7 @@ Other names are fine when `var()` uses them, such as `--pink: #ff7ab8; --accent:
 
 ### Rules
 
-A test checks these, and a file that breaks one cannot join the gallery:
+A test checks these, and a file that breaks one cannot be merged:
 
 1. The background is dark. Lines and lights are drawn in white over it, so a light one does not work.
    Studio has a light side, which is only seen without a color theme.
@@ -281,14 +278,14 @@ And some advice:
 Ask them before you publish anything in their name. Then open **one pull request with one file**:
 
 ```sh
-gh repo fork Davidonchik/imusic --clone
+gh repo fork ctyzc/imusic --clone
 cd imusic
 git switch -c color-theme/neon-rain
 cp /path/to/themes/neon-rain.css themes/
 git add themes/neon-rain.css
 git commit -m "Color theme: Neon Rain"
 git push -u origin color-theme/neon-rain
-gh pr create --repo Davidonchik/imusic --title "Color theme: Neon Rain" --body-file description.md
+gh pr create --repo ctyzc/imusic --title "Color theme: Neon Rain" --body-file description.md
 ```
 
 - **Title**: `Color theme: Neon Rain`. For a change to one that is there already, with the new version:
@@ -300,4 +297,4 @@ gh pr create --repo Davidonchik/imusic --title "Color theme: Neon Rain" --body-f
 - With Rust installed, `cargo test -p imusic themes` runs the same checks as GitHub.
 
 Give them the link to the pull request. If a check fails there, its message names the line that is wrong:
-correct the file and push again. Once it is merged, it is in the gallery within about half an hour.
+correct the file and push again. Once it is merged, it comes to everybody with the next version of IMusic.

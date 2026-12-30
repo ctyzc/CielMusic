@@ -36,7 +36,7 @@ impl ImageSet {
 
     /// The largest picture there is, where it is larger than the listed ones.
     pub fn best_url(&self) -> Option<String> {
-        None
+        self.sources.iter().find_map(|s| s.url.strip_suffix("/800x800")).map(|u| format!("{u}/1000x1000"))
     }
 }
 
@@ -106,12 +106,6 @@ pub struct Card {
     pub track: Option<Track>,
 }
 
-#[derive(Clone, Debug)]
-pub struct HomeChip {
-    pub id: String,
-    pub label: String,
-}
-
 #[derive(Clone, Debug, Default)]
 pub struct HomeSection {
     pub title: String,
@@ -119,7 +113,7 @@ pub struct HomeSection {
     pub cards: Vec<Card>,
     /// What was played last, whatever that is called in the language of the account.
     pub recent: bool,
-    /// Where all of it is: a section, or the page of a genre. Empty where Spotify has no such place.
+    /// Where all of it is: a section, or the page of a genre. Empty where the service has no such place.
     pub uri: String,
     /// How many cards it has there, or 0 where nobody says.
     pub total: usize,
@@ -165,7 +159,6 @@ pub enum ArtistShelf {
 #[derive(Clone, Debug, Default)]
 pub struct HomeData {
     pub greeting: String,
-    pub chips: Vec<HomeChip>,
     pub sections: Vec<HomeSection>,
 }
 
@@ -335,7 +328,7 @@ pub struct ArtistPage {
     pub albums: Vec<Card>,
     pub singles: Vec<Card>,
     pub compilations: Vec<Card>,
-    /// Those of all kinds that are played the most, in the order Spotify has.
+    /// Those of all kinds that are played the most, in the order of the service.
     pub popular: Vec<Card>,
     pub verified: bool,
     pub external_links: Vec<ArtistLink>,
@@ -345,7 +338,7 @@ pub struct ArtistPage {
     pub early_year: Option<u32>,
     /// Some of the records were asked for and did not come.
     pub cut: bool,
-    /// Playlists of Spotify with the artist: "This Is", the radio and others, with what they say of themselves.
+    /// Playlists with the artist, with what they say of themselves.
     pub featuring: Vec<Card>,
     /// Artists that the listeners of this one play as well.
     pub related: Vec<Card>,
@@ -608,7 +601,7 @@ pub struct RecentsPage {
     pub next_offset: Option<u64>,
 }
 
-/// What Spotify offers while a search is typed.
+/// What the service offers while a search is typed.
 #[derive(Clone, Debug, Default)]
 pub struct Suggestions {
     pub query: String,
