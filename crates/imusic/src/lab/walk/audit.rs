@@ -377,6 +377,7 @@ async fn audit(a: &mut Audit, skin: Skin, size: (u32, u32)) {
             ("edit", Menu::Edit { uri: "ym:playlist:m_road".into(), name: "Road trip".into() }),
             ("delete", Menu::Delete("ym:playlist:m_road".into(), "Дорога домой".into())),
             ("logout", Menu::Logout),
+            ("accounts", Menu::Accounts),
             ("clear", Menu::Clear),
             ("song", Menu::Song(Box::new(song.clone()), None)),
             ("song-in-list", Menu::Song(Box::new(song.clone()), Some(("ym:playlist:m_road".into(), "0".into())))),

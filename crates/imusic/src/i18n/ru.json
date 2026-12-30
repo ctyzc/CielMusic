@@ -981,7 +981,6 @@
   "Reset theme settings": "Сбросить настройки темы",
   "Color from the cover": "Цвет от обложки",
   "now": "сейчас",
-  "Sign in to your Yandex account to get started.": "Войдите в аккаунт Яндекса, чтобы начать.",
   "Yandex didn’t accept this sign-in. Try again.": "Яндекс не принял этот вход. Попробуйте ещё раз.",
   "Finish signing in in the window that opened.": "Завершите вход в открывшемся окне.",
   "The sign-in window didn’t open. Use your browser.": "Окно входа не открылось. Войдите через браузер.",
@@ -1010,7 +1009,6 @@
   "Signed in in your browser?": "Вошли в браузере?",
   "Paste the link of the page you ended up on.": "Вставьте ссылку страницы, на которой вы оказались.",
   "There is no sign-in in this link.": "В этой ссылке нет данных для входа.",
-  "Sign in on Yandex’s page": "Вход на странице Яндекса",
   "CielMusic never sees your password.": "CielMusic не видит ваш пароль.",
   "Connecting to Yandex Music…": "Подключение к Яндекс Музыке…",
   "Signed in with Yandex": "Вход через Яндекс выполнен",
@@ -1049,5 +1047,13 @@
   "Top artists": "Любимые артисты",
   "Most played": "Чаще всего играло",
   "Like": "Нравится",
-  "Dislike": "Не нравится"
+  "Dislike": "Не нравится",
+  "Choose where to sign in.": "Выберите, куда войти.",
+  "This account has to sign in again.": "В этот аккаунт нужно войти заново.",
+  "Not available yet": "Пока недоступно",
+  "Accounts": "Аккаунты",
+  "Add account": "Добавить аккаунт",
+  "Switch account": "Сменить аккаунт",
+  "Couldn’t switch the account. Try again.": "Не удалось сменить аккаунт. Попробуйте ещё раз.",
+  "Yandex Music": "Яндекс Музыка"
 }

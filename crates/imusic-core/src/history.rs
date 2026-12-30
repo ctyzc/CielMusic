@@ -1,7 +1,6 @@
 //! Прослушанное на этом компьютере: для «Недавнего» и статистики. Наружу не уходит.
 
 use crate::catalog::{ArtistRef, ImageSet, Track};
-use crate::user_data::data_dir;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
@@ -23,16 +22,16 @@ pub struct Played {
     pub played_ms: u64,
 }
 
-/// Новые первыми.
-pub fn load() -> Vec<Played> {
-    load_from(&data_dir().join("history.json"))
+/// Из папки аккаунта, новые первыми.
+pub fn load(folder: &Path) -> Vec<Played> {
+    load_from(&folder.join("history.json"))
 }
-pub fn add(played: Played) {
-    add_to(&data_dir().join("history.json"), played)
+pub fn add(folder: &Path, played: Played) {
+    add_to(&folder.join("history.json"), played)
 }
-pub fn clear() -> std::io::Result<()> {
+pub fn clear(folder: &Path) -> std::io::Result<()> {
     let _writing = WRITING.lock();
-    match std::fs::remove_file(data_dir().join("history.json")) {
+    match std::fs::remove_file(folder.join("history.json")) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
         _ => Ok(()),
     }

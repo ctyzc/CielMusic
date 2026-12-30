@@ -1,7 +1,10 @@
 use super::*;
 fn extras_path() -> PathBuf {
-    user_data::data_dir().join("interface.json")
+    user_data::data_dir().join(EXTRAS)
 }
+const EXTRAS: &str = "interface.json";
+/// What in there belongs to the account. Everything else is the same for all of them.
+const OWN_EXTRAS: &[&str] = &["history", "played", "local_recent", "hidden_recent", "blocked_artists", "side_order", "side_hidden"];
 
 
 fn restore_for_account(saved: &str, current: &str) -> bool {
@@ -186,8 +189,8 @@ impl Desk {
         }
     }
     pub fn new(s: AuthSession) -> Self {
-        let mut prefs = user_data::load_preferences();
-        let mut extra: Extras = match user_data::read_settings(&extras_path()) {
+        let mut prefs = user_data::load_preferences(s.folder());
+        let mut extra: Extras = match user_data::read_settings_of(s.folder(), EXTRAS, OWN_EXTRAS) {
             Some(bytes) => match serde_json::from_slice(&bytes) {
                 Ok(extra) => extra,
                 Err(_) => {
@@ -230,15 +233,12 @@ impl Desk {
             tx,
             limit: Arc::new(tokio::sync::Semaphore::new(6)),
         };
-        let cache = AudioCache::new(
-            AudioCache::default_dir().dir(),
-            prefs.audio_cache_limit_mb.clamp(64, 16384) * 1024 * 1024,
-        );
-        let manifest = OfflineManifest::default_path();
+        let cache = s.audio_cache().with_limit(prefs.audio_cache_limit_mb.clamp(64, 16384) * 1024 * 1024);
+        let manifest = OfflineManifest::path_in(s.folder());
         let downloads = match OfflineManifest::try_load(&manifest) {
             Ok(mut downloads) => {
                 if downloads.prune_missing(&cache) {
-                    let _ = downloads.save_default();
+                    let _ = downloads.save(&manifest);
                 }
                 downloads.cleanup_orphans(&cache);
                 downloads
@@ -277,6 +277,7 @@ impl Desk {
             window_title: String::new(),
             hotkeys: None,
             pace: Default::default(),
+            accounts: accounts::store().all(),
             jobs,
             rx,
             waiting: Default::default(),
@@ -346,6 +347,15 @@ impl Desk {
         }
         d
     }
+    /// Remembers what this account is called, for the list of accounts.
+    fn name_account(&mut self, name: &str) {
+        let id = self.jobs.api.session().id();
+        if let Some(a) = self.accounts.iter_mut().find(|a| a.id == id && a.name != name && !name.is_empty()) {
+            a.name = name.into();
+            let name = name.to_owned();
+            tokio::task::spawn_blocking(move || accounts::store().rename(&id, &name));
+        }
+    }
     pub fn history_items(&self) -> Vec<RecentItem> {
         search_history(&self.extra.local_recent, &self.extra.hidden_recent)
     }
@@ -400,9 +410,9 @@ impl Desk {
             p.last_context_uri = a.context_uri.clone();
             p.last_context_label = a.context_label.clone();
         }
-        self.v.unsaved = user_data::save_preferences(p).is_err();
+        self.v.unsaved = user_data::save_preferences(self.jobs.folder(), p).is_err();
         if let Ok(bytes) = serde_json::to_vec(&self.extra) {
-            let _ = user_data::write_settings(&extras_path(), &bytes);
+            let _ = user_data::write_settings_of(self.jobs.folder(), EXTRAS, OWN_EXTRAS, &bytes);
         }
     }
     pub fn shutdown(&mut self, ctx: &mut Context) {
@@ -421,7 +431,7 @@ impl Desk {
         self.art.clear(ctx);
         self.extra.history.clear();
         if let Ok(b) = serde_json::to_vec(&self.extra) {
-            let _ = user_data::write_settings(&extras_path(), &b);
+            let _ = user_data::write_settings_of(self.jobs.folder(), EXTRAS, OWN_EXTRAS, &b);
         }
     }
     pub fn reload(&mut self, r: Route) {
@@ -1385,6 +1395,7 @@ impl Desk {
                                 }
                             }
                             if let Page::Profile(user) = p.as_ref() {
+                                self.name_account(&user.display_name);
                                 self.art.preload_avatar(ctx, &self.jobs, &user.avatar, self.extra.artwork);
                                 if self.jobs.user != user.username && !user.username.is_empty() {
                                     self.jobs.user = user.username.clone();

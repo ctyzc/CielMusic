@@ -392,7 +392,7 @@ impl Desk {
             ctx.toast(Some(Icon::Info), tr("A download is already in progress."));
             return;
         }
-        let cache = AudioCache::default_dir();
+        let cache = self.jobs.audio_cache();
         let uri = canonical_uri(uri);
         let removed = if uri.starts_with("ym:track:") {
             self.downloads.remove_track_and_unpin(&uri, &cache)
@@ -402,7 +402,7 @@ impl Desk {
                 .is_some()
         };
         if removed {
-            let _ = self.downloads.save_default();
+            let _ = self.downloads.save(&OfflineManifest::path_in(self.jobs.folder()));
             ctx.toast(Some(Icon::Trash), tr("Download removed"));
             ctx.request_repaint();
         }
@@ -451,15 +451,15 @@ impl Desk {
                 } else {
                     next.insert(*playlist);
                 }
-                match next.save_default() {
+                match next.save(&OfflineManifest::path_in(self.jobs.folder())) {
                     Ok(()) => {
                         self.downloads = next;
                         let msg = tf("Downloaded {name}", &[("name", &name)]);
                         ctx.toast(Some(Icon::Check), &msg);
                     }
                     Err(_) => {
-                        let cache = AudioCache::default_dir();
-                        OfflineManifest::cleanup_unsaved(&OfflineManifest::default_path(), &cache);
+                        let cache = self.jobs.audio_cache();
+                        OfflineManifest::cleanup_unsaved(&OfflineManifest::path_in(self.jobs.folder()), &cache);
                         ctx.toast(Some(Icon::Warning), tr("Couldn't save the download."));
                     }
                 }

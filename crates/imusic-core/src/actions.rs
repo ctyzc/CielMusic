@@ -15,13 +15,16 @@ pub struct UserProfile {
     pub plus: bool,
 }
 
+/// Имя из раздела `account`.
+pub(crate) fn display_name(account: &Value) -> String {
+    ["displayName", "fullName", "login"].iter().filter_map(|k| account[*k].as_str()).find(|n| !n.is_empty()).unwrap_or_default().to_owned()
+}
+
 pub async fn load_profile(api: &ApiClient) -> Result<UserProfile, ApiError> {
     let v = api.get("account/status", &[]).await?;
     let a = &v["account"];
     let uid = id(&a["uid"]).ok_or(ApiError::MissingToken)?;
-    let text = |key: &str| a[key].as_str().unwrap_or_default().to_owned();
-    let name = [text("displayName"), text("fullName"), text("login")].into_iter().find(|n| !n.is_empty()).unwrap_or_default();
-    Ok(UserProfile { uri: format!("ym:user:{uid}"), username: uid, display_name: name, avatar: cover(&Value::Null), plus: v["plus"]["hasPlus"] == true })
+    Ok(UserProfile { uri: format!("ym:user:{uid}"), username: uid, display_name: display_name(a), avatar: cover(&Value::Null), plus: v["plus"]["hasPlus"] == true })
 }
 
 /// Лайк или дизлайк: `what` — `likes` или `dislikes`.

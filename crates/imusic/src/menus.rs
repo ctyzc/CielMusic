@@ -19,6 +19,8 @@ pub enum Menu {
     Delete(String, String),
     Logout,
     Clear,
+    /// Who is signed in on this computer, to switch between them.
+    Accounts,
     Song(Box<Track>, Option<(String, String)>),
     /// The shorter one of the sheet with the song that plays and of the liked songs, in the order that
     /// Spotify has. On the page of an artist it has a bit more, and does not lead there.
@@ -93,6 +95,7 @@ impl Menu {
             Delete(u, _) => format!("delete:{u}"),
             Logout => "logout".into(),
             Clear => "clear".into(),
+            Accounts => "accounts".into(),
             Whole { item, .. } => format!("whole:{}", item.uri),
             Sorting(_) => "sorting".into(),
             Columns { album, .. } => format!("columns:{album}"),
@@ -316,6 +319,8 @@ enum Do {
     Flip(Pane),
     Mini,
     FullScreen,
+    /// Opens another account, or signs in to one more.
+    Account(AccountStep),
 }
 use Menu::*;
 
@@ -637,7 +642,9 @@ impl Desk {
                         ));
                         let unwanted = self.dislikes.contains(&track.uri);
                         let (icon, label) = if unwanted { (Icon::PlusCircle, tr("Recommend again")) } else { (Icon::MinusCircle, tr("Don’t recommend")) };
-                        list.push(Entry::new(icon, label, Do::Change(Change::Dislike(track.clone(), !unwanted))));
+                        if self.jobs.service().has_dislikes() {
+                            list.push(Entry::new(icon, label, Do::Change(Change::Dislike(track.clone(), !unwanted))))
+                        }
                     }
                     list.push(Entry::new(
                         Icon::Queue,
@@ -1008,6 +1015,16 @@ impl Desk {
                 for (n, name) in names.into_iter().enumerate().take(1 + *last as usize) {
                     list.push(Entry::mark(tr(name), !self.extra.song_hidden[*album as usize][n], Do::Column(*album, n)))
                 }
+            }
+            Accounts => {
+                for a in &self.accounts {
+                    // The one that is open leads nowhere new.
+                    let to = if a.active { Do::Open(Route::Settings) } else { Do::Account(AccountStep::Switch(a.id.clone())) };
+                    list.push(Entry::mark(a.label(), a.active, to).hint(tr(a.service.name())))
+                }
+                let add = Entry::new(Icon::Plus, tr("Add account"), Do::Account(AccountStep::Add));
+                list.push(if list.is_empty() { add } else { add.divider() });
+                list.push(Entry::new(Icon::Gear, tr("Settings"), Do::Open(Route::Settings)))
             }
             Controls => {
                 if self.audio.now_playing.as_ref().is_some() {
@@ -1641,6 +1658,7 @@ impl Desk {
                 Do::Next(menu) => self.popup_from(ctx, menu, self.v.menu_anchor),
                 Do::Order(what, pick) => self.set_order(&what, pick),
                 Do::Column(..) => (),
+                Do::Account(step) => self.v.account = Some(step),
                 Do::Loved(on) => {
                     self.v.studio.loved = on;
                     if on {

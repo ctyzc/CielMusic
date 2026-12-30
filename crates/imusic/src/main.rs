@@ -68,12 +68,12 @@ use i18n::{format_count, format_duration_long, tf, tr};
 use model::*;
 use rust_glass::{context::HostCommand, input::Key, prelude::*, widgets::press::PressEffect};
 use imusic_core::{
-    actions,
+    accounts, actions,
     catalog::*,
     downloads::{canonical_uri, OfflineKind, OfflineManifest, OfflinePlaylist},
     local_files, login, lyrics,
     user_data::{self, Preferences},
-    ApiClient, AudioCache, AuthSession, ApiError,
+    ApiClient, AudioCache, AuthSession, ApiError, Service,
 };
 use imusic_player::{Player, PlayerCommand, PlayerState, RepeatMode, EQ_BANDS, EQ_MAX_DB};
 use std::{
@@ -91,7 +91,7 @@ enum Auth {
     /// Yandex's page is open, in a window of its own or in the browser.
     Waiting(&'static str),
     Ready(AuthSession),
-    Approved(login::StoredSession),
+    Approved(accounts::Account),
 }
 struct CielMusic {
     #[cfg(windows)]
@@ -104,6 +104,10 @@ struct CielMusic {
     link: String,
     rx: mpsc::Receiver<Auth>,
     task: Option<tokio::task::JoinHandle<()>>,
+    /// Who is signed in on this computer, for the first screen.
+    accounts: Vec<accounts::Known>,
+    /// That screen offers the services, although there are accounts.
+    adding: bool,
     desk: Option<Desk>,
     glow: Option<ImageId>,
     logo: Option<ImageId>,
@@ -127,6 +131,34 @@ const USUAL: f32 = 1.07;
 /// their resolution, but only about half as fast: 1.15 for QHD and 1.41 for 4K without scaling.
 fn display_scale(points: f32) -> f32 {
     (points / 1080.).sqrt().clamp(1., 1.5)
+}
+/// A line of the first screen. `ready` ones can be pressed.
+fn service_line(ui: &mut Ui, key: &str, a: Rect, service: Service, title: &str, note: &str, ready: bool) -> bool {
+    let (mark, letter) = match service {
+        Service::Yandex => (Color::hex(0xf0b400), "Я"),
+        Service::SoundCloud => (Color::hex(0xf26f23), "SC"),
+        Service::Spotify => (Color::hex(0x1db954), "S"),
+    };
+    let label = if note.is_empty() { title.to_owned() } else { format!("{title}, {note}") };
+    let (mut clicked, mut h) = (false, 0.);
+    if ready {
+        let (r, hover) = hit(ui, key, a, &label);
+        (clicked, h) = (r.clicked(), hover)
+    } else if let Some(n) = ui.access(ui.make_id(key), rust_glass::accessibility::Role::Label, a) {
+        n.label(label);
+    }
+    let shown = if ready { 1. } else { 0.42 };
+    surface(ui, a, 14., h);
+    let round = sub(a, 12., (a.height() - 30.) * 0.5, 30., 30.);
+    ui.painter().fill(round, Corner::Capsule, mark.fade(shown));
+    center(ui, round, letter, if letter.chars().count() > 1 { 12. } else { 16. }, Weight::Bold, Color::WHITE);
+    let end = if note.is_empty() { 0. } else { ui.ctx.measure(note, 13., Weight::Regular).x.min(a.width() * 0.4) + 1. };
+    text(ui, sub(a, 56., 0., a.width() - 56. - end - 48., a.height()), title, 16., Weight::Semibold, WHITE.fade(shown.max(0.6)));
+    text(ui, sub(a, a.width() - end - if ready { 38. } else { 16. }, 0., end, a.height()), note, 13., Weight::Regular, MUTED);
+    if ready {
+        ui.painter().icon(vec2(a.right() - 22., a.center().y), 16., Icon::ChevronRight, MUTED.lerp(WHITE, h))
+    }
+    clicked
 }
 fn signed_out() -> PathBuf {
     user_data::data_dir().join("signed-out")
@@ -220,17 +252,48 @@ impl CielMusic {
         }
         tray::shutdown();
     }
+    /// Leaves the account that is open, for the first screen or for another one.
+    fn close_desk(&mut self, ctx: &mut Context) {
+        let Some(mut d) = self.desk.take() else { return };
+        if let Some(w) = self.window.as_deref() { self.mini.exit(w); }
+        d.v.mini_artwork.clear(ctx);
+        d.v.mini_lyrics.clear();
+        self.stored_zoom = d.extra.zoom;
+        self.stored_reduce = d.extra.reduce;
+        self.stored_skin = d.extra.skin;
+        d.shutdown(ctx);
+        #[cfg(windows)]
+        tray::thumbnail::status(None);
+    }
+    fn follow_account(&mut self, ctx: &mut Context, step: AccountStep) {
+        match step {
+            AccountStep::Switch(id) => match accounts::store().activate(&id) {
+                Ok(true) => {
+                    self.close_desk(ctx);
+                    self.connect()
+                }
+                _ => ctx.toast(Some(Icon::Warning), tr("Couldn’t switch the account. Try again.")),
+            },
+            AccountStep::Add => {
+                self.close_desk(ctx);
+                self.accounts = accounts::store().all();
+                self.adding = true;
+                self.auth = Auth::Start(tr("Choose where to sign in."))
+            }
+        }
+    }
     fn poll_auth(&mut self) {
         while let Ok(event) = self.rx.try_recv() {
             match event {
                 Auth::Ready(s) => {
                     self.desk = Some(Desk::new(s));
+                    self.adding = false;
                     self.login_since = None;
                     self.proxy = None;
                     self.auth = Auth::Checking;
                 }
                 Auth::Approved(s) => {
-                    if login::save_stored_session(&s).is_ok() {
+                    if accounts::store().add(s).is_ok() {
                         let _ = std::fs::remove_file(signed_out());
                         self.connect();
                     } else {
@@ -258,12 +321,16 @@ impl CielMusic {
     }
     /// Checks the saved sign-in.
     fn connect(&mut self) {
-        self.start_auth(false, Auth::Checking, async {
+        self.accounts = accounts::store().all();
+        self.adding = false;
+        let known = !self.accounts.is_empty();
+        self.start_auth(false, Auth::Checking, async move {
             match AuthSession::from_default().await {
                 Ok(s) => Auth::Ready(s),
                 // A saved login that merely couldn't be checked is still good.
-                Err(e) if login::is_retryable(&e) && login::load_stored_session().is_some() => Auth::Start(tr("Couldn’t reach Yandex Music. Check your connection.")),
-                Err(_) => Auth::Start(tr("Sign in to your Yandex account to get started.")),
+                Err(e) if login::is_retryable(&e) && known => Auth::Start(tr("Couldn’t reach Yandex Music. Check your connection.")),
+                Err(_) if known => Auth::Start(tr("This account has to sign in again.")),
+                Err(_) => Auth::Start(tr("Choose where to sign in.")),
             }
         });
     }
@@ -272,7 +339,12 @@ impl CielMusic {
         self.link.clear();
         if yandex_login::WINDOW {
             let hint = tr("Finish signing in in the window that opened.");
-            self.start_auth(true, Auth::Waiting(hint), async {
+            // Yandex remembers the last one, and would not ask who it is this time.
+            let another = !self.accounts.is_empty();
+            self.start_auth(true, Auth::Waiting(hint), async move {
+                if another {
+                    let _ = tokio::task::spawn_blocking(yandex_login::forget).await;
+                }
                 match yandex_login::ask().await {
                     yandex_login::Outcome::Token(token) => Self::accept(token).await,
                     yandex_login::Outcome::Closed => Auth::Start(tr("Sign in when you’re ready.")),
@@ -290,6 +362,63 @@ impl CielMusic {
             Err(_) => Auth::Start(tr("Yandex didn’t accept this sign-in. Try again.")),
         }
     }
+    /// The accounts of this computer, or the services one can sign in to.
+    fn choices(&mut self, ui: &mut Ui, a: Rect) {
+        const LINE: f32 = 50.;
+        const GAP: f32 = 6.;
+        let w = a.width();
+        let services = self.adding || self.accounts.is_empty();
+        let list = sub(a, 0., 136., w, 3. * LINE + 2. * GAP);
+        let (mut service, mut account) = (None, None);
+        if services {
+            for (n, s) in Service::ALL.into_iter().enumerate() {
+                let line = sub(list, 0., n as f32 * (LINE + GAP), w, LINE);
+                let name = tr(s.name());
+                if service_line(ui, s.key(), line, s, name, if s.ready() { "" } else { tr("Not available yet") }, s.ready()) {
+                    service = Some(s)
+                }
+            }
+            center_snug(ui, sub(a, 0., 302., w, 22.), tr("CielMusic never sees your password."), 13., Weight::Regular, MUTED);
+        } else {
+            let accounts = &self.accounts;
+            ui.in_rect("accounts", list, |ui| {
+                ScrollArea::new().id("accounts").height(list.height()).show(ui, |ui| {
+                    ui.spacing = GAP;
+                    for known in accounts {
+                        let line = row(ui, LINE);
+                        if service_line(ui, &known.id, line, known.service, known.label(), tr(known.service.name()), true) {
+                            account = Some(known.id.clone())
+                        }
+                    }
+                })
+            });
+        }
+        // The other way, and the proxy, next to each other in the middle.
+        let other = if !services { Some(tr("Add account")) } else if self.accounts.is_empty() { None } else { Some(tr("Back")) };
+        let proxy = tr("Proxy settings");
+        let width = |ui: &mut Ui, s: &str| ui.ctx.measure(s, 14., Weight::Semibold).x + 36.;
+        let (first, second) = (other.map_or(0., |s| width(ui, s) + 10.), width(ui, proxy));
+        let x = (w - first - second) * 0.5;
+        let mut turn = false;
+        if let Some(label) = other {
+            turn = pill(ui, "other-way", sub(a, x, 330., first - 10., 34.), label, None, false) || services && ui.ctx.input.take_key(Key::Escape)
+        }
+        if pill(ui, "proxy-settings", sub(a, x + first, 330., second, 34.), proxy, None, false) {
+            self.proxy = Some(proxy::Form::default())
+        } else if turn && services {
+            // Back to where one was.
+            self.connect()
+        } else if turn {
+            self.adding = true;
+            self.auth = Auth::Start(tr("Choose where to sign in."))
+        } else if service == Some(Service::Yandex) {
+            self.sign_in()
+        } else if let Some(id) = account {
+            // One that is gone meanwhile is not opened, but another may be.
+            let _ = accounts::store().activate(&id);
+            self.connect()
+        }
+    }
     fn login_screen(&mut self, ctx: &mut Context) {
         use updater::{update_primary, update_secondary};
         let t = if ctx.theme.reduce_motion {
@@ -304,8 +433,7 @@ impl CielMusic {
         welcome_panel("sign", ctx.screen, t, 0.).show(ctx, |ui| {
             let a = ui.available();
             let w = a.width();
-            let start = self.proxy.is_none() && matches!(self.auth, Auth::Start(_));
-            let (secondary, primary) = updater::two_buttons(ui, a, if start { tr("Retry") } else { tr("Cancel") });
+            let (secondary, primary) = updater::two_buttons(ui, a, tr("Cancel"));
             if let Some(form) = &mut self.proxy {
                 welcome_header(ui, tr("Proxy settings"), "", t, false);
                 text_snug(ui, sub(a, 0., 124., w - 276., 36.), tr("Proxy type"), 15., Weight::Medium, WHITE);
@@ -319,7 +447,7 @@ impl CielMusic {
                 }
                 if applied && !(signed_out().exists() && matches!(self.auth, Auth::Start(_))) {
                     // A saved login may only have needed a way to Yandex.
-                    if login::load_stored_session().is_some() { self.connect() }
+                    if !self.accounts.is_empty() { self.connect() }
                 }
                 return;
             }
@@ -357,15 +485,8 @@ impl CielMusic {
                 }
                 Auth::Start(msg) => {
                     logo_header(ui, logo, None, msg, t, false);
-                    let retry = !signed_out().exists() && login::load_stored_session().is_some();
-                    center_snug(ui, sub(a, 0., 178., w, 32.), tr("Sign in on Yandex’s page"), 18., Weight::Semibold, WHITE);
-                    center_snug(ui, sub(a, 0., 213., w, 28.), tr("CielMusic never sees your password."), 14., Weight::Regular, MUTED);
-                    let slot = if retry { primary } else { sub(a, 0., 306., w, 58.) };
-                    if update_primary(ui, slot, tr("Sign in with Yandex"), false, 0., false) {
-                        self.sign_in()
-                    } else if retry && update_secondary(ui, secondary, tr("Retry")) {
-                        self.connect()
-                    }
+                    self.choices(ui, a);
+                    return;
                 }
                 _ => {
                     logo_header(ui, logo, None, tr("Connecting to Yandex Music…"), t, true);
@@ -642,34 +763,35 @@ impl App for CielMusic {
             d.copy_debug_info(ctx, self.window.as_deref(), info);
             d.share(ctx, self.window.as_deref());
             if d.v.logout {
-                if std::fs::write(signed_out(), b"").is_ok() && login::logout().is_ok() {
-                    yandex_login::forget();
-                    if let Some(w) = self.window.as_deref() { self.mini.exit(w); }
-                    d.v.mini_artwork.clear(ctx);
-                    d.v.mini_lyrics.clear();
-                    self.stored_zoom = d.extra.zoom;
-                    self.stored_reduce = d.extra.reduce;
-                    self.stored_skin = d.extra.skin;
+                let id = d.jobs.api.session().id();
+                let store = accounts::store();
+                let last = store.all().iter().all(|a| a.id == id);
+                // The mark goes first: without it the next start would look for an account.
+                if (!last || std::fs::write(signed_out(), b"").is_ok()) && store.remove(&id).is_ok() {
+                    std::thread::spawn(yandex_login::forget);
                     d.extra.local_recent.clear();
                     d.extra.hidden_recent.clear();
-                    d.shutdown(ctx);
-                    self.desk = None;
-                    #[cfg(windows)]
-                    tray::thumbnail::status(None);
-                    self.auth = Auth::Start(tr("Sign in to listen on this device."));
+                    self.close_desk(ctx);
+                    if last {
+                        self.accounts.clear();
+                        self.auth = Auth::Start(tr("Sign in to listen on this device."))
+                    } else {
+                        self.connect()
+                    }
                 } else {
                     d.v.logout = false;
-                    let _ = std::fs::remove_file(signed_out());
+                    if last {
+                        let _ = std::fs::remove_file(signed_out());
+                    }
                     ctx.toast(Some(Icon::Warning), tr("Couldn’t sign out. Try again."))
                 }
             }
-            if let Some(d) = self.desk.as_mut().filter(|d| d.v.reconnect) {
-                self.stored_zoom = d.extra.zoom;
-                self.stored_reduce = d.extra.reduce;
-                self.stored_skin = d.extra.skin;
-                d.shutdown(ctx);
-                self.desk = None;
+            if self.desk.as_ref().is_some_and(|d| d.v.reconnect) {
+                self.close_desk(ctx);
                 self.connect();
+            }
+            if let Some(step) = self.desk.as_mut().and_then(|d| d.v.account.take()) {
+                self.follow_account(ctx, step)
             }
         } else {
             if let Some(w) = self.window.as_deref() { self.mini.exit(w); }
@@ -791,6 +913,8 @@ fn run_app() -> Result<(), String> {
         link: String::new(),
         rx: mpsc::channel().1,
         task: None,
+        accounts: Vec::new(),
+        adding: false,
         desk: None,
         glow: None,
         logo: None,
@@ -876,6 +1000,8 @@ struct Desk {
     window_title: String,
     hotkeys: Option<hotkeys::Hotkeys>,
     pace: pace::Pace,
+    /// Who is signed in on this computer, this one too.
+    accounts: Vec<accounts::Known>,
     jobs: Jobs,
     rx: mpsc::Receiver<Event>,
     /// Events that arrived while nobody saw the window.

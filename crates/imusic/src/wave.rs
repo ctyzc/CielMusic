@@ -35,6 +35,9 @@ impl Desk {
     }
     /// The button of the player.
     pub fn wave_button(&mut self, ui: &mut Ui, a: Rect) {
+        if !self.jobs.service().has_wave() {
+            return;
+        }
         let label = tr("My Wave");
         let on = self.wave_on();
         let home = a.shrink(2.);
@@ -53,6 +56,9 @@ impl Desk {
     }
     /// A wide card that starts it.
     pub fn wave_card(&mut self, ui: &mut Ui) {
+        if !self.jobs.service().has_wave() {
+            return;
+        }
         let a = row(ui, 90.);
         let (r, h) = hit(ui, "wave-card", a, tr("My Wave"));
         let was = ui.ctx.set_negative(false);

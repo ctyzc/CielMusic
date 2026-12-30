@@ -8,11 +8,13 @@ fn signed_out_app(host: &mut Headless) -> CielMusic {
         #[cfg(windows)]
         start_minimized: false,
         window: None,
-        auth: Auth::Start("Sign in to your Yandex account to get started."),
+        auth: Auth::Start("Choose where to sign in."),
         signing: false,
         link: String::new(),
         rx: mpsc::channel().1,
         task: None,
+        accounts: Vec::new(),
+        adding: false,
         desk: None,
         glow: Some(glow(&mut host.ctx)),
         logo: None,
@@ -27,22 +29,77 @@ fn signed_out_app(host: &mut Headless) -> CielMusic {
     }
 }
 
+fn some_accounts(n: usize) -> Vec<accounts::Known> {
+    (0..n).map(|n| accounts::Known { id: format!("yandex:{n}"), service: Service::Yandex, uid: n.to_string(), name: ["Mira", "Лев", "A listener with a name that is much too long for this line"].get(n).copied().unwrap_or_default().into(), active: n == 0 }).collect()
+}
+
+#[test]
+#[ignore = "needs a GPU"]
+fn the_first_screen_offers_services_and_accounts() {
+    let mut host = Headless::new(1520, 1080, 2.).unwrap();
+    host.ctx.theme.dark = true;
+    host.ctx.set_accessibility(true);
+    i18n::set(Language::Russian);
+    let mut app = signed_out_app(&mut host);
+    let shot = |h: &Headless, name: &str| {
+        if let Some(dir) = std::env::var_os("IMUSIC_SETUP_SHOTS") {
+            image::RgbaImage::from_raw(1520, 1080, h.pixels()).unwrap().save(PathBuf::from(dir).join(name)).unwrap();
+        }
+    };
+    let find = |h: &Headless, label: &str| h.ctx.access_nodes().iter().find(|n| n.label == label).map(|n| n.rect.center());
+    let press = |h: &mut Headless, app: &mut CielMusic, at: Vec2| {
+        for e in [E::PointerMoved(at), E::PointerDown, E::PointerUp] {
+            h.step(app, 0.04, &[e]);
+        }
+        h.settle(app, 0.8);
+    };
+    app.auth = Auth::Start(tr("Choose where to sign in."));
+    host.step(&mut app, 0.02, &[E::Focus(true)]);
+    host.settle(&mut app, 0.8);
+    shot(&host, "choose-service.png");
+    // What is not there yet cannot be pressed.
+    for name in ["SoundCloud", "Spotify"] {
+        let at = find(&host, &format!("{name}, {}", tr("Not available yet"))).expect(name);
+        press(&mut host, &mut app, at);
+        assert!(matches!(app.auth, Auth::Start(_)) && app.task.is_none(), "{name}");
+    }
+    assert!(find(&host, tr("Add account")).is_none() && find(&host, tr("Back")).is_none());
+
+    app.accounts = some_accounts(5);
+    app.auth = Auth::Start(tr("This account has to sign in again."));
+    host.settle(&mut app, 0.8);
+    shot(&host, "choose-account.png");
+    assert!(find(&host, "Лев, Яндекс Музыка").is_some());
+    let add = find(&host, tr("Add account")).unwrap();
+    press(&mut host, &mut app, add);
+    assert!(app.adding && find(&host, tr("Back")).is_some());
+    let at = find(&host, tr("Yandex Music")).unwrap();
+    if !yandex_login::WINDOW {
+        press(&mut host, &mut app, at);
+        assert!(matches!(app.auth, Auth::Waiting(_)));
+    }
+    i18n::set(Language::English);
+}
+
 #[cfg(feature = "lab")]
 #[test]
 #[ignore = "needs a GPU"]
 fn audit_of_the_sign_in() {
-    for name in ["start", "retry", "waiting", "checking", "proxy"] {
+    for name in ["start", "accounts", "retry", "waiting", "checking", "proxy"] {
         crate::lab::walk::audit::screen_in_all_languages(&format!("login-{name}"), || {
             let mut host = Headless::new(760, 540, 1.).unwrap();
             host.ctx.theme.dark = true;
             host.ctx.set_accessibility(true);
             let mut app = signed_out_app(&mut host);
             app.auth = match name {
-                "start" => Auth::Start(tr("Sign in to your Yandex account to get started.")),
+                "start" | "accounts" => Auth::Start(tr("Choose where to sign in.")),
                 "retry" => Auth::Start(tr("Yandex didn’t accept this sign-in. Try again.")),
                 "waiting" => Auth::Waiting(tr("Finish signing in in the window that opened.")),
                 _ => Auth::Checking,
             };
+            if name == "accounts" {
+                app.accounts = some_accounts(5)
+            }
             if name == "proxy" {
                 app.proxy = Some(proxy::Form::default())
             }

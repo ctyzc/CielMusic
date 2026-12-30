@@ -361,7 +361,8 @@ impl Player {
         AudioOutput::outputs()
     }
     pub fn spawn(session: AuthSession) -> Self {
-        Self::spawn_with(session, AudioCache::default_dir())
+        let cache = session.audio_cache();
+        Self::spawn_with(session, cache)
     }
 
     pub fn spawn_with(session: AuthSession, cache: AudioCache) -> Self {

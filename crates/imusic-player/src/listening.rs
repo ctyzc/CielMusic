@@ -49,7 +49,9 @@ impl Engine {
         l.play.position_ms = l.at;
         if l.play.counts() && !cfg!(test) {
             let played = Played { track: l.track, context: l.play.context.clone(), label: l.label, at: l.started, played_ms: l.play.played_ms };
-            std::thread::spawn(move || history::add(played));
+            // The folder of this account, even if another one is open by the time it is written.
+            let folder = self.loader.api.session().folder().to_owned();
+            std::thread::spawn(move || history::add(&folder, played));
         }
         let (api, play, id) = (self.loader.api.clone(), l.play, l.id);
         self.loader.spawn(async move { wave::report_end(&api, &play, &id).await });

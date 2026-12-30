@@ -822,6 +822,10 @@ impl Extras {
         self.history.truncate(10)
     }
 }
+pub enum AccountStep {
+    Switch(String),
+    Add,
+}
 pub type Pages = HashMap<Route, Arc<Page>>;
 #[derive(Default)]
 pub struct View {
@@ -972,6 +976,8 @@ pub struct View {
     pub proxy: proxy::Form,
     /// The proxy changed, so the session has to be built again.
     pub reconnect: bool,
+    /// What was chosen in the menu of accounts. `CielMusic::update` does it.
+    pub account: Option<AccountStep>,
     /// Settings asked for it. `CielMusic::update` has the window and the timings it needs.
     pub copy_debug_info: bool,
     pub cache_bytes: Option<u64>,

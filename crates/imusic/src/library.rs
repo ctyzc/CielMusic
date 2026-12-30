@@ -1520,6 +1520,14 @@ impl Desk {
                 self.popup(ui.ctx, Menu::Logout)
             }
         }
+        if let Some(a) = self.setting(ui, tr("Accounts")) {
+            let several = self.accounts.len() > 1;
+            let label = if several { tr("Switch account") } else { tr("Add account") };
+            let w = button_width(ui, label, 14., 32., 118.).min(a.width());
+            if pill(ui, "accounts", sub(a, a.width() - w, 0., w, a.height().min(34.)), label, None, false) {
+                if several { self.popup(ui.ctx, Menu::Accounts) } else { self.v.account = Some(AccountStep::Add) }
+            }
+        }
         if !searching { group(ui, tr("Playback")); }
         if let Some(a) = self.setting(ui, tr("Volume")) {
             self.volume(ui, a);

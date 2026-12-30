@@ -1317,7 +1317,9 @@ impl Desk {
         if r.hovered {
             tooltip(ui.ctx, r.id, a, tr("Profile and settings"))
         }
-        if r.clicked() {
+        if r.secondary_clicked || r.clicked() && self.accounts.len() > 1 {
+            self.popup(ui.ctx, menus::Menu::Accounts)
+        } else if r.clicked() {
             if self.route != Route::Settings {
                 self.v.next_transition = Some(Transition::SlideX(1.0));
             }

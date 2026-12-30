@@ -7574,3 +7574,31 @@ async fn color_themes_change_all_of_liquid_glass() {
         seen.push((id, now))
     }
 }
+
+/// The picture of the listener opens the settings while there is one account, and all of them once there are more.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs a GPU and the lab"]
+async fn accounts_are_switched_from_the_picture() {
+    use imusic_core::{accounts::Known, Service};
+    let known = |n: u32, name: &str| Known { id: format!("yandex:{n}"), service: Service::Yandex, uid: n.to_string(), name: name.into(), active: n == 1 };
+    for (skin, tag) in [(Skin::Glass, "glass"), (Skin::Classic, "classic"), (Skin::Studio, "studio")] {
+        let mut w = Walk::new(NORMAL).await;
+        let context = &mut w.host.ctx;
+        w.app.0.set_skin(context, skin);
+        w.wait().await;
+        w.desk().accounts = vec![known(1, "Mira")];
+        w.click("Profile and settings");
+        w.wait().await;
+        assert!(w.desk().v.menu.is_none() && w.desk().route == Route::Settings, "{tag}");
+        w.save(&format!("accounts-{tag}-settings"));
+        w.desk().accounts.push(known(2, "Лев"));
+        w.go(Route::home()).await;
+        w.click("Profile and settings");
+        w.wait().await;
+        assert!(matches!(w.desk().v.menu, Some(Menu::Accounts)) && w.desk().route == Route::home(), "{tag}");
+        w.save(&format!("accounts-{tag}-menu"));
+        w.click("Лев");
+        w.wait().await;
+        assert!(matches!(&w.desk().v.account, Some(AccountStep::Switch(id)) if id == "yandex:2"), "{tag}");
+    }
+}

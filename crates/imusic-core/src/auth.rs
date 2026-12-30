@@ -1,14 +1,21 @@
 //! Кто вошёл. Токен Яндекса живёт около года и сам не обновляется.
 
+use crate::accounts::{self, Account};
+use crate::cache::AudioCache;
 use crate::error::ApiError;
 use crate::login;
+use crate::service::Service;
+use crate::user_data::data_dir;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 #[derive(Clone)]
 pub struct AuthSession(Arc<Inner>);
 struct Inner {
+    service: Service,
     token: String,
     uid: String,
+    folder: PathBuf,
 }
 
 /// Токен не должен попасть в журнал вместе с тем, что его держит.
@@ -24,18 +31,28 @@ impl AuthSession {
     }
 
     pub fn of(token: &str, uid: &str) -> Self {
-        Self(Arc::new(Inner { token: token.into(), uid: uid.into() }))
+        Self::in_folder(&Account { access_token: token.into(), uid: uid.into(), ..Default::default() }, data_dir())
     }
 
-    /// Сохранённый вход. Сеть нужна, только чтобы узнать, что его отозвали: без неё играет скачанное.
+    pub fn in_folder(account: &Account, folder: PathBuf) -> Self {
+        Self(Arc::new(Inner { service: account.service, token: account.access_token.clone(), uid: account.uid.clone(), folder }))
+    }
+
+    /// Открытый аккаунт. Сеть нужна, только чтобы узнать, что вход отозвали: без неё играет скачанное.
     pub async fn from_default() -> Result<Self, ApiError> {
         if let Ok(token) = std::env::var("IMUSIC_TOKEN") {
             return Ok(Self::of(&token, "1"));
         }
-        let stored = tokio::task::spawn_blocking(login::load_stored_session).await.ok().flatten().ok_or(ApiError::MissingToken)?;
-        match login::account(&stored.access_token).await {
+        let open = || {
+            let store = accounts::store();
+            let account = store.active()?;
+            let folder = store.folder(&account);
+            Some((account, folder))
+        };
+        let (account, folder) = tokio::task::spawn_blocking(open).await.ok().flatten().ok_or(ApiError::MissingToken)?;
+        match login::check(&account).await {
             Err(e) if e.is_signed_out() => Err(e),
-            _ => Ok(Self::of(&stored.access_token, &stored.uid)),
+            _ => Ok(Self::in_folder(&account, folder)),
         }
     }
 
@@ -43,8 +60,28 @@ impl AuthSession {
         &self.0.token
     }
 
+    pub fn service(&self) -> Service {
+        self.0.service
+    }
+
     pub fn uid(&self) -> &str {
         &self.0.uid
+    }
+
+    /// Имя аккаунта в [`crate::accounts`].
+    pub fn id(&self) -> String {
+        format!("{}:{}", self.0.service.key(), self.0.uid)
+    }
+
+    /// Где лежат очередь, история и скачанное этого аккаунта.
+    pub fn folder(&self) -> &Path {
+        &self.0.folder
+    }
+
+    /// Кэш общий, а скачанное у каждого своё: иначе один аккаунт удалил бы файлы другого как лишние.
+    pub fn audio_cache(&self) -> AudioCache {
+        let cache = AudioCache::default_dir();
+        if accounts::is_home(self.folder()) { cache } else { cache.with_pins(self.folder().join("pinned")) }
     }
 
     /// Имя, под которым интерфейс помнит, чьи это настройки.

@@ -66,6 +66,16 @@ pub struct Jobs {
     pub limit: Arc<tokio::sync::Semaphore>,
 }
 impl Jobs {
+    /// Where the data of this account is.
+    pub fn folder(&self) -> &std::path::Path {
+        self.api.session().folder()
+    }
+    pub fn audio_cache(&self) -> AudioCache {
+        self.api.session().audio_cache()
+    }
+    pub fn service(&self) -> Service {
+        self.api.session().service()
+    }
     pub fn send(&self, event: Event) {
         let _ = self.tx.send(event);
     }
@@ -100,7 +110,7 @@ impl Jobs {
         match self.fetch_online(r).await {
             Ok(page) => Ok(page),
             Err(e) => {
-                let offline = OfflineManifest::load_default();
+                let offline = OfflineManifest::load(&OfflineManifest::path_in(self.folder()));
                 match r {
                     Route::Item(u, _) => offline
                         .get(u)
@@ -136,7 +146,8 @@ impl Jobs {
             },
             Route::Recents(from) => {
                 let from = *from;
-                Page::Recent(tokio::task::spawn_blocking(move || recents(&imusic_core::history::load(), from as usize)).await.map_err(local)?)
+                let folder = self.folder().to_owned();
+                Page::Recent(tokio::task::spawn_blocking(move || recents(&imusic_core::history::load(&folder), from as usize)).await.map_err(local)?)
             }
             Route::Profile | Route::Settings => Page::Profile(actions::load_profile(api).await?),
             Route::Files => Page::Files(tokio::task::spawn_blocking(local_files::all_tracks).await.unwrap_or_default()),
@@ -363,10 +374,10 @@ impl Jobs {
     ) {
         let j = self.clone();
         tokio::spawn(async move {
-            let cache = AudioCache::default_dir();
+            let cache = j.audio_cache();
             let result = download_playlist_job(&j, &uri, snapshot, &cache, &cancel).await;
             if matches!(result, DownloadOutcome::Cancelled | DownloadOutcome::Failed(_)) {
-                OfflineManifest::cleanup_unsaved(&OfflineManifest::default_path(), &cache);
+                OfflineManifest::cleanup_unsaved(&OfflineManifest::path_in(j.folder()), &cache);
             }
             j.send(Event::DownloadDone(uri, result));
         });
@@ -477,7 +488,7 @@ async fn export_tracks_job(
         ));
     }
     let streams = Streams::new(j.api.clone());
-    let cache = AudioCache::default_dir();
+    let cache = j.audio_cache();
     let total = tracks.len();
     let mut saved = 0usize;
     let mut failed = 0usize;

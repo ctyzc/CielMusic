@@ -3,11 +3,13 @@
 //! Пароль вводят на странице Яндекса. Приложению достаётся только токен из адреса, на который она
 //! возвращает, и он лежит зашифрованным: на Windows через DPAPI, на macOS через Keychain.
 
+use crate::accounts::Account;
 use crate::client::ApiClient;
 use crate::error::ApiError;
-use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use crate::service::Service;
+use serde::{de::DeserializeOwned, Serialize};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 #[cfg(windows)]
 mod dpapi;
@@ -16,18 +18,6 @@ mod keychain;
 
 /// Страница входа. Номер клиента общеизвестный, это не секрет.
 pub const LOGIN_URL: &str = "https://oauth.yandex.ru/authorize?response_type=token&client_id=23cabbbdc6cd418abb4b39c32c41195d";
-
-#[derive(Clone, Default, Serialize, Deserialize)]
-pub struct StoredSession {
-    pub access_token: String,
-    pub uid: String,
-}
-
-impl std::fmt::Debug for StoredSession {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("StoredSession(<redacted>)")
-    }
-}
 
 /// Токен из адреса, на который Яндекс возвращает после входа.
 pub fn token_from_url(url: &str) -> Option<String> {
@@ -39,15 +29,26 @@ pub fn token_from_url(url: &str) -> Option<String> {
     (yandex && plain).then(|| token.to_owned())
 }
 
-/// Номер аккаунта, которому принадлежит токен.
-pub(crate) async fn account(token: &str) -> Result<String, ApiError> {
+/// Номер и имя того, кому принадлежит токен.
+async fn whose(token: &str) -> Result<(String, String), ApiError> {
     let v = ApiClient::new(token).get("account/status", &[]).await?;
-    crate::yandex::id(&v["account"]["uid"]).ok_or(ApiError::MissingToken)
+    let uid = crate::yandex::id(&v["account"]["uid"]).ok_or(ApiError::MissingToken)?;
+    Ok((uid, crate::actions::display_name(&v["account"])))
 }
 
-pub async fn sign_in(token: String) -> Result<StoredSession, ApiError> {
-    let uid = account(&token).await?;
-    Ok(StoredSession { access_token: token, uid })
+/// Принимает ли сервис этот вход.
+pub(crate) async fn check(account: &Account) -> Result<(), ApiError> {
+    match account.service {
+        Service::Yandex => whose(&account.access_token).await.map(drop),
+        // Входить в них программа ещё не умеет, и токен чужого сервиса Яндексу не уходит.
+        Service::SoundCloud | Service::Spotify => Err(ApiError::MissingToken),
+    }
+}
+
+/// Новый вход в Яндекс.
+pub async fn sign_in(token: String) -> Result<Account, ApiError> {
+    let (uid, name) = whose(&token).await?;
+    Ok(Account { service: Service::Yandex, uid, name, access_token: token })
 }
 
 /// Стоит ли попробовать ещё раз: дело в сети, а не во входе.
@@ -57,26 +58,6 @@ pub fn is_retryable(err: &ApiError) -> bool {
         ApiError::Status { status, .. } => *status == 429 || *status >= 500,
         _ => false,
     }
-}
-
-pub fn session_path() -> PathBuf {
-    crate::user_data::data_dir().join("session.json")
-}
-
-pub fn load_stored_session() -> Option<StoredSession> {
-    let _writer = SESSION_WRITER.lock().unwrap_or_else(|e| e.into_inner());
-    read_session(&session_path())
-}
-
-fn read_session(path: &Path) -> Option<StoredSession> {
-    let (session, plain): (StoredSession, bool) = read_private(path).ok()?;
-    if session.access_token.is_empty() {
-        return None;
-    }
-    if plain {
-        write_private(path, &session).ok()?;
-    }
-    Some(session)
 }
 
 /// Reads a file of [`write_private`]. The flag is set when it is still plain text on a system
@@ -89,13 +70,6 @@ pub(crate) fn read_private<T: DeserializeOwned>(path: &Path) -> Result<(T, bool)
     return keychain::decode(bytes);
     #[cfg(not(any(windows, target_os = "macos")))]
     Ok((serde_json::from_slice(&bytes)?, false))
-}
-
-static SESSION_WRITER: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-pub fn save_stored_session(session: &StoredSession) -> Result<(), ApiError> {
-    let _writer = SESSION_WRITER.lock().unwrap_or_else(|e| e.into_inner());
-    write_private(&session_path(), session)
 }
 
 /// Writes a file only this user can read, encrypted where the system keeps a key for it.
@@ -130,18 +104,6 @@ pub(crate) fn write_private(path: &Path, value: &impl Serialize) -> Result<(), A
     Ok(())
 }
 
-/// Removes the stored device-login session (logout). Does not touch the
-/// official desktop `dbrts` credentials.
-pub fn logout() -> Result<(), ApiError> {
-    let _writer = SESSION_WRITER.lock().unwrap_or_else(|e| e.into_inner());
-    let path = session_path();
-    match fs::remove_file(&path) {
-        Ok(()) => Ok(()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(ApiError::Io(e)),
-    }
-}
-
 
 #[cfg(test)]
 mod tests {
@@ -159,19 +121,16 @@ mod tests {
 
     #[test]
     fn a_session_is_never_printed() {
-        let s = StoredSession { access_token: "secret".into(), uid: "42".into() };
-        assert!(!format!("{s:?}").contains("secret") && !format!("{:?}", crate::AuthSession::of("secret", "42")).contains("secret"));
+        assert!(!format!("{:?}", crate::AuthSession::of("secret", "42")).contains("secret"));
     }
 
     #[test]
-    fn a_session_survives_the_disk() {
+    fn a_secret_survives_the_disk() {
         let path = std::env::temp_dir().join(format!("imusic-session-{}.json", std::process::id()));
-        let s = StoredSession { access_token: "secret-token".into(), uid: "42".into() };
-        write_private(&path, &s).unwrap();
+        write_private(&path, &["secret-token"]).unwrap();
         let raw = fs::read_to_string(&path).unwrap();
         assert!(!cfg!(windows) || !raw.contains("secret-token"), "it is encrypted on Windows");
-        let back = read_session(&path).unwrap();
-        assert_eq!((back.access_token.as_str(), back.uid.as_str()), ("secret-token", "42"));
+        assert_eq!(read_private::<Vec<String>>(&path).unwrap().0, ["secret-token"]);
         let _ = fs::remove_file(path);
     }
 }

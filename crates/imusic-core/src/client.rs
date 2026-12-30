@@ -51,6 +51,10 @@ impl ApiClient {
         self
     }
 
+    pub fn session(&self) -> &AuthSession {
+        &self.session
+    }
+
     /// Номер аккаунта, без которого нет адресов библиотеки.
     pub fn uid(&self) -> Result<&str, ApiError> {
         Some(self.session.uid()).filter(|u| !u.is_empty()).ok_or(ApiError::MissingToken)

@@ -11,7 +11,6 @@ use crate::catalog::{
     COLLECTION_TRACKS_URI,
 };
 use crate::error::ApiError;
-use crate::user_data;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -265,8 +264,9 @@ pub struct OfflineManifest {
 }
 
 impl OfflineManifest {
-    pub fn default_path() -> PathBuf {
-        user_data::data_dir().join("downloads.json")
+    /// Список скачанного в папке аккаунта.
+    pub fn path_in(folder: &Path) -> PathBuf {
+        folder.join("downloads.json")
     }
 
     /// Empty if the file can't be read. Use `try_load` before deleting audio.
@@ -283,10 +283,6 @@ impl OfflineManifest {
         }
     }
 
-    pub fn load_default() -> Self {
-        Self::load(&Self::default_path())
-    }
-
     pub fn save(&self, path: &Path) -> Result<(), ApiError> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
@@ -299,10 +295,6 @@ impl OfflineManifest {
         drop(file);
         std::fs::rename(&tmp, path)?;
         Ok(())
-    }
-
-    pub fn save_default(&self) -> Result<(), ApiError> {
-        self.save(&Self::default_path())
     }
 
     pub fn is_empty(&self) -> bool {

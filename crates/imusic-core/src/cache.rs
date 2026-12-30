@@ -14,6 +14,7 @@ const STALE_TMP: Duration = Duration::from_secs(60 * 60);
 #[derive(Clone, Debug)]
 pub struct AudioCache {
     dir: PathBuf,
+    pins: PathBuf,
     max_bytes: u64,
 }
 
@@ -26,17 +27,20 @@ impl AudioCache {
         } else {
             crate::user_data::data_dir().join("cache")
         };
-        Self {
-            dir: base.join("audio"),
-            max_bytes: DEFAULT_MAX_BYTES,
-        }
+        Self::new(base.join("audio"), DEFAULT_MAX_BYTES)
     }
 
     pub fn new(dir: impl Into<PathBuf>, max_bytes: u64) -> Self {
-        Self {
-            dir: dir.into(),
-            max_bytes,
-        }
+        let dir = dir.into();
+        Self { pins: dir.join("pinned"), dir, max_bytes }
+    }
+
+    /// Тот же кэш, но скачанное лежит в другой папке.
+    pub fn with_pins(self, pins: PathBuf) -> Self {
+        Self { pins, ..self }
+    }
+    pub fn with_limit(self, max_bytes: u64) -> Self {
+        Self { max_bytes, ..self }
     }
 
     pub fn dir(&self) -> &Path {
@@ -91,7 +95,7 @@ impl AudioCache {
     }
 
     pub fn pinned_dir(&self) -> PathBuf {
-        self.dir.join("pinned")
+        self.pins.clone()
     }
 
     fn pinned_data_path(&self, uri: &str) -> PathBuf {

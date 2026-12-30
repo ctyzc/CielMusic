@@ -201,9 +201,7 @@ impl Preferences {
     }
 }
 
-pub fn preferences_path() -> PathBuf {
-    data_dir().join("prefs.json")
-}
+const PREFERENCES: &str = "prefs.json";
 
 /// Settings files that are there but could not be read.
 static UNREAD: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
@@ -247,8 +245,64 @@ pub fn write_settings(path: &Path, bytes: &[u8]) -> Result<(), ApiError> {
     Ok(())
 }
 
+/// Что в `prefs.json` относится к аккаунту, а не к программе.
+const OWN_PREFERENCES: &[&str] = &["last_context_uri", "last_context_label", "last_track_uri", "last_position_ms", "last_account"];
+
+type Fields = serde_json::Map<String, serde_json::Value>;
+
+/// Настройки `name`: общие из папки программы, а поля `own` из папки аккаунта, если она у него своя.
+pub fn read_settings_of(folder: &Path, name: &str, own: &[&str]) -> Option<Vec<u8>> {
+    read_split(&data_dir(), folder, name, own)
+}
+pub fn write_settings_of(folder: &Path, name: &str, own: &[&str], bytes: &[u8]) -> Result<(), ApiError> {
+    write_split(&data_dir(), folder, name, own, bytes)
+}
+
+fn read_split(root: &Path, folder: &Path, name: &str, own: &[&str]) -> Option<Vec<u8>> {
+    let shared = read_settings(&root.join(name));
+    if folder == root {
+        return shared;
+    }
+    let mine = read_settings(&folder.join(name)).and_then(|b| serde_json::from_slice::<Fields>(&b).ok());
+    let mut all = match &shared {
+        Some(bytes) => match serde_json::from_slice::<Fields>(bytes) {
+            Ok(all) => all,
+            // Испорченное сохранит в стороне тот, кто спросил.
+            Err(_) => return shared,
+        },
+        None if mine.is_none() => return None,
+        None => Fields::new(),
+    };
+    all.retain(|k, _| !own.contains(&k.as_str()));
+    all.extend(mine.into_iter().flatten().filter(|(k, _)| own.contains(&k.as_str())));
+    serde_json::to_vec(&all).ok()
+}
+
+fn write_split(root: &Path, folder: &Path, name: &str, own: &[&str], bytes: &[u8]) -> Result<(), ApiError> {
+    let path = root.join(name);
+    if folder == root {
+        return write_settings(&path, bytes);
+    }
+    let (mine, mut shared): (Fields, Fields) = serde_json::from_slice::<Fields>(bytes)?.into_iter().partition(|(k, _)| own.contains(&k.as_str()));
+    // Поля первого аккаунта лежат вместе с общими и остаются какими были.
+    match fs::read(&path) {
+        Ok(old) => {
+            let old: Fields = serde_json::from_slice(&old).unwrap_or_default();
+            shared.extend(old.into_iter().filter(|(k, _)| own.contains(&k.as_str())))
+        }
+        Err(e) if e.kind() == ErrorKind::NotFound => (),
+        Err(e) => return Err(e.into()),
+    }
+    write_settings(&folder.join(name), &serde_json::to_vec(&mine)?)?;
+    write_settings(&path, &serde_json::to_vec_pretty(&shared)?)
+}
+
 pub fn load_preferences_from(path: &Path) -> Preferences {
-    let Some(bytes) = read_settings(path) else {
+    read_preferences(read_settings(path), path)
+}
+
+fn read_preferences(bytes: Option<Vec<u8>>, path: &Path) -> Preferences {
+    let Some(bytes) = bytes else {
         return Preferences::default();
     };
     serde_json::from_slice(&bytes).unwrap_or_else(|_| {
@@ -257,16 +311,16 @@ pub fn load_preferences_from(path: &Path) -> Preferences {
     })
 }
 
-pub fn load_preferences() -> Preferences {
-    load_preferences_from(&preferences_path())
+pub fn load_preferences(folder: &Path) -> Preferences {
+    read_preferences(read_settings_of(folder, PREFERENCES, OWN_PREFERENCES), &data_dir().join(PREFERENCES))
 }
 
 pub fn save_preferences_to(path: &Path, prefs: &Preferences) -> Result<(), ApiError> {
     write_settings(path, &serde_json::to_vec_pretty(prefs)?)
 }
 
-pub fn save_preferences(prefs: &Preferences) -> Result<(), ApiError> {
-    save_preferences_to(&preferences_path(), prefs)
+pub fn save_preferences(folder: &Path, prefs: &Preferences) -> Result<(), ApiError> {
+    write_settings_of(folder, PREFERENCES, OWN_PREFERENCES, &serde_json::to_vec_pretty(prefs)?)
 }
 
 #[cfg(test)]
@@ -417,5 +471,29 @@ mod tests {
         assert_eq!(loaded.last_account, "listener");
         assert_eq!(loaded.last_track_uri, "ym:track:test");
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn accounts_share_the_settings_but_not_where_they_were() {
+        let root = std::env::temp_dir().join(format!("imusic-split-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let second = root.join("accounts").join("yandex-2");
+        let own = &["last"];
+        let read = |folder: &Path| read_split(&root, folder, "a.json", own).map(|b| serde_json::from_slice::<serde_json::Value>(&b).unwrap());
+        let write = |folder: &Path, v: serde_json::Value| write_split(&root, folder, "a.json", own, v.to_string().as_bytes()).unwrap();
+        assert!(read(&second).is_none());
+        write(&root, serde_json::json!({"volume": 0.4, "last": "first"}));
+        assert_eq!(read(&second).unwrap(), serde_json::json!({"volume": 0.4}), "nothing of the first one");
+        write(&second, serde_json::json!({"volume": 0.7, "last": "second"}));
+        assert_eq!(read(&root).unwrap(), serde_json::json!({"volume": 0.7, "last": "first"}));
+        assert_eq!(read(&second).unwrap(), serde_json::json!({"volume": 0.7, "last": "second"}));
+        write(&root, serde_json::json!({"volume": 0.1, "last": "later"}));
+        assert_eq!(read(&second).unwrap(), serde_json::json!({"volume": 0.1, "last": "second"}));
+
+        // What the first one has there is not lost while it cannot be read.
+        fs::remove_file(root.join("a.json")).unwrap();
+        fs::create_dir(root.join("a.json")).unwrap();
+        assert!(write_split(&root, &second, "a.json", own, b"{}").is_err());
+        let _ = fs::remove_dir_all(&root);
     }
 }

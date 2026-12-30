@@ -40,17 +40,16 @@ fn cookies() -> PathBuf {
     user_data::data_dir().join("webview")
 }
 
-/// Forgets who was signed in, so that the next one is asked for a password again.
+/// Forgets who was signed in, so that the next one is asked for a password again. It waits until that is
+/// done, or the page would sign in the same one.
 pub fn forget() {
     // WebView2 lets go of its files a moment after its window is gone.
-    std::thread::spawn(|| {
-        for _ in 0..20 {
-            match std::fs::remove_dir_all(cookies()) {
-                Err(e) if e.kind() != std::io::ErrorKind::NotFound => std::thread::sleep(Duration::from_millis(250)),
-                _ => return,
-            }
+    for _ in 0..20 {
+        match std::fs::remove_dir_all(cookies()) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => std::thread::sleep(Duration::from_millis(250)),
+            _ => return,
         }
-    });
+    }
 }
 
 /// Runs the window when this process was started for it.
