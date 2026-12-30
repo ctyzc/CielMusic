@@ -19,6 +19,16 @@ foreach ($k in $rgb.Keys) {
 $csc = Get-ChildItem C:\Windows\Microsoft.NET\Framework*\v4*\csc.exe | Select-Object -First 1
 & $csc.FullName /nologo /target:winexe "/win32icon:$d\red.ico" "/out:$d\Probe.exe" "$PSScriptRoot\app.cs" | Out-Host
 $script:out = @()
+function Pic($name, $q = 25) {
+  $s = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $p = New-Object Drawing.Bitmap $s.Width, $s.Height
+  [Drawing.Graphics]::FromImage($p).CopyFromScreen(0, 0, 0, 0, $p.Size)
+  $e = [Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | ? MimeType -eq 'image/jpeg'
+  $a = New-Object Drawing.Imaging.EncoderParameters 1
+  $a.Param[0] = New-Object Drawing.Imaging.EncoderParameter ([Drawing.Imaging.Encoder]::Quality), ([long]$q)
+  $m = New-Object IO.MemoryStream; $p.Save($m, $e, $a)
+  Write-Host "::notice title=pic-$name::$([Convert]::ToBase64String($m.ToArray()))"
+}
 function Look($what) {
   $s = [Windows.Forms.Screen]::PrimaryScreen.Bounds
   $h = 70; $p = New-Object Drawing.Bitmap $s.Width, $h
@@ -35,7 +45,7 @@ $menu = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Probe.lnk"
 $pins = "$env:APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"
 $out += "windows $([Environment]::OSVersion.Version) explorer $((Get-Process explorer -ea 0).Count) screen $([Windows.Forms.Screen]::PrimaryScreen.Bounds)"
 Look 'empty'
-$a = Start-Process "$d\Probe.exe" -PassThru; Start-Sleep 5; Look 'A no shortcut, start'
+$a = Start-Process "$d\Probe.exe" -PassThru; Start-Sleep 5; Look 'A no shortcut, start'; Pic 'A'; $out += "csc $(Test-Path $d\Probe.exe) running $(-not $a.HasExited) win $((Get-Process -Id $a.Id -ea 0).MainWindowHandle) session $((Get-Process -Id $PID).SessionId)/$((Get-Process explorer -ea 0).SessionId -join ',')"
 Tell "icon|$d\blue.ico"; Start-Sleep 1; Look 'A window blue 1s'; Start-Sleep 4; Look 'A window blue 5s'
 Tell "icon|$d\green.ico"; Start-Sleep 1; Look 'A window green 1s'
 Stop-Process $a; Start-Sleep 1
@@ -62,7 +72,7 @@ if (-not (Get-Process explorer -ea 0)) { Start-Process explorer; Start-Sleep 15 
 $out += 'pins: ' + ((Get-ChildItem $pins -ea 0 | % Name) -join ', ')
 Look 'C pinned, not running'
 $pin = Get-ChildItem $pins -Filter Probe*.lnk -ea 0 | Select-Object -First 1 -ExpandProperty FullName
-$a = Start-Process "$d\Probe.exe" -PassThru; Start-Sleep 5; Look 'C start'
+$a = Start-Process "$d\Probe.exe" -PassThru; Start-Sleep 5; Look 'C start'; Pic 'C'
 Tell "icon|$d\blue.ico"; Start-Sleep 3; Look 'C window blue 3s'
 if ($pin) {
   Link $pin "$d\blue.ico"; Item $pin; Start-Sleep 3; Look 'C pin blue + updateitem 3s'
