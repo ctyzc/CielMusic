@@ -48,6 +48,8 @@ pub enum Menu {
     Side(SideHidden, Option<Box<Menu>>),
     /// What is hidden in this part of the sidebar, to be shown again.
     Hidden(&'static str),
+    /// What the column on the left shows in the other versions, see [`Extras::panel_hidden`].
+    SidePanel,
 }
 /// Whether the plus of the part `shown` of the sidebar lists what is hidden in `group`. The entries at the
 /// very top have no plus of their own.
@@ -99,6 +101,7 @@ impl Menu {
             Controls => "controls".into(),
             Side(e, _) => format!("side:{}:{}", e.group, e.key),
             Hidden(group) => format!("hidden:{group}"),
+            SidePanel => "panel".into(),
         }
     }
     pub fn same_target(&self, other: &Self) -> bool {
@@ -305,6 +308,8 @@ enum Do {
     Order(Sorted, OrderPick),
     /// Shows or hides a column of songs, see [`Extras::song_hidden`].
     Column(bool, usize),
+    /// Takes this out of the column on the left or puts it back, and `None` puts everything back.
+    Panel(Option<&'static str>),
     /// Show only the songs that are liked, or all of them again.
     Loved(bool),
     SongOptions,
@@ -1002,6 +1007,22 @@ impl Desk {
                     list.push(if n == 0 && !list.is_empty() { show.divider() } else { show })
                 }
             }
+            SidePanel => {
+                // The Classic version has only the library there.
+                let places: &[&str] = if css::classic() { &[] } else { &library::PANEL_PLACES };
+                for (title, names) in [("Menu", places), ("Library", &library::PANEL_KINDS[..])] {
+                    for (n, name) in names.iter().copied().enumerate() {
+                        if n == 0 {
+                            let title = Entry::heading(tr(title));
+                            list.push(if list.is_empty() { title } else { title.divider() })
+                        }
+                        list.push(Entry::mark(tr(name), !self.panel_hides(name), Do::Panel(Some(name))))
+                    }
+                }
+                if !self.extra.panel_hidden.is_empty() {
+                    list.push(Entry::new(Icon::Eye, tr("Show all"), Do::Panel(None)).divider())
+                }
+            }
             Columns { album, last } => {
                 let names = if *album { ["Artist", "Plays"] } else { ["Album", "Date added"] };
                 list.push(Entry::heading(tr("Columns")));
@@ -1628,6 +1649,10 @@ impl Desk {
             self.save();
             self.v.menu = Some(m);
             ctx.request_repaint()
+        } else if let Some(Do::Panel(name)) = selected {
+            self.panel_flip(name);
+            self.v.menu = Some(m);
+            ctx.request_repaint()
         } else if let Some(d) = selected {
             let seen = m.clone();
             ctx.set_focus(None);
@@ -1640,7 +1665,7 @@ impl Desk {
                 Do::Play(r) => self.play_route(ctx, r),
                 Do::Next(menu) => self.popup_from(ctx, menu, self.v.menu_anchor),
                 Do::Order(what, pick) => self.set_order(&what, pick),
-                Do::Column(..) => (),
+                Do::Column(..) | Do::Panel(_) => (),
                 Do::Loved(on) => {
                     self.v.studio.loved = on;
                     if on {

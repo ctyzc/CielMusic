@@ -457,7 +457,8 @@ impl Desk {
         if r.clicked() {
             ui.ctx.toggle_popup(Self::sort_id())
         }
-        self.items(ui, Rect { min: vec2(a.left(), a.top() + y + 40.), max: a.max }, false)
+        self.items(ui, Rect { min: vec2(a.left(), a.top() + y + 40.), max: a.max }, false);
+        self.panel_menu(ui, a)
     }
     fn classic_rail(&mut self, ui: &mut Ui) {
         let a = ui.available();
@@ -477,7 +478,8 @@ impl Desk {
             beside(ui, r.id, c, tr("Create playlist"))
         }
         let shift = self.rail_download(ui, Rect { min: a.min + vec2(0., 104.), max: a.max });
-        self.items(ui, Rect { min: vec2(a.left(), a.top() + 104. + shift), max: a.max }, true)
+        self.items(ui, Rect { min: vec2(a.left(), a.top() + 104. + shift), max: a.max }, true);
+        self.panel_menu(ui, a)
     }
     /// The plus that opens the menu for new playlists. It turns into a cross while that is open.
     fn create_button(&mut self, ui: &mut Ui, a: Rect, words: bool) -> Response {

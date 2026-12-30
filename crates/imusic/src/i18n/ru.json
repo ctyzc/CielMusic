@@ -1049,5 +1049,9 @@
   "Top artists": "Любимые артисты",
   "Most played": "Чаще всего играло",
   "Like": "Нравится",
-  "Dislike": "Не нравится"
+  "Dislike": "Не нравится",
+  "Menu": "Меню",
+  "Choose": "Выбрать",
+  "Customize panel": "Настроить панель",
+  "What the panel on the left shows, open and folded. A right click on the panel opens the same list.": "Что показывает панель слева, раскрытая и сложенная. Правая кнопка мыши на самой панели открывает тот же список."
 }

@@ -7574,3 +7574,119 @@ async fn color_themes_change_all_of_liquid_glass() {
         seen.push((id, now))
     }
 }
+/// What the column on the left shows is chosen in a menu, which a right click on it opens. Folded it shows
+/// the same, and the library and the settings always stay.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs IMUSIC_FIXTURE and a GPU"]
+async fn the_panel_is_customized() {
+    use crate::menus::Menu;
+    let mut w = Walk::playing((1340, 900)).await;
+    let _ = std::mem::take(&mut w.desk().extra.panel_hidden);
+    w.go(list("m_rain")).await;
+    let inside = |w: &Walk, name: &str| w.host.ctx.access_nodes().iter().any(|n| n.label == name && n.rect.right() <= w.desk_ref().v.library_edge.right());
+    // By their kind, because an album can have the name of an artist.
+    let count = |w: &mut Walk, kind: LibraryKind| w.desk().found(false).unwrap().iter().filter(|i| i.kind == kind).count();
+    let whole = w.shelf();
+    let recents = w.top("Recents");
+    w.right_press(recents);
+    w.wait().await;
+    assert!(matches!(w.desk().v.menu, Some(Menu::SidePanel)));
+    w.save("panel-1-menu");
+    // It stays open. An entry of the menu lies over the column, or next to it.
+    for name in ["Search", "Themes", "Artists", "Liked Songs"] {
+        w.click(name);
+        w.wait().await;
+        assert!(matches!(w.desk().v.menu, Some(Menu::SidePanel)), "{name} closed it");
+    }
+    w.save("panel-2-chosen");
+    w.tap(Key::Escape);
+    w.wait().await;
+    assert!(!inside(&w, "Search") && !inside(&w, "Themes") && !inside(&w, "Artists"));
+    assert!(inside(&w, "Recents") && inside(&w, "Local files") && inside(&w, "Library") && inside(&w, "Settings"));
+    assert!(!w.shelf().contains(&"Liked Songs".to_string()) && count(&mut w, LibraryKind::Artist) == 0 && count(&mut w, LibraryKind::Album) > 0);
+    w.save("panel-3-less");
+    // The page has everything, and so does the search.
+    w.click("Search in Library");
+    w.wait().await;
+    w.text("vera");
+    w.wait().await;
+    assert!(w.shelf().contains(&"Vera Lund".to_string()));
+    w.click("Cancel search");
+    w.wait().await;
+    // It is kept, and counts for the covers too.
+    let saved = serde_json::to_string(&w.desk().extra).expect("settings");
+    w.desk().extra = serde_json::from_str(&saved).expect("settings");
+    assert_eq!(w.desk().extra.panel_hidden, ["Search", "Themes", "Artists", "Liked Songs"]);
+    w.desk().fold_library(true);
+    w.wait().await;
+    assert!(w.desk().v.rail && !inside(&w, "Search") && !inside(&w, "Vera Lund") && inside(&w, "Recents") && inside(&w, "Library"));
+    w.save("panel-4-folded");
+    let recents = w.top("Recents");
+    w.right_press(recents);
+    w.wait().await;
+    w.save("panel-5-folded-menu");
+    for name in ["Recents", "Local files", "Playlists", "Albums"] {
+        w.click(name);
+        w.wait().await;
+    }
+    w.tap(Key::Escape);
+    w.wait().await;
+    assert!(inside(&w, "Library") && inside(&w, "Settings") && !inside(&w, "Recents"));
+    w.save("panel-6-folded-empty");
+    w.desk().fold_library(false);
+    w.wait().await;
+    assert!(w.shelf().is_empty() && inside(&w, "Library") && !inside(&w, "Albums"));
+    w.save("panel-7-empty");
+    // The empty part of the column has the menu as well, and so does the one that sorts.
+    w.right_press(vec2(100., 500.));
+    w.wait().await;
+    assert!(matches!(w.desk().v.menu, Some(Menu::SidePanel)));
+    w.tap(Key::Escape);
+    w.wait().await;
+    w.click("Sort and view");
+    w.wait().await;
+    w.click("Customize panel");
+    w.wait().await;
+    w.save("panel-8-from-sorting");
+    w.click("Show all");
+    w.wait().await;
+    w.tap(Key::Escape);
+    w.wait().await;
+    assert!(w.desk().extra.panel_hidden.is_empty() && w.shelf() == whole && inside(&w, "Search"));
+    // An entry of the library keeps its own menu.
+    let first = w.top("Kitchen radio");
+    w.right_press(first);
+    w.wait().await;
+    assert!(matches!(w.desk().v.menu, Some(Menu::Library(_))));
+    w.tap(Key::Escape);
+    w.wait().await;
+    // The settings open it too.
+    w.adjust().await;
+    w.scroll_to("Choose", 300.).await;
+    w.save("panel-9-settings");
+    w.click("Choose");
+    w.wait().await;
+    assert!(matches!(w.desk().v.menu, Some(Menu::SidePanel)));
+    w.tap(Key::Escape);
+    w.wait().await;
+    // A low window has the places next to each other.
+    let mut w = Walk::playing((1100, 600)).await;
+    w.desk().extra.panel_hidden = vec!["Search".into(), "Recents".into()];
+    w.wait().await;
+    assert!(inside(&w, "Themes") && !inside(&w, "Recents"));
+    w.save("panel-10-low");
+    // The Classic version only has the library there, and Russian words fit.
+    let mut w = Walk::playing((1340, 900)).await;
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Classic);
+    w.desk().panel_flip(Some("Albums"));
+    w.wait().await;
+    assert_eq!(count(&mut w, LibraryKind::Album), 0);
+    i18n::set(i18n::Language::Russian);
+    w.wait().await;
+    w.click("Сортировка и вид");
+    w.wait().await;
+    w.click("Настроить панель");
+    w.wait().await;
+    w.save("panel-11-classic-russian");
+    i18n::set(i18n::Language::English);
+}
