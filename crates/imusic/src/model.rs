@@ -623,6 +623,10 @@ pub struct Extras {
     /// What the listener took out of the column on the left, by the names in [`library::PANEL_PLACES`] and
     /// [`library::PANEL_KINDS`]. The same counts while it is folded.
     pub panel_hidden: Vec<String>,
+    /// Home is in that column, and not next to the search above the page.
+    pub panel_home: bool,
+    /// The order of the places there, once it was changed.
+    pub panel_order: Vec<String>,
     pub library_view: LibraryView,
     pub library_sort: LibrarySort,
     /// Orders of the pages of albums and of playlists in the Studio version, once chosen.

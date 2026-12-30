@@ -7690,3 +7690,116 @@ async fn the_panel_is_customized() {
     w.save("panel-11-classic-russian");
     i18n::set(i18n::Language::English);
 }
+/// Home goes from above the page into the column and back, and the buttons there are dragged into another
+/// order, open and folded.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs IMUSIC_FIXTURE and a GPU"]
+async fn the_panel_is_sorted() {
+    let mut w = Walk::playing((1340, 900)).await;
+    w.go(list("m_rain")).await;
+    // Their names from top to bottom, without what is above the page.
+    let order = |w: &Walk| {
+        let edge = w.desk_ref().v.library_edge.right();
+        let mut all: Vec<_> = w.host.ctx.access_nodes().iter().filter(|n| n.rect.right() <= edge && library::PANEL_PLACES.contains(&&*n.label)).map(|n| (n.rect.top() as i32, n.label.clone())).collect();
+        all.sort();
+        all.dedup();
+        all.into_iter().map(|n| n.1).collect::<Vec<_>>()
+    };
+    let homes = |w: &Walk| w.host.ctx.access_nodes().iter().filter(|n| n.label == "Home").map(|n| n.rect).collect::<Vec<_>>();
+    let drag = |w: &mut Walk, name: &str, by: f32, shot: &str| {
+        let from = w.top(name);
+        w.at(from);
+        w.events(&[E::PointerDown]);
+        for n in 1..=12 {
+            w.at(from + vec2(0., by * n as f32 / 12.))
+        }
+        w.frames(20);
+        w.save(&format!("order-{shot}-carried"));
+        w.events(&[E::PointerUp]);
+    };
+    assert_eq!(order(&w), ["Search", "Recents", "Local files", "Themes"]);
+    assert_eq!(homes(&w).len(), 1);
+    let p = w.top("Recents");
+    w.right_press(p);
+    w.wait().await;
+    // The one in the menu, which is drawn last.
+    w.click("Home");
+    w.wait().await;
+    w.save("order-1-home");
+    w.tap(Key::Escape);
+    w.wait().await;
+    assert_eq!(order(&w), ["Home", "Search", "Recents", "Local files", "Themes"]);
+    assert!(homes(&w).len() == 1, "it is still above the page");
+    w.save("order-2-home");
+    let p = w.top("Recents");
+    w.at(p);
+    w.frames(60);
+    assert!(w.host.ctx.cursor == rust_glass::context::Cursor::Pointer, "it does not feel the pointer");
+    w.save("order-2-hover");
+    // Dragging opens nothing, and a click still does.
+    let here = w.uri();
+    drag(&mut w, "Themes", -80., "3");
+    w.wait().await;
+    assert_eq!(order(&w), ["Home", "Search", "Themes", "Recents", "Local files"]);
+    assert_eq!(w.uri(), here, "it opened a page");
+    drag(&mut w, "Home", 10., "4-short");
+    w.wait().await;
+    assert_eq!(order(&w)[0], "Home", "a short drag moves nothing");
+    w.click("Home");
+    w.wait().await;
+    assert_eq!(w.desk().route, Route::home());
+    w.save("order-5-open");
+    // What is open is dragged with its mark.
+    drag(&mut w, "Home", 44., "6");
+    w.wait().await;
+    assert_eq!(order(&w), ["Search", "Home", "Themes", "Recents", "Local files"]);
+    w.save("order-6-dropped");
+    let saved = serde_json::to_string(&w.desk().extra).expect("settings");
+    w.desk().extra = serde_json::from_str(&saved).expect("settings");
+    // Folded it is the same, and can be changed too.
+    w.desk().fold_library(true);
+    w.wait().await;
+    assert_eq!(order(&w), ["Search", "Home", "Themes", "Recents", "Local files"]);
+    w.save("order-7-folded");
+    // Under the pointer it still lights up and says its name, although it can be dragged.
+    let p = w.top("Themes");
+    w.at(p);
+    w.frames(60);
+    assert!(w.host.ctx.cursor == rust_glass::context::Cursor::Pointer, "it does not feel the pointer");
+    w.save("order-7-hover");
+    drag(&mut w, "Local files", -150., "8");
+    w.wait().await;
+    let wanted = ["Local files", "Search", "Home", "Themes", "Recents"];
+    assert_eq!(order(&w), wanted);
+    w.click("Recents");
+    w.wait().await;
+    assert!(matches!(w.desk().route, Route::Recents(_)));
+    w.save("order-8-folded");
+    // One that was hidden comes back to its place.
+    w.desk().panel_flip(Some("Search"));
+    w.wait().await;
+    assert_eq!(order(&w), ["Local files", "Home", "Themes", "Recents"]);
+    w.desk().panel_flip(Some("Search"));
+    w.desk().fold_library(false);
+    w.wait().await;
+    assert_eq!(order(&w), wanted);
+    let p = w.top("Recents");
+    w.right_press(p);
+    w.wait().await;
+    w.save("order-9-menu");
+    w.click("Usual order");
+    w.wait().await;
+    w.tap(Key::Escape);
+    w.wait().await;
+    assert_eq!(order(&w), library::PANEL_PLACES);
+    // In a low window they are next to each other.
+    let mut w = Walk::playing((1100, 600)).await;
+    w.desk().extra.panel_home = true;
+    w.wait().await;
+    w.save("order-10-low");
+    assert_eq!(order(&w).len(), 5);
+    i18n::set(i18n::Language::Russian);
+    w.wait().await;
+    w.save("order-11-low-russian");
+    i18n::set(i18n::Language::English);
+}
