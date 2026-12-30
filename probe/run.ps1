@@ -23,11 +23,13 @@ function Pic($name, $q = 25) {
   $s = [Windows.Forms.Screen]::PrimaryScreen.Bounds
   $p = New-Object Drawing.Bitmap $s.Width, $s.Height
   [Drawing.Graphics]::FromImage($p).CopyFromScreen(0, 0, 0, 0, $p.Size)
+  $p = New-Object Drawing.Bitmap $p, 512, 384
   $e = [Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | ? MimeType -eq 'image/jpeg'
   $a = New-Object Drawing.Imaging.EncoderParameters 1
   $a.Param[0] = New-Object Drawing.Imaging.EncoderParameter ([Drawing.Imaging.Encoder]::Quality), ([long]$q)
   $m = New-Object IO.MemoryStream; $p.Save($m, $e, $a)
-  Write-Host "::notice title=pic-$name::$([Convert]::ToBase64String($m.ToArray()))"
+  $t = [Convert]::ToBase64String($m.ToArray())
+  for ($i = 0; $i -lt 4 -and $i * 4000 -lt $t.Length; $i++) { Write-Host "::notice title=pic-$name-$i::$($t.Substring($i * 4000, [Math]::Min(4000, $t.Length - $i * 4000)))" }
 }
 function Look($what) {
   $s = [Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -44,6 +46,9 @@ function Assoc { [N]::SHChangeNotify(0x08000000, 0x1000, [IntPtr]::Zero, [IntPtr
 $menu = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Probe.lnk"
 $pins = "$env:APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"
 $out += "windows $([Environment]::OSVersion.Version) explorer $((Get-Process explorer -ea 0).Count) screen $([Windows.Forms.Screen]::PrimaryScreen.Bounds)"
+$o = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE'; New-Item $o -Force | Out-Null; Set-ItemProperty $o DisablePrivacyExperience 1 -Type DWord
+$out += 'before: ' + ((Get-Process | ? { $_.SessionId -eq 2 } | % Name | Sort-Object -Unique) -join ',')
+Get-Process WWAHost, UserOOBEBroker, CloudExperienceHost*, msedgewebview2 -ea 0 | Stop-Process -Force -ea 0; Start-Sleep 5
 Look 'empty'
 $a = Start-Process "$d\Probe.exe" -PassThru; Start-Sleep 5; Look 'A no shortcut, start'; Pic 'A'; $out += "csc $(Test-Path $d\Probe.exe) running $(-not $a.HasExited) win $((Get-Process -Id $a.Id -ea 0).MainWindowHandle) session $((Get-Process -Id $PID).SessionId)/$((Get-Process explorer -ea 0).SessionId -join ',')"
 Tell "icon|$d\blue.ico"; Start-Sleep 1; Look 'A window blue 1s'; Start-Sleep 4; Look 'A window blue 5s'
