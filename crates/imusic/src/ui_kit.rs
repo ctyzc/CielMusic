@@ -182,17 +182,19 @@ pub fn draw_logo(ui: &mut Ui, a: Rect, logo: ImageId, alpha: f32) {
 }
 
 pub fn welcome_header(ui: &mut Ui, title: &str, subtitle: &str, t: f32, busy: bool) {
-    header(ui, Ok(title), subtitle, t, busy)
+    header(ui, None, Some(title), subtitle, t, busy)
 }
-/// [`welcome_header`] with the logo for a title.
-pub fn logo_header(ui: &mut Ui, logo: ImageId, subtitle: &str, t: f32, busy: bool) {
-    header(ui, Err(logo), subtitle, t, busy)
+/// How much further down everything below a [`logo_header`] with a title begins.
+pub const LOGO_ROOM: f32 = 42.;
+/// [`welcome_header`] with the logo for the mark, and for the title where there is none.
+pub fn logo_header(ui: &mut Ui, logo: ImageId, title: Option<&str>, subtitle: &str, t: f32, busy: bool) {
+    header(ui, Some(logo), title, subtitle, t, busy)
 }
-fn header(ui: &mut Ui, title: Result<&str, ImageId>, subtitle: &str, t: f32, busy: bool) {
+fn header(ui: &mut Ui, logo: Option<ImageId>, title: Option<&str>, subtitle: &str, t: f32, busy: bool) {
     let a = ui.available();
     let w = a.width();
-    // The logo stands between the bars, in the place of the mark and the title.
-    let area = sub(a, 0., if title.is_err() { 21. } else { 0. }, w, 58.);
+    // The logo stands between the bars, or alone above a title. It is as high as the mark and a title together.
+    let area = sub(a, 0., if logo.is_some() { 21. } else { 0. }, w, 58.);
     let time = (ui.ctx.time % 3600.) as f32;
     let moving = !ui.ctx.theme.reduce_motion;
     if moving && ui.ctx.input.focused {
@@ -205,7 +207,7 @@ fn header(ui: &mut Ui, title: Result<&str, ImageId>, subtitle: &str, t: f32, bus
     let mut p = ui.painter();
     for i in -19i32..=19 {
         let n = i.abs() as f32;
-        if title.is_err() && n < 7. {
+        if logo.is_some() && (title.is_some() || n < 7.) {
             continue;
         }
         let (x, width, height, alpha) = if n <= 2. {
@@ -240,11 +242,14 @@ fn header(ui: &mut Ui, title: Result<&str, ImageId>, subtitle: &str, t: f32, bus
         );
     }
     drop(p);
-    match title {
-        Ok(title) => center_snug(ui, sub(a, 0., 66., w, 38.), title, 30., Weight::Bold, WHITE),
-        Err(logo) => draw_logo(ui, sub(a, 0., -6., w, 104.), logo, t),
+    if let Some(logo) = logo {
+        draw_logo(ui, sub(a, 0., -6., w, 104.), logo, t)
     }
-    center_snug(ui, sub(a, 0., 105., w, 24.), subtitle, 14., Weight::Medium, MUTED);
+    let down = if logo.is_some() && title.is_some() { LOGO_ROOM } else { 0. };
+    if let Some(title) = title {
+        center_snug(ui, sub(a, 0., 66. + down, w, 38.), title, 30., Weight::Bold, WHITE)
+    }
+    center_snug(ui, sub(a, 0., 105. + down, w, 24.), subtitle, 14., Weight::Medium, MUTED);
 }
 
 pub fn row(ui: &mut Ui, h: f32) -> Rect {

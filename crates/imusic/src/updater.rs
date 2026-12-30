@@ -1381,6 +1381,7 @@ fn remember_version(dir: &Path, current: &str) {
 
 #[derive(Default)]
 pub(super) struct News {
+    pub logo: Option<ImageId>,
     opened: Option<f64>,
     closing: Option<f64>,
     pending: Option<PathBuf>,
@@ -1453,6 +1454,7 @@ impl News {
             screen.center() + vec2(0., 15. * (1. - t)),
             size,
         );
+        let logo = *self.logo.get_or_insert_with(|| logo(ctx));
         Panel::new("updated", area)
             .corner(36.)
             .padding(29.)
@@ -1460,14 +1462,15 @@ impl News {
             .order(Order::Popup)
             .show(ctx, |ui| {
                 let a = ui.available();
-                welcome_header(
+                logo_header(
                     ui,
-                    tr("CielMusic updated"),
+                    logo,
+                    Some(tr("CielMusic updated")),
                     &tf("What’s new in {version}", &[("version", CURRENT_VERSION)]),
                     t,
                     false,
                 );
-                let list_top = 142.;
+                let list_top = 142. + LOGO_ROOM;
                 let footer = 58.;
                 let list_h = (a.height() - list_top - footer - 14.).max(60.);
                 let list = sub(a, 0., list_top, a.width(), list_h);

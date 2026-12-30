@@ -18,6 +18,12 @@ pub enum AppIcon {
     Midnight,
     /// From before 0.2.2.
     Classic,
+    Sky,
+    Dawn,
+    Ember,
+    Aurora,
+    Crimson,
+    Ivory,
 }
 
 /// One from a later version must not cost the listener all the other settings.
@@ -30,13 +36,19 @@ pub fn known<'de, D: serde::Deserializer<'de>>(from: D) -> Result<AppIcon, D::Er
 pub const TO_CHOOSE: bool = !cfg!(target_os = "macos");
 
 impl AppIcon {
-    pub const ALL: [(Self, &'static str); 6] = [
+    pub const ALL: [(Self, &'static str); 12] = [
         (Self::Glass, "Glass"),
         (Self::Dark, "Dark"),
         (Self::Graphite, "Graphite"),
         (Self::Silver, "Silver"),
         (Self::Midnight, "Midnight"),
         (Self::Classic, "Classic"),
+        (Self::Sky, "Sky"),
+        (Self::Dawn, "Dawn"),
+        (Self::Ember, "Ember"),
+        (Self::Aurora, "Aurora"),
+        (Self::Crimson, "Crimson"),
+        (Self::Ivory, "Ivory"),
     ];
 
     /// A file with pictures of 16 to 256 pixels, from `scripts/app-icons.py`.
@@ -48,6 +60,12 @@ impl AppIcon {
             Self::Graphite => include_bytes!("../../../assets/icons/graphite.ico"),
             Self::Midnight => include_bytes!("../../../assets/icons/midnight.ico"),
             Self::Classic => include_bytes!("../../../assets/icons/classic.ico"),
+            Self::Sky => include_bytes!("../../../assets/icons/sky.ico"),
+            Self::Dawn => include_bytes!("../../../assets/icons/dawn.ico"),
+            Self::Ember => include_bytes!("../../../assets/icons/ember.ico"),
+            Self::Aurora => include_bytes!("../../../assets/icons/aurora.ico"),
+            Self::Crimson => include_bytes!("../../../assets/icons/crimson.ico"),
+            Self::Ivory => include_bytes!("../../../assets/icons/ivory.ico"),
         }
     }
     /// 512 pixels.
@@ -60,6 +78,12 @@ impl AppIcon {
             Self::Graphite => include_bytes!("../../../assets/icons/graphite.png"),
             Self::Midnight => include_bytes!("../../../assets/icons/midnight.png"),
             Self::Classic => include_bytes!("../../../assets/icons/classic.png"),
+            Self::Sky => include_bytes!("../../../assets/icons/sky.png"),
+            Self::Dawn => include_bytes!("../../../assets/icons/dawn.png"),
+            Self::Ember => include_bytes!("../../../assets/icons/ember.png"),
+            Self::Aurora => include_bytes!("../../../assets/icons/aurora.png"),
+            Self::Crimson => include_bytes!("../../../assets/icons/crimson.png"),
+            Self::Ivory => include_bytes!("../../../assets/icons/ivory.png"),
         }
     }
     /// The pictures in its file, the smallest first, with their sizes.
@@ -237,9 +261,9 @@ impl Desk {
         let hint = if is_enclosed() { tr("The menu of apps keeps its icon, since this package can’t change it.") } else { "" };
         let hint = ui.layout_text(hint, &TextStyle::new(13.).wrap(w - 30.));
         let head = if is_enclosed() { hint.size.y + 48. } else { 44. };
-        let columns = if w < 560. { 3 } else { 6 };
+        let columns = if w < 376. { 3 } else if w < 560. { 4 } else { 6 };
         let line = TILE + 38.;
-        let a = row(ui, head + line * (6 / columns) as f32 + 8.);
+        let a = row(ui, head + line * (AppIcon::ALL.len() / columns) as f32 + 8.);
         ui.painter().fill(a, 13., Color::white(0.044));
         text(ui, sub(a, 15., 12., w - 30., 22.), tr("App icon"), 15., Weight::Medium, WHITE);
         ui.painter().text(vec2(a.left() + 15., a.top() + 36.), &hint, muted_color());
@@ -299,7 +323,7 @@ mod tests {
     fn an_icon_of_a_later_version_costs_no_settings() {
         let read = |icon: &str| serde_json::from_str::<Extras>(&format!(r#"{{"icon":{icon},"zoom":2}}"#)).map(|e| (e.icon, e.zoom)).ok();
         assert_eq!(read("\"Midnight\""), Some((AppIcon::Midnight, 2)));
-        assert_eq!(read("\"Aurora\""), Some((AppIcon::Glass, 2)));
+        assert_eq!(read("\"Nebula\""), Some((AppIcon::Glass, 2)));
         assert_eq!(serde_json::from_str::<Extras>(r#"{"zoom":2}"#).unwrap().icon, AppIcon::Glass);
     }
 

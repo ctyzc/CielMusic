@@ -356,7 +356,7 @@ impl CielMusic {
                     }
                 }
                 Auth::Start(msg) => {
-                    logo_header(ui, logo, msg, t, false);
+                    logo_header(ui, logo, None, msg, t, false);
                     let retry = !signed_out().exists() && login::load_stored_session().is_some();
                     center_snug(ui, sub(a, 0., 178., w, 32.), tr("Sign in on Yandex’s page"), 18., Weight::Semibold, WHITE);
                     center_snug(ui, sub(a, 0., 213., w, 28.), tr("CielMusic never sees your password."), 14., Weight::Regular, MUTED);
@@ -368,7 +368,7 @@ impl CielMusic {
                     }
                 }
                 _ => {
-                    logo_header(ui, logo, tr("Connecting to Yandex Music…"), t, true);
+                    logo_header(ui, logo, None, tr("Connecting to Yandex Music…"), t, true);
                     ui.in_rect("busy", sub(a, w * 0.5 - 14., 210., 28., 28.), |ui| {
                         ui.spinner();
                     });
@@ -481,6 +481,9 @@ impl App for CielMusic {
         if let Some(d) = &mut self.desk {
             d.v.app_icons = None;
             d.v.logo = None;
+            if let Some(news) = &mut d.news {
+                news.logo = None;
+            }
             d.v.mini_artwork.clear(ctx);
             d.art.sleep();
         }

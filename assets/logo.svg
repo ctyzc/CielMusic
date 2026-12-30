@@ -3,9 +3,10 @@
 <linearGradient id="body" x1="0.2" y1="0" x2="0.8" y2="1"><stop stop-color="#4a48f0"/><stop offset="1" stop-color="#8a1fb0"/></linearGradient>
 <linearGradient id="edge" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff" stop-opacity="0.45"/><stop offset="0.5" stop-color="#fff" stop-opacity="0.04"/><stop offset="1" stop-color="#fff" stop-opacity="0.2"/></linearGradient>
 <radialGradient id="light" cx="0.3" cy="0" r="0.9"><stop stop-color="#fff" stop-opacity="0.18"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+<linearGradient id="ink" gradientUnits="userSpaceOnUse" x1="4500" y1="7000" x2="8200" y2="1500"><stop stop-color="#ffffff"/><stop offset="1" stop-color="#ffb08a"/></linearGradient>
 </defs>
 <rect width="1024" height="1024" rx="304" fill="url(#body)"/><rect x="5" y="5" width="1014" height="1014" rx="299" fill="none" stroke="url(#edge)" stroke-width="10"/><rect width="1024" height="1024" rx="304" fill="url(#light)"/>
-<g transform="translate(512 512) rotate(-10) scale(0.66) translate(-632 -592)"><g transform="translate(0.000000,1180.000000) scale(0.100000,-0.100000)" fill="#ffffff"><path d="M10403 11450 c-148 -53 -264 -141 -476 -364 -205 -216 -240 -235
+<g transform="translate(512 512) rotate(-10) scale(0.66) translate(-632 -592)"><g transform="translate(0.000000,1180.000000) scale(0.100000,-0.100000)" fill="url(#ink)"><path d="M10403 11450 c-148 -53 -264 -141 -476 -364 -205 -216 -240 -235
 -527 -300 -303 -67 -542 -82 -360 -21 62 21 79 46 50 75 -27 27 -26 27 -197
 -25 -658 -197 -1273 -487 -2138 -1008 -383 -231 -344 -211 -372 -181 -28 31
 -13 38 -401 -195 -1251 -753 -2417 -1787 -3301 -2926 -72 -93 -143 -185 -158
@@ -54,5 +55,5 @@
 162 -161 242 1 364 86 64 92 73 65 100 -24 24 -30 24 -97 0z"/><path d="M1880 3112 c-62 -50 -74 -400 -18 -567 273 -828 1421 -1052 2879
 -564 226 76 291 89 473 96 179 7 214 19 183 66 -47 71 -489 179 -657 161 -94
 -10 -110 -16 -151 -50 -301 -251 -1416 -330 -1973 -139 -308 105 -582 368
--630 605 -29 144 -36 192 -40 277 -3 54 -5 101 -5 105 -2 21 -40 27 -61 10z"/></g><path d="M716 662C742 560 762 470 778 330C800 420 900 440 896 590C872 520 820 500 792 500C776 580 762 640 742 706C716 792 620 842 548 822C566 812 574 800 574 786C540 806 500 790 500 740C504 660 610 600 716 662Z" fill="#ffb08a"/></g>
+-630 605 -29 144 -36 192 -40 277 -3 54 -5 101 -5 105 -2 21 -40 27 -61 10z"/></g></g>
 </svg>

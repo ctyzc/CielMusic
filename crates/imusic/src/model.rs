@@ -864,7 +864,7 @@ pub struct View {
     pub counted: usize,
     /// The icons of the app in the settings, once they were shown.
     pub logo: Option<rust_glass::ImageId>,
-    pub app_icons: Option<[rust_glass::ImageId; 6]>,
+    pub app_icons: Option<[rust_glass::ImageId; crate::icons::AppIcon::ALL.len()]>,
     /// The button that the menu of sort orders and views grows from.
     pub library_sort: Rect,
     /// The list that played last, and since when which ones did. The service learns that later.

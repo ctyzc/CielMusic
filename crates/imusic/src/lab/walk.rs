@@ -4688,14 +4688,17 @@ async fn icon_of_the_app_in_settings() {
             let mut w = Walk::playing(size).await;
             w.app.0.set_skin(&mut w.host.ctx, skin);
             w.adjust().await;
-            w.scroll_to("App icon: Midnight", 300.).await;
             for (icon, look) in AppIcon::ALL {
+                // The last ones are below the player in a small window.
+                w.scroll_to(&format!("App icon: {look}"), 300.).await;
                 w.click(&format!("App icon: {look}"));
                 w.wait().await;
                 assert_eq!((w.desk().extra.icon, chosen()), (icon, icon));
+                let a = w.node(&format!("App icon: {look}")).expect("the icon").rect;
                 let nodes: Vec<_> = w.host.ctx.access_nodes().iter().filter(|n| n.label.starts_with("App icon: ")).map(|n| n.rect).collect();
-                assert!(nodes.len() == 6 && nodes.iter().all(|r| w.host.ctx.screen.contains(r.min) && w.host.ctx.screen.contains(r.max)), "{name} {tag}: {nodes:?}");
+                assert!(nodes.len() == AppIcon::ALL.len() && w.host.ctx.screen.contains(a.min) && w.host.ctx.screen.contains(a.max), "{name} {tag}: {nodes:?}");
             }
+            w.scroll_to("App icon: Dark", 300.).await;
             w.click("App icon: Dark");
             w.wait().await;
             w.save(&format!("97-icons-{name}-{tag}"));
