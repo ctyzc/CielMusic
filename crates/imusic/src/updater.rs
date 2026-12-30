@@ -72,7 +72,7 @@ fn checksum_from_sums(text: &str, asset: &str) -> Option<String> {
 
 #[cfg(target_os = "windows")]
 fn asset_name(version: &str) -> String {
-    format!("IMusic-{version}-windows-{}.exe", std::env::consts::ARCH)
+    format!("CielMusic-{version}-windows-{}.exe", std::env::consts::ARCH)
 }
 
 /// `APPIMAGE` is inherited, so it can belong to the program that started us.
@@ -91,25 +91,25 @@ fn appimage_of(exe: &Path, appimage: PathBuf, appdir: &Path) -> Option<PathBuf> 
 #[cfg(target_os = "linux")]
 fn asset_name(version: &str) -> String {
     if own_appimage().is_some() {
-        format!("IMusic-{version}-x86_64.AppImage")
+        format!("CielMusic-{version}-x86_64.AppImage")
     } else {
-        format!("IMusic-{version}-linux-x86_64")
+        format!("CielMusic-{version}-linux-x86_64")
     }
 }
 
 #[cfg(target_os = "macos")]
 fn asset_name(version: &str) -> String {
-    format!("IMusic-{version}-macos-universal.zip")
+    format!("CielMusic-{version}-macos-universal.zip")
 }
 
 #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
 fn asset_name(version: &str) -> String {
-    format!("IMusic-{version}-linux-x86_64")
+    format!("CielMusic-{version}-linux-x86_64")
 }
 
 pub(super) fn http_client(seconds: u64) -> Result<reqwest::blocking::Client, String> {
     reqwest::blocking::ClientBuilder::from(imusic_core::proxy::client_builder())
-        .user_agent(format!("I'Music/{CURRENT_VERSION}"))
+        .user_agent(format!("CielMusic/{CURRENT_VERSION}"))
         .connect_timeout(Duration::from_secs(8))
         .timeout(Duration::from_secs(seconds))
         .build()
@@ -355,7 +355,7 @@ fn finalize_update(_r: &UpdateRelease, part: &Path) -> Result<(PathBuf, PathBuf,
         "{}.{}.update",
         exe.file_name()
             .and_then(|s| s.to_str())
-            .unwrap_or("IMusic.exe"),
+            .unwrap_or("CielMusic.exe"),
         unique_suffix()
     ));
     stage_file(part, &stage)?;
@@ -374,7 +374,7 @@ fn finalize_update(_r: &UpdateRelease, part: &Path) -> Result<(PathBuf, PathBuf,
     {
         (exe.clone(), false)
     } else {
-        (update_dir().join("I'Music"), true)
+        (update_dir().join("CielMusic"), true)
     };
     let parent = target
         .parent()
@@ -386,7 +386,7 @@ fn finalize_update(_r: &UpdateRelease, part: &Path) -> Result<(PathBuf, PathBuf,
         target
             .file_name()
             .and_then(|s| s.to_str())
-            .unwrap_or("I'Music"),
+            .unwrap_or("CielMusic"),
         unique_suffix()
     ));
     stage_file(part, &stage)?;
@@ -402,7 +402,7 @@ fn mac_app_bundle() -> Result<PathBuf, String> {
             return Ok(ancestor.to_path_buf());
         }
     }
-    Err("I'Music is not running from a .app bundle".into())
+    Err("CielMusic is not running from a .app bundle".into())
 }
 
 #[cfg(any(target_os = "macos", all(test, unix)))]
@@ -479,9 +479,9 @@ fn finalize_update(r: &UpdateRelease, part: &Path) -> Result<StagedInstall, Stri
     let Some(found) = app else {
         let _ = fs::remove_dir_all(&extract);
         let _ = fs::remove_file(part);
-        return Err(tr("Update archive has no IMusic.app").into());
+        return Err(tr("Update archive has no CielMusic.app").into());
     };
-    let new_app = work.join(format!("IMusic-{}.app", r.version));
+    let new_app = work.join(format!("CielMusic-{}.app", r.version));
     if new_app.exists() {
         let _ = fs::remove_dir_all(&new_app);
     }
@@ -495,7 +495,7 @@ fn finalize_update(r: &UpdateRelease, part: &Path) -> Result<StagedInstall, Stri
         current
     } else {
         let home = std::env::var("HOME").map_err(|_| "HOME is not set")?;
-        let fallback = PathBuf::from(home).join("Applications").join("IMusic.app");
+        let fallback = PathBuf::from(home).join("Applications").join("CielMusic.app");
         fs::create_dir_all(fallback.parent().unwrap_or(Path::new("/Applications")))
             .map_err(|e| format!("Applications folder: {e}"))?;
         fallback
@@ -672,7 +672,7 @@ pub(super) fn place_entry(base: &Path) {
     if fs::create_dir_all(base.join("applications")).and_then(|_| fs::write(&file, entry)).is_ok() {
         let icon = base.join(format!("icons/hicolor/512x512/apps/{}.png", crate::APP_ID));
         if let Some(dir) = icon.parent().filter(|_| !icon.exists()) {
-            let _ = fs::create_dir_all(dir).and_then(|_| fs::write(&icon, include_bytes!("../../../assets/imusic_logo_512.png")));
+            let _ = fs::create_dir_all(dir).and_then(|_| fs::write(&icon, include_bytes!("../../../assets/cielmusic_logo_512.png")));
         }
     }
 }
@@ -735,7 +735,7 @@ impl StagedUpdate {
                     target
                         .file_name()
                         .and_then(|s| s.to_str())
-                        .unwrap_or("I'Music"),
+                        .unwrap_or("CielMusic"),
                     unique_suffix()
                 ));
                 let undo = |error: String| match put_back(&backup, target) {
@@ -872,7 +872,7 @@ impl Updater {
     pub fn preview_offer(&mut self, version: &str, size: u64) {
         self.offer = Some(UpdateRelease {
             version: version.into(),
-            asset: format!("IMusic-{version}-windows-x86_64.exe"),
+            asset: format!("CielMusic-{version}-windows-x86_64.exe"),
             url: String::new(),
             size,
             sha256: String::new(),
@@ -882,7 +882,7 @@ impl Updater {
         self.failed = None;
         self.ready = None;
         self.status = tf(
-            "Update available: I'Music {version}",
+            "Update available: CielMusic {version}",
             &[("version", version)],
         );
     }
@@ -921,7 +921,7 @@ impl Updater {
         if let Some(r) = &self.offer {
             if self.closing_at.is_none() {
                 return tf(
-                    "Update available: I'Music {version}",
+                    "Update available: CielMusic {version}",
                     &[("version", &r.version)],
                 );
             }
@@ -983,7 +983,7 @@ impl Updater {
                     match result {
                         Ok(Ok(Some(release))) => {
                             self.status = tf(
-                                "Update available: I'Music {version}",
+                                "Update available: CielMusic {version}",
                                 &[("version", &release.version)],
                             );
                             self.offer = Some(release);
@@ -993,9 +993,9 @@ impl Updater {
                             self.ready = None;
                         }
                         Ok(Ok(None)) => {
-                            self.status = tr("I'Music is up to date").into();
+                            self.status = tr("CielMusic is up to date").into();
                             if self.manual {
-                                ctx.toast(Some(Icon::Check), tr("I'Music is up to date"));
+                                ctx.toast(Some(Icon::Check), tr("CielMusic is up to date"));
                             }
                         }
                         Ok(Err(_)) | Err(_) => {
@@ -1143,14 +1143,14 @@ impl Updater {
                     )
                 } else if ready {
                     tf(
-                        "I'Music {version}  ·  Download complete",
+                        "CielMusic {version}  ·  Download complete",
                         &[("version", &release.version)],
                     )
                 } else if let Some(problem) = &failed {
                     problem.clone()
                 } else {
                     tf(
-                        "I'Music {version}  ·  {size} MB",
+                        "CielMusic {version}  ·  {size} MB",
                         &[
                             ("version", &release.version),
                             ("size", &format!("{:.1}", release.size as f64 / 1_000_000.)),
@@ -1381,6 +1381,7 @@ fn remember_version(dir: &Path, current: &str) {
 
 #[derive(Default)]
 pub(super) struct News {
+    pub logo: Option<ImageId>,
     opened: Option<f64>,
     closing: Option<f64>,
     pending: Option<PathBuf>,
@@ -1453,6 +1454,7 @@ impl News {
             screen.center() + vec2(0., 15. * (1. - t)),
             size,
         );
+        let logo = *self.logo.get_or_insert_with(|| logo(ctx));
         Panel::new("updated", area)
             .corner(36.)
             .padding(29.)
@@ -1460,14 +1462,15 @@ impl News {
             .order(Order::Popup)
             .show(ctx, |ui| {
                 let a = ui.available();
-                welcome_header(
+                logo_header(
                     ui,
-                    tr("I'Music updated"),
+                    logo,
+                    Some(tr("CielMusic updated")),
                     &tf("What’s new in {version}", &[("version", CURRENT_VERSION)]),
                     t,
                     false,
                 );
-                let list_top = 142.;
+                let list_top = 142. + LOGO_ROOM;
                 let footer = 58.;
                 let list_h = (a.height() - list_top - footer - 14.).max(60.);
                 let list = sub(a, 0., list_top, a.width(), list_h);
@@ -1570,7 +1573,7 @@ mod tests {
         assert!(!pending_news(&dir, CURRENT_VERSION));
         fs::remove_dir_all(dir).unwrap();
         assert!(include_str!("../../../RELEASE_NOTES.md")
-            .starts_with(&format!("# I'Music {CURRENT_VERSION}")));
+            .starts_with(&format!("# CielMusic {CURRENT_VERSION}")));
         assert!((1..=3).contains(&highlights().count()));
     }
 
@@ -1598,11 +1601,11 @@ mod tests {
     fn parses_sha256sums() {
         let h = "a".repeat(64);
         let text = format!(
-            "{h}  IMusic-0.2.0-windows-x86_64.exe\n{}  *other.zip\n",
+            "{h}  CielMusic-0.2.0-windows-x86_64.exe\n{}  *other.zip\n",
             "b".repeat(64)
         );
         assert_eq!(
-            checksum_from_sums(&text, "IMusic-0.2.0-windows-x86_64.exe").as_deref(),
+            checksum_from_sums(&text, "CielMusic-0.2.0-windows-x86_64.exe").as_deref(),
             Some(h.as_str())
         );
         assert_eq!(checksum_from_sums(&text, "other.zip"), Some("b".repeat(64)));
@@ -1617,8 +1620,8 @@ mod tests {
         let (mount, other) = (dir.join("mount"), dir.join("other"));
         fs::create_dir_all(&mount).unwrap();
         fs::create_dir_all(&other).unwrap();
-        let exe = mount.canonicalize().unwrap().join("usr/bin/IMusic");
-        let app = dir.join("IMusic.AppImage");
+        let exe = mount.canonicalize().unwrap().join("usr/bin/CielMusic");
+        let app = dir.join("CielMusic.AppImage");
         assert_eq!(appimage_of(&exe, app.clone(), &mount), Some(app.clone()));
         assert_eq!(appimage_of(&exe, app.clone(), &other), None);
         assert_eq!(appimage_of(&exe, app.clone(), Path::new("/")), None);
@@ -1630,14 +1633,14 @@ mod tests {
     fn backups_of_other_programs_stay() {
         let dir = std::env::temp_dir().join(format!("imusic-backups-{}", unique_suffix()));
         fs::create_dir_all(&dir).unwrap();
-        let app = dir.join("IMusic.AppImage");
+        let app = dir.join("CielMusic.AppImage");
         let id = unique_suffix();
-        let ours = [id.to_string(), uuid::Uuid::new_v4().to_string()].map(|id| dir.join(format!("IMusic.AppImage.{id}.previous")));
+        let ours = [id.to_string(), uuid::Uuid::new_v4().to_string()].map(|id| dir.join(format!("CielMusic.AppImage.{id}.previous")));
         let foreign = [
             format!("Editor.AppImage.{id}.previous"),
-            "IMusic.AppImage.before-upgrade.previous".into(),
-            "IMusic.AppImage.20261224.previous".into(),
-            "IMusic.AppImage.previous".into(),
+            "CielMusic.AppImage.before-upgrade.previous".into(),
+            "CielMusic.AppImage.20261224.previous".into(),
+            "CielMusic.AppImage.previous".into(),
         ]
         .map(|name| dir.join(name));
         for path in ours.iter().chain(&foreign).chain([&app]) {
@@ -1654,7 +1657,7 @@ mod tests {
     fn a_failed_update_leaves_the_program_or_says_where_it_is() {
         let dir = std::env::temp_dir().join(format!("imusic-undo-{}", unique_suffix()));
         fs::create_dir_all(&dir).unwrap();
-        let (target, stage) = (dir.join("IMusic.exe"), dir.join("new.update"));
+        let (target, stage) = (dir.join("CielMusic.exe"), dir.join("new.update"));
         let update = || StagedUpdate {
             install: StagedInstall::ReplaceExe {
                 stage: stage.clone(),
@@ -1686,17 +1689,17 @@ mod tests {
 
     #[test]
     fn special_characters_in_a_desktop_entry() {
-        assert_eq!(exec_quoted("/home/me/100% new/IMusic"), r#""/home/me/100%% new/IMusic""#);
+        assert_eq!(exec_quoted("/home/me/100% new/CielMusic"), r#""/home/me/100%% new/CielMusic""#);
         assert_eq!(exec_quoted(r#"/a"b$c`d\e"#), r#""/a\\"b\\$c\\`d\\\\e""#);
     }
 
     #[test]
     fn the_desktop_entry_of_an_update_replaces_the_packaged_one() {
-        let entry = user_desktop(None, "\"/home/me/IMusic\"");
-        assert!(entry.starts_with("[Desktop Entry]\n") && entry.contains("\nExec=\"/home/me/IMusic\"\n"), "{entry}");
-        assert!(entry.contains("\nIcon=io.github.ctyzc.IMusic\n") && !entry.contains("Exec=I'Music"));
-        let own = "[Desktop Entry]\nName=My music\nTryExec=IMusic\nExec=IMusic\nIcon=mine\n\n[Desktop Action Quit]\nExec=pkill IMusic\n";
-        assert_eq!(user_desktop(Some(own), "new"), "[Desktop Entry]\nName=My music\nExec=new\nIcon=mine\n\n[Desktop Action Quit]\nExec=pkill IMusic\n");
+        let entry = user_desktop(None, "\"/home/me/CielMusic\"");
+        assert!(entry.starts_with("[Desktop Entry]\n") && entry.contains("\nExec=\"/home/me/CielMusic\"\n"), "{entry}");
+        assert!(entry.contains("\nIcon=io.github.ctyzc.IMusic\n") && !entry.contains("Exec=CielMusic"));
+        let own = "[Desktop Entry]\nName=My music\nTryExec=CielMusic\nExec=CielMusic\nIcon=mine\n\n[Desktop Action Quit]\nExec=pkill CielMusic\n";
+        assert_eq!(user_desktop(Some(own), "new"), "[Desktop Entry]\nName=My music\nExec=new\nIcon=mine\n\n[Desktop Action Quit]\nExec=pkill CielMusic\n");
 
     }
 
@@ -1706,8 +1709,8 @@ mod tests {
         let here = std::env::temp_dir().join(format!("imusic-entry-{}", unique_suffix()));
         fs::write(&here, "").unwrap();
         let entry = |path: &str| format!("[Desktop Entry]\nExec=x\nTryExec={path}\n");
-        assert!(needs_entry(Some(&entry("/gone/IMusic.AppImage")), true), "the file has moved");
-        assert!(!needs_entry(Some(&entry("I'Music")), false) && !needs_entry(Some("[Desktop Entry]\nExec=x\n"), false), "one of the listener");
+        assert!(needs_entry(Some(&entry("/gone/CielMusic.AppImage")), true), "the file has moved");
+        assert!(!needs_entry(Some(&entry("CielMusic")), false) && !needs_entry(Some("[Desktop Entry]\nExec=x\n"), false), "one of the listener");
         if cfg!(unix) {
             assert!(!needs_entry(Some(&entry(here.to_str().unwrap())), false))
         }
@@ -1718,7 +1721,7 @@ mod tests {
     fn an_update_that_cannot_be_copied_leaves_nothing() {
         let dir = std::env::temp_dir().join(format!("imusic-stage-{}", unique_suffix()));
         fs::create_dir_all(&dir).unwrap();
-        let [part, stage] = ["new.part", "IMusic.update"].map(|name| dir.join(name));
+        let [part, stage] = ["new.part", "CielMusic.update"].map(|name| dir.join(name));
         assert!(stage_file(&part, &stage).is_err());
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
         fs::write(&part, "new").unwrap();
@@ -1739,8 +1742,8 @@ mod tests {
     fn run_mac_helper(new: bool, old: bool, block_move: bool, block_open: bool, block_clean: bool) -> (Option<String>, bool, usize) {
         use std::os::unix::fs::PermissionsExt;
         let dir = std::env::temp_dir().join(format!("imusic it's-{}", unique_suffix()));
-        let app = dir.join("Applications").join("IMusic.app");
-        let staged = dir.join("IMusic-9.app");
+        let app = dir.join("Applications").join("CielMusic.app");
+        let staged = dir.join("CielMusic-9.app");
         let helper = dir.join("helper");
         let bin = dir.join("bin");
         for d in [&helper, &bin] {
@@ -1765,7 +1768,7 @@ mod tests {
             // Moving the new app into place fails, everything else works.
             tool(
                 "mv",
-                "#!/bin/sh\ncase \"$1\" in *IMusic-9.app) exit 1;; esac\nexec /bin/mv \"$@\"\n"
+                "#!/bin/sh\ncase \"$1\" in *CielMusic-9.app) exit 1;; esac\nexec /bin/mv \"$@\"\n"
                     .into(),
             );
         }

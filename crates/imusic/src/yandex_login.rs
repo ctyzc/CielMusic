@@ -1,7 +1,7 @@
 //! Signing in. The password is only ever typed on Yandex's own page: on Windows in a window of the
 //! system's WebView2, elsewhere in the browser, from which the link of the last page is pasted.
 //!
-//! The window is a process of its own (`IMusic.exe --login`), as its event loop can't share one with the
+//! The window is a process of its own (`CielMusic.exe --login`), as its event loop can't share one with the
 //! player. It hands the token over through its output, never through a file, a log or the command line.
 use super::*;
 

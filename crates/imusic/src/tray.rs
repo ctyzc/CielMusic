@@ -182,7 +182,7 @@ mod imp {
     fn tip() -> String {
         TIP.lock()
             .map(|s| s.clone())
-            .unwrap_or_else(|_| "I'Music".into())
+            .unwrap_or_else(|_| "CielMusic".into())
     }
 
     fn icon_pixmap() -> Vec<Pixmap> {
@@ -221,7 +221,7 @@ mod imp {
         }
         #[zbus(property)]
         fn title(&self) -> String {
-            "I'Music".into()
+            "CielMusic".into()
         }
         #[zbus(property)]
         fn status(&self) -> String {
@@ -283,7 +283,7 @@ mod imp {
         fn secondary_activate(&self, _x: i32, _y: i32) {}
         fn scroll(&self, _delta: i32, _orientation: String) {}
         /// Our own addition, for `raise_running`. Started again on another desktop of the same user,
-        /// IMusic moves there: two of them would take the playback and the settings from each other.
+        /// CielMusic moves there: two of them would take the playback and the settings from each other.
         /// `false` when this one is about to end.
         fn open_on(&self, wayland: String, x11: String) -> bool {
             if EXITING.load(Ordering::Relaxed) {
@@ -316,9 +316,9 @@ mod imp {
             let label = match id {
                 1 => {
                     if VISIBLE.load(Ordering::Relaxed) {
-                        tr("Hide I'Music")
+                        tr("Hide CielMusic")
                     } else {
-                        tr("Show I'Music")
+                        tr("Show CielMusic")
                     }
                 }
                 2 => {
@@ -330,7 +330,7 @@ mod imp {
                 }
                 3 => tr("Next track"),
                 4 => tr("Previous track"),
-                5 => tr("Quit I'Music"),
+                5 => tr("Quit CielMusic"),
                 _ => "",
             };
             p.insert("label".into(), sval(label));
@@ -461,7 +461,7 @@ mod imp {
         }
     }
 
-    /// Shows the window of the IMusic that is already running, unless that one ends.
+    /// Shows the window of the CielMusic that is already running, unless that one ends.
     pub fn raise_running() -> bool {
         zbus::blocking::connection::Builder::session()
             .and_then(|b| b.method_timeout(Duration::from_secs(1)).build())
@@ -732,7 +732,7 @@ mod imp {
                 image.setTemplate(true);
                 button.setImage(Some(&image));
             }
-            button.setToolTip(Some(&NSString::from_str("I'Music")));
+            button.setToolTip(Some(&NSString::from_str("CielMusic")));
         }
         let menu = NSMenu::new(mtm);
         menu.setAutoenablesItems(false);
@@ -742,7 +742,7 @@ mod imp {
         let visibility = menu_item(
             &menu,
             mtm,
-            crate::i18n::tr("Hide I'Music"),
+            crate::i18n::tr("Hide CielMusic"),
             sel!(toggleVisibility:),
             target,
         );
@@ -772,7 +772,7 @@ mod imp {
         let quit = menu_item(
             &menu,
             mtm,
-            crate::i18n::tr("Quit I'Music"),
+            crate::i18n::tr("Quit CielMusic"),
             sel!(quitIMusic:),
             target,
         );
@@ -798,9 +798,9 @@ mod imp {
 
     fn sync_visibility(tray: &MacTray) {
         let label = if VISIBLE.load(Ordering::Relaxed) {
-            crate::i18n::tr("Hide I'Music")
+            crate::i18n::tr("Hide CielMusic")
         } else {
-            crate::i18n::tr("Show I'Music")
+            crate::i18n::tr("Show CielMusic")
         };
         tray.visibility.setTitle(&NSString::from_str(label));
     }
@@ -820,7 +820,7 @@ mod imp {
                 tray.previous
                     .setTitle(&NSString::from_str(crate::i18n::tr("Previous track")));
                 tray.quit
-                    .setTitle(&NSString::from_str(crate::i18n::tr("Quit I'Music")));
+                    .setTitle(&NSString::from_str(crate::i18n::tr("Quit CielMusic")));
             }
         });
     }
@@ -954,7 +954,7 @@ mod imp {
         data.hIcon = window_icon(data.hWnd);
         let tip = TIP.lock().map(|s| s.clone()).unwrap_or_default();
         let tip = if tip.is_empty() {
-            "I'Music".to_owned()
+            "CielMusic".to_owned()
         } else {
             tip
         };
@@ -1025,9 +1025,9 @@ mod imp {
             menu,
             1,
             if visible {
-                tr("Hide I'Music")
+                tr("Hide CielMusic")
             } else {
-                tr("Show I'Music")
+                tr("Show CielMusic")
             },
         );
         menu_separator(menu);
@@ -1043,7 +1043,7 @@ mod imp {
         menu_item(menu, 3, tr("Next track"));
         menu_item(menu, 4, tr("Previous track"));
         menu_separator(menu);
-        menu_item(menu, 5, tr("Quit I'Music"));
+        menu_item(menu, 5, tr("Quit CielMusic"));
         let mut point = POINT::default();
         let _ = unsafe { GetCursorPos(&mut point) };
         unsafe {

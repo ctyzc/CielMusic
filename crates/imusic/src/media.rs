@@ -83,7 +83,7 @@ mod linux {
         }
         #[zbus(property)]
         fn identity(&self) -> String {
-            "I'Music".into()
+            "CielMusic".into()
         }
         #[zbus(property)]
         fn desktop_entry(&self) -> String {
@@ -640,7 +640,7 @@ mod linux {
                 )
                 .unwrap();
             let identity: OwnedValue = reply.body().deserialize().unwrap();
-            assert_eq!(String::try_from(identity).unwrap(), "I'Music");
+            assert_eq!(String::try_from(identity).unwrap(), "CielMusic");
 
             conn.call_method(
                 Some(BUS_NAME),
@@ -1322,7 +1322,7 @@ fn fetch_art_bytes(client: &reqwest::blocking::Client, url: &str) -> Option<Vec<
     }
     let resp = client
         .get(url)
-        .header("User-Agent", concat!("IMusic/", env!("CARGO_PKG_VERSION")))
+        .header("User-Agent", concat!("CielMusic/", env!("CARGO_PKG_VERSION")))
         .send()
         .ok()?;
     if !resp.status().is_success() {

@@ -1675,16 +1675,16 @@ impl Desk {
         #[cfg(not(windows))]
         if !searching { group(ui, tr("Window")); }
         let minimize = self.extra.close_behavior == CloseBehavior::MinimizeToTray;
-        if self.setting_switch(ui, tr("Close button should minimize the I'Music window"), minimize) {
+        if self.setting_switch(ui, tr("Close button should minimize the CielMusic window"), minimize) {
             self.extra.close_behavior = if minimize { CloseBehavior::Quit } else { CloseBehavior::MinimizeToTray };
             self.save();
         }
         note(
             ui,
             match (tray::enabled(), minimize) {
-                (false, _) => tr("This desktop has no tray, so closing the window quits I'Music."),
-                (true, true) => tr("I'Music keeps playing and waits in the tray."),
-                (true, false) => tr("Closing the window quits I'Music."),
+                (false, _) => tr("This desktop has no tray, so closing the window quits CielMusic."),
+                (true, true) => tr("CielMusic keeps playing and waits in the tray."),
+                (true, false) => tr("Closing the window quits CielMusic."),
             },
         );
         if !searching { group(ui, tr("Lyrics")); }
@@ -1802,13 +1802,16 @@ impl Desk {
         }
         if !searching { group(ui, tr("Keyboard")); }
         self.shortcut_settings(ui, &q);
-        if !searching { group(ui, tr("About I'Music")); }
-        if !searching || settings_hit_any(&q, &["About I'Music", "debug", "update", "license", "version", "bug"]) {
+        if !searching { group(ui, tr("About CielMusic")); }
+        if !searching || settings_hit_any(&q, &["About CielMusic", "debug", "update", "license", "version", "bug"]) {
             if searching {
                 settings_mark();
             }
+            let logo = *self.v.logo.get_or_insert_with(|| logo(ui.ctx));
+            let place = row(ui, 116.);
+            draw_logo(ui, sub(place, 0., 4., 104. * LOGO_RATIO, 104.), logo, 1.);
             let about = tf(
-                "I'Music {version}, an unofficial client. It is not affiliated with Yandex.",
+                "CielMusic {version}, an unofficial client. It is not affiliated with Yandex.",
                 &[("version", updater::CURRENT_VERSION)],
             );
             note(ui, &about);
@@ -1951,7 +1954,7 @@ impl Desk {
         use crate::autostart::Mode;
         let modes = [Mode::Off, Mode::Normal, Mode::Minimized];
         let labels = [tr("No"), tr("Yes"), tr("Minimized")];
-        let Some(b) = self.setting_with(ui, tr("Launch I'Music on Windows startup"), 158.) else { return };
+        let Some(b) = self.setting_with(ui, tr("Launch CielMusic on Windows startup"), 158.) else { return };
         // Refresh external changes without querying the registry every frame.
         let current = match self.startup {
             Some((at, mode)) if at.elapsed() < Duration::from_secs(1) => mode,

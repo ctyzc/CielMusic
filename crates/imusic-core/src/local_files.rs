@@ -159,7 +159,7 @@ fn registry_to_update_from(path: &Path) -> Result<Vec<LocalFile>, ApiError> {
     }
 }
 
-/// Reads the registry, changes it and saves it. Another IMusic, as `imusic-cli` is, waits
+/// Reads the registry, changes it and saves it. Another CielMusic, as `imusic-cli` is, waits
 /// meanwhile: it would save without what was added here.
 pub fn change_registry<T>(
     change: impl FnOnce(&mut Vec<LocalFile>) -> Result<T, ApiError>,
@@ -718,7 +718,7 @@ mod tests {
             assert!(scan(vec![file], &[path.clone()]).unwrap().0.is_empty());
         }
         #[cfg(unix)]
-        for away in ["/media/someone/Disk/One.mp3", "/run/media/someone/Disk/One.mp3", "/Volumes/IMusic test/One.mp3", "/imusic-test/One.mp3"] {
+        for away in ["/media/someone/Disk/One.mp3", "/run/media/someone/Disk/One.mp3", "/Volumes/CielMusic test/One.mp3", "/imusic-test/One.mp3"] {
             let old = LocalFile { path: away.into(), ..old.clone() };
             assert_eq!(scan(vec![old], &[away.into()]).unwrap().0.len(), 1, "{away}");
         }

@@ -306,7 +306,7 @@ fn words(uri: &str) -> Page {
         lyrics::LyricLine { start_ms, words: w.to_string(), syllables, ..Default::default() }
     };
     let lines = LYRICS.iter().enumerate().map(line).collect();
-    Page::Lyrics(lyrics::Lyrics { sync_type: if timed { "LINE_SYNCED" } else { "UNSYNCED" }.into(), lines, provider_display_name: Some("I'Music fixtures".into()), ..Default::default() })
+    Page::Lyrics(lyrics::Lyrics { sync_type: if timed { "LINE_SYNCED" } else { "UNSYNCED" }.into(), lines, provider_display_name: Some("CielMusic fixtures".into()), ..Default::default() })
 }
 fn build(r: &Route) -> Option<Page> {
     let item = |u: &str| -> Option<Page> {

@@ -2,14 +2,14 @@
 //! window forward instead of creating another copy.
 use std::time::{Duration, Instant};
 
-/// Installed copies are called `IMusic.exe`, downloaded ones carry the version
-/// and platform in their name.
+/// Installed copies are called `CielMusic.exe`, downloaded ones carry the version
+/// and platform in their name. Up to 0.1.1 the player was called I'Music, and its file `IMusic.exe`.
 #[cfg(any(windows, test))]
 fn player_file(path: &std::path::Path) -> bool {
     let name = path.to_string_lossy().to_ascii_lowercase();
     let name = name.rsplit(['/', '\\']).next().unwrap_or_default();
     name.strip_suffix(".exe")
-        .and_then(|name| name.strip_prefix("imusic"))
+        .and_then(|name| name.strip_prefix("cielmusic").or_else(|| name.strip_prefix("imusic")))
         .is_some_and(|rest| rest.is_empty() || rest.starts_with(['-', ' ', '(', '_', '.']))
         && !name.starts_with("imusic-cli")
 }
@@ -90,6 +90,7 @@ mod imp {
         },
     };
 
+    // Both keep the name from I'Music, so that it and CielMusic see each other.
     const MUTEX: &str = "Local\\IMusic.Player.v1";
     /// Set on the window of the player, whatever its file is called.
     const MARK: PCWSTR = w!("IMusic.Player.v1");
@@ -141,8 +142,8 @@ mod imp {
         found: Vec<HWND>,
     }
 
-    /// Whether a program is a copy of IMusic. A window title is not enough: a
-    /// folder or a web page called "I'Music" has the same one.
+    /// Whether a program is a copy of CielMusic. A window title is not enough: a
+    /// folder or a web page called "CielMusic" has the same one.
     fn is_player(pid: u32) -> bool {
         // Copies older than the mark. One may have been given any name, but starts from the same file.
         let same = |path: &Path| {
@@ -157,11 +158,13 @@ mod imp {
         if search.visible && !IsWindowVisible(hwnd).as_bool() {
             return BOOL(1);
         }
-        let mut text = [0u16; 64];
-        let len = GetWindowTextW(hwnd, &mut text);
-        if len > 0
-            && String::from_utf16_lossy(&text[..len as usize]) == "I'Music"
-            && (!GetPropW(hwnd, MARK).is_invalid() || is_player(window_pid(hwnd)))
+        // While a song plays, the title is its name, so the mark has to be enough.
+        let named = || {
+            let mut text = [0u16; 64];
+            let len = GetWindowTextW(hwnd, &mut text);
+            len > 0 && ["CielMusic", "I'Music"].contains(&String::from_utf16_lossy(&text[..len as usize]).as_str())
+        };
+        if (!GetPropW(hwnd, MARK).is_invalid() || named() && is_player(window_pid(hwnd)))
             && !search.found.contains(&hwnd)
         {
             search.found.push(hwnd);
@@ -261,7 +264,7 @@ mod imp {
             .to_ascii_lowercase()
     }
 
-    /// Closes running IMusic windows gracefully so they save playback first.
+    /// Closes running CielMusic windows gracefully so they save playback first.
     /// `target` limits the gesture to processes started from that executable.
     pub fn close_running(target: Option<&Path>) -> Result<usize, String> {
         let windows = player_windows(false);
@@ -334,7 +337,7 @@ mod imp {
             }
         }
         if failed {
-            Err(crate::i18n::tr("Couldn’t close the open I'Music window.").into())
+            Err(crate::i18n::tr("Couldn’t close the open CielMusic window.").into())
         } else {
             Ok(selected.len())
         }
@@ -386,7 +389,7 @@ mod imp {
         #[cfg(target_os = "macos")]
         {
             return Command::new("osascript")
-                .args(["-e", &format!("tell application \"{}\" to activate", imusic_core::user_data::OWN_NAME.unwrap_or("I'Music"))])
+                .args(["-e", &format!("tell application \"{}\" to activate", imusic_core::user_data::OWN_NAME.unwrap_or("CielMusic"))])
                 .output()
                 .is_ok_and(|out| out.status.success());
         }
@@ -397,14 +400,14 @@ mod imp {
                 return true;
             }
             for (bin, args) in [
-                ("wmctrl", vec!["-a", "I'Music"]),
+                ("wmctrl", vec!["-a", "CielMusic"]),
                 (
                     "xdotool",
                     vec![
                         "search",
                         "--onlyvisible",
                         "--name",
-                        "^I'Music$",
+                        "^CielMusic$",
                         "windowactivate",
                         "--sync",
                     ],
@@ -451,8 +454,10 @@ mod tests {
     #[test]
     fn only_imusic_programs_count_as_the_player() {
         for path in [
+            r"C:\Users\a\AppData\Local\Programs\CielMusic\CielMusic.exe",
             r"C:\Users\a\AppData\Local\Programs\IMusic\IMusic.exe",
-            r"C:\Users\a\Downloads\IMusic-0.1.7-windows-x86_64.exe",
+            r"C:\Users\a\Downloads\IMusic-0.1.1-windows-aarch64.exe",
+            r"C:\Users\a\Downloads\CielMusic-0.1.7-windows-x86_64.exe",
             r"C:\Users\a\Downloads\imusic-0.1.7-windows-x86_64 (1).exe",
         ] {
             assert!(player_file(Path::new(path)), "{path}");

@@ -1,10 +1,10 @@
 use super::*;
 use rust_glass::{headless::Headless, input::Event as E};
 
-fn signed_out_app(host: &mut Headless) -> IMusic {
+fn signed_out_app(host: &mut Headless) -> CielMusic {
     load_fonts(&mut host.ctx);
     fonts(&mut host.ctx, Skin::Glass);
-    IMusic {
+    CielMusic {
         #[cfg(windows)]
         start_minimized: false,
         window: None,
@@ -15,6 +15,7 @@ fn signed_out_app(host: &mut Headless) -> IMusic {
         task: None,
         desk: None,
         glow: Some(glow(&mut host.ctx)),
+        logo: None,
         login_since: None,
         proxy: None,
         css: css::CssWatcher::new(css::default_css_path()),
@@ -79,6 +80,7 @@ fn login_screens() {
             host.ctx.theme.dark = true;
             host.ctx.set_accessibility(true);
             app.glow = Some(glow(&mut host.ctx));
+            app.logo = None;
             app.auth = Auth::Checking;
             app.login_since = None;
             let save = |host: &Headless, name: &str| {
@@ -87,7 +89,7 @@ fn login_screens() {
                         .unwrap().save(PathBuf::from(dir).join(format!("proxy-{tag}-{language:?}-{name}.png"))).unwrap();
                 }
             };
-            let press = |host: &mut Headless, app: &mut IMusic, label: &str| {
+            let press = |host: &mut Headless, app: &mut CielMusic, label: &str| {
                 let at = host.ctx.access_nodes().iter().rev().find(|n| n.label == label).unwrap_or_else(|| panic!("no widget named {label:?}")).rect.center();
                 for e in [E::PointerMoved(at), E::PointerDown, E::PointerUp] {
                     host.step(app, 0.04, &[e]);

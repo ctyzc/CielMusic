@@ -863,7 +863,8 @@ pub struct View {
     pub counting: bool,
     pub counted: usize,
     /// The icons of the app in the settings, once they were shown.
-    pub app_icons: Option<[rust_glass::ImageId; 6]>,
+    pub logo: Option<rust_glass::ImageId>,
+    pub app_icons: Option<[rust_glass::ImageId; crate::icons::AppIcon::ALL.len()]>,
     /// The button that the menu of sort orders and views grows from.
     pub library_sort: Rect,
     /// The list that played last, and since when which ones did. The service learns that later.
@@ -971,7 +972,7 @@ pub struct View {
     pub proxy: proxy::Form,
     /// The proxy changed, so the session has to be built again.
     pub reconnect: bool,
-    /// Settings asked for it. `IMusic::update` has the window and the timings it needs.
+    /// Settings asked for it. `CielMusic::update` has the window and the timings it needs.
     pub copy_debug_info: bool,
     pub cache_bytes: Option<u64>,
     pub scanning: bool,

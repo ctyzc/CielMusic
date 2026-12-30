@@ -73,7 +73,7 @@ impl Walk {
     async fn hosted(size: (u32, u32), mut host: Headless) -> Self {
         std::env::set_var("IMUSIC_TOKEN", "fixture");
         assert!(fixture::active(), "set IMUSIC_FIXTURE, or this test would sign in for real");
-        // The same look as `IMusic::setup`.
+        // The same look as `CielMusic::setup`.
         host.ctx.theme.dark = true;
         host.ctx.theme.accent = ACCENT;
         host.ctx.theme.body_size = 15.;
@@ -3212,7 +3212,7 @@ fn sung_page() -> Page {
         line(21_000, "꽃피는 산골", &[(0, 21_000, 21_600), (10, 21_700, 22_800)]),
         line(32_000, "And start again from two", &[]),
     ];
-    Page::Lyrics(lyrics::Lyrics { sync_type: "SYLLABLE_SYNCED".into(), lines, provider_display_name: Some("I'Music fixtures".into()), ..Default::default() })
+    Page::Lyrics(lyrics::Lyrics { sync_type: "SYLLABLE_SYNCED".into(), lines, provider_display_name: Some("CielMusic fixtures".into()), ..Default::default() })
 }
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
@@ -4158,7 +4158,7 @@ async fn two_voices_are_sung_together() {
             line(7_500, 11_500, "Follow the river home"),
             line(12_000, 15_000, "And the lights are calling"),
         ],
-        provider_display_name: Some("I'Music fixtures".into()),
+        provider_display_name: Some("CielMusic fixtures".into()),
         ..Default::default()
     };
     w.desk().pages.insert(Route::Lyrics(uri.clone()), Arc::new(Page::Lyrics(page)));
@@ -4507,7 +4507,7 @@ async fn zoom_in_settings() {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
 async fn settings_at_every_size() {
-    const CLOSE: &str = "Close button should minimize the I'Music window";
+    const CLOSE: &str = "Close button should minimize the CielMusic window";
     for (size, tag) in [(SMALL, "small"), (NORMAL, "normal"), (WIDE, "wide"), ((2560, 1400), "huge")] {
         let mut w = Walk::playing(size).await;
         w.go(Route::Settings).await;
@@ -4688,14 +4688,17 @@ async fn icon_of_the_app_in_settings() {
             let mut w = Walk::playing(size).await;
             w.app.0.set_skin(&mut w.host.ctx, skin);
             w.adjust().await;
-            w.scroll_to("App icon: Midnight", 300.).await;
             for (icon, look) in AppIcon::ALL {
+                // The last ones are below the player in a small window.
+                w.scroll_to(&format!("App icon: {look}"), 300.).await;
                 w.click(&format!("App icon: {look}"));
                 w.wait().await;
                 assert_eq!((w.desk().extra.icon, chosen()), (icon, icon));
+                let a = w.node(&format!("App icon: {look}")).expect("the icon").rect;
                 let nodes: Vec<_> = w.host.ctx.access_nodes().iter().filter(|n| n.label.starts_with("App icon: ")).map(|n| n.rect).collect();
-                assert!(nodes.len() == 6 && nodes.iter().all(|r| w.host.ctx.screen.contains(r.min) && w.host.ctx.screen.contains(r.max)), "{name} {tag}: {nodes:?}");
+                assert!(nodes.len() == AppIcon::ALL.len() && w.host.ctx.screen.contains(a.min) && w.host.ctx.screen.contains(a.max), "{name} {tag}: {nodes:?}");
             }
+            w.scroll_to("App icon: Dark", 300.).await;
             w.click("App icon: Dark");
             w.wait().await;
             w.save(&format!("97-icons-{name}-{tag}"));
@@ -4745,7 +4748,7 @@ async fn controls_answer_to_the_pointer() {
         assert_eq!(i18n::current(), language, "a second click in the same place changes nothing");
     }
     css::set_theme(css::parse_css_with_stats(include_str!("../../../../themes/true-black.css")).0, false);
-    w.scroll_to("Close button should minimize the I'Music window", 300.).await;
+    w.scroll_to("Close button should minimize the CielMusic window", 300.).await;
     w.desk().extra.eco = true;
     w.wait().await;
     w.save("98-true-black");
@@ -4772,7 +4775,7 @@ async fn covers_and_debug_info_in_settings() {
     w.save("96-debug-info");
     let copied: Vec<_> = w.host.ctx.host_commands.iter().filter_map(|c| if let rust_glass::context::HostCommand::Copy(s) = c { Some(s.clone()) } else { None }).collect();
     let [text] = &copied[..] else { panic!("copied {} times", copied.len()) };
-    assert!(text.starts_with(&format!("**I'Music** {}", debug_info::build())) && text.contains("- RAM: ") && !text.contains("Mira"), "{text}");
+    assert!(text.starts_with(&format!("**CielMusic** {}", debug_info::build())) && text.contains("- RAM: ") && !text.contains("Mira"), "{text}");
 }
 
 /// Pages take turns without a flash: on the way it is never brighter than at either end, and one
@@ -5448,7 +5451,7 @@ async fn themes_are_a_page() {
     }
     w.wait().await;
     assert!(css::active().accent == Some(Color::hex(0x88aaff)) && w.desk().extra.color_theme() == Some("classic-2"));
-    // One for a newer IMusic changes nothing. The same file with a byte order mark is still the same.
+    // One for a newer CielMusic changes nothing. The same file with a byte order mark is still the same.
     let file = dropped.join("ivy.css");
     let mut drop = |w: &mut Walk, css: &str| {
         std::fs::write(&file, css).unwrap();

@@ -47,7 +47,7 @@ impl Engine {
 
     fn open_clip(&self, data: &Arc<Vec<u8>>, muted: bool) -> Result<AudioOutput, String> {
         let volume = if muted { 0. } else { self.state.volume };
-        AudioOutput::play_decoder(StreamDecoder::bytes(data.clone(), "mp3")?.levelled(self.clip_gain()), 0, self.output.as_deref(), self.eq.clone(), volume, "I'Music Preview")
+        AudioOutput::play_decoder(StreamDecoder::bytes(data.clone(), "mp3")?.levelled(self.clip_gain()), 0, self.output.as_deref(), self.eq.clone(), volume, "CielMusic Preview")
     }
 
     pub(super) fn stop_clip(&mut self) {

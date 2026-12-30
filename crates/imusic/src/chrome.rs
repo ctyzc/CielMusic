@@ -77,7 +77,7 @@ pub fn set_line(tall: f32) {
 fn in_line() -> bool {
     css::studio() || css::classic()
 }
-/// Whether IMusic draws the window buttons.
+/// Whether CielMusic draws the window buttons.
 pub fn own_frame() -> bool {
     #[cfg(test)]
     if AS_ELSEWHERE.get() {
@@ -146,7 +146,7 @@ thread_local! {
     static LINE: RefCell<Option<Line>> = const { RefCell::new(None) };
 }
 
-/// How far a page stays below the top of the window. `own` is the room for the controls IMusic
+/// How far a page stays below the top of the window. `own` is the room for the controls CielMusic
 /// draws itself. macOS lays its title bar over the page instead, equally tall at any zoom.
 #[cfg(not(target_os = "macos"))]
 pub fn top_inset(own: f32) -> f32 {
@@ -539,7 +539,7 @@ pub fn share(_w: &Window, _s: &Share) -> bool {
 }
 
 /// Whether the clear title bar moves the window, and whether a double click there does what the
-/// listener has set in macOS, as on an ordinary one. They are off over what IMusic has there, such
+/// listener has set in macOS, as on an ordinary one. They are off over what CielMusic has there, such
 /// as a slider that is dragged itself.
 #[cfg(target_os = "macos")]
 fn title_bar_free(w: &Window, free: bool, double: bool) {
@@ -861,7 +861,7 @@ pub fn strip(ctx: &mut Context, maximized: bool, native: bool) -> Option<Action>
     text(
         &mut ui,
         rect(24., 7., 100., 26.),
-        "I'Music",
+        "CielMusic",
         13.,
         Weight::Bold,
         text_color(),
@@ -1303,7 +1303,7 @@ mod tests {
         };
         let event_loop = EventLoop::builder().with_any_thread(true).build().unwrap();
         let attrs = Window::default_attributes()
-            .with_title("I'Music full screen test")
+            .with_title("CielMusic full screen test")
             .with_decorations(false);
         #[allow(deprecated)]
         let w = event_loop.create_window(attrs).unwrap();
@@ -1332,7 +1332,7 @@ mod tests {
         };
         let event_loop = EventLoop::builder().with_any_thread(true).build().unwrap();
         let attrs = Window::default_attributes()
-            .with_title("I'Music start test")
+            .with_title("CielMusic start test")
             .with_visible(false)
             .with_decorations(false);
         #[allow(deprecated)]
@@ -1367,7 +1367,7 @@ mod tests {
         let event_loop = EventLoop::builder().with_any_thread(true).build().unwrap();
         #[allow(deprecated)]
         let w = event_loop
-            .create_window(Window::default_attributes().with_title("I'Music button test").with_decorations(false))
+            .create_window(Window::default_attributes().with_title("CielMusic button test").with_decorations(false))
             .unwrap();
         native_frame(&w, true);
         let RawWindowHandle::Win32(raw) = w.window_handle().unwrap().as_raw() else { unreachable!() };

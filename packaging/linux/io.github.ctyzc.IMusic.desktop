@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=IMusic
+Name=CielMusic
 GenericName=Music Player
 Comment=Unofficial client for Yandex Music
-Exec=IMusic
+Exec=CielMusic
 Icon=io.github.ctyzc.IMusic
 Terminal=false
 Categories=AudioVideo;Audio;Player;

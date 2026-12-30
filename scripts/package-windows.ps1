@@ -4,10 +4,10 @@ $version = (Select-String '^version = "([^"]+)"' "$root/Cargo.toml").Matches[0].
 $out = New-Item -ItemType Directory -Force -Path "$root/dist/windows"
 # x86_64 или aarch64, смотря для чего собирает rustc.
 $arch = (rustc -vV | Select-String '^host: ([^-]+)').Matches[0].Groups[1].Value
-$portable = Join-Path $out "IMusic-$version-windows-$arch.exe"
-$setup = Join-Path $out "IMusic-$version-windows-$arch-Setup.exe"
-Copy-Item "$root/target/release/IMusic.exe" $portable -Force
+$portable = Join-Path $out "CielMusic-$version-windows-$arch.exe"
+$setup = Join-Path $out "CielMusic-$version-windows-$arch-Setup.exe"
+Copy-Item "$root/target/release/CielMusic.exe" $portable -Force
 Copy-Item $portable $setup -Force
 # Setup removes this trailer when it installs the portable payload.
-[IO.File]::AppendAllText($setup, "IMusic.Setup.v1", [Text.Encoding]::ASCII)
+[IO.File]::AppendAllText($setup, "CielMusic.Setup.v1", [Text.Encoding]::ASCII)
 Get-Item $portable, $setup

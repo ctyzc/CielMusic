@@ -1800,7 +1800,7 @@ dependencies = [
 
 [[package]]
 name = "imusic"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "block2 0.6.2",
  "futures-util",
@@ -1829,7 +1829,7 @@ dependencies = [
 
 [[package]]
 name = "imusic-audio"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "claxon",
  "cpal",
@@ -1843,7 +1843,7 @@ dependencies = [
 
 [[package]]
 name = "imusic-core"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "flate2",
@@ -1864,7 +1864,7 @@ dependencies = [
 
 [[package]]
 name = "imusic-player"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "imusic-audio",
  "imusic-core",

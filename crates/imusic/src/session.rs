@@ -1010,12 +1010,12 @@ impl Desk {
             Some(t) => {
                 let artists = t.artist_names.trim();
                 if artists.is_empty() {
-                    format!("I'Music — {}", t.title)
+                    format!("CielMusic — {}", t.title)
                 } else {
-                    format!("I'Music — {} — {}", t.title, artists)
+                    format!("CielMusic — {} — {}", t.title, artists)
                 }
             }
-            None => "I'Music".into(),
+            None => "CielMusic".into(),
         };
         tray::status(&tip, a.is_playing());
         let liked = a
@@ -1649,7 +1649,7 @@ impl Desk {
 
 /// The name of the window: the song and artist while something plays.
 fn window_title(track: Option<&Track>) -> String {
-    let app = user_data::OWN_NAME.unwrap_or(tr("I'Music"));
+    let app = user_data::OWN_NAME.unwrap_or(tr("CielMusic"));
     let Some(t) = track else { return app.into() };
     let name = if t.title.is_empty() { tr("Untitled") } else { item_title(&t.uri, &t.title) };
     let artists = t.artist_names.trim();
@@ -1673,7 +1673,7 @@ mod tests {
         assert_eq!(window_title(Some(&alone)), "deathmarrried");
         let unnamed = Track { title: String::new(), artist_names: "satn".into(), ..track };
         assert_eq!(window_title(Some(&unnamed)), format!("{} - satn", tr("Untitled")));
-        assert_eq!(window_title(None), user_data::OWN_NAME.unwrap_or(tr("I'Music")));
+        assert_eq!(window_title(None), user_data::OWN_NAME.unwrap_or(tr("CielMusic")));
     }
 
     #[test]

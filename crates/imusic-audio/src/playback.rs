@@ -1225,7 +1225,7 @@ impl Player {
             id,
             eq,
             1.,
-            "I'Music",
+            "CielMusic",
         )
     }
 
@@ -1371,7 +1371,7 @@ impl Player {
             id,
             eq,
             1.,
-            "I'Music",
+            "CielMusic",
         )
     }
 
@@ -1395,7 +1395,7 @@ impl Player {
         eq: Arc<EqShared>,
         initial_volume: f32,
     ) -> Result<Self, String> {
-        Self::open_decoder(reader, duration_ms, id, eq, initial_volume, "I'Music Mix", false)
+        Self::open_decoder(reader, duration_ms, id, eq, initial_volume, "CielMusic Mix", false)
     }
 
     fn open_decoder(

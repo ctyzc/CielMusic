@@ -2067,7 +2067,7 @@ fn sign_out_dialog(
             center_snug(
                 ui,
                 sub(a, 0., 0., a.width(), 38.),
-                tr("Sign out of I'Music?"),
+                tr("Sign out of CielMusic?"),
                 30.,
                 Weight::Bold,
                 WHITE,
