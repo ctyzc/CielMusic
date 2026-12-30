@@ -1,6 +1,7 @@
 //! Network and blocking work live outside the render loop. Each signed-in
 //! session owns a separate channel, so a late reply cannot reach a new account.
 use super::*;
+use imusic_core::audio::Streams;
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -63,8 +64,6 @@ pub struct Jobs {
     pub user: String,
     pub tx: mpsc::Sender<Event>,
     pub limit: Arc<tokio::sync::Semaphore>,
-    pub tracks: Arc<std::sync::Mutex<HashMap<String, Track>>>,
- EpisodeSort>>>,
 }
 impl Jobs {
     pub fn send(&self, event: Event) {
@@ -353,7 +352,7 @@ impl Jobs {
         let j = self.clone();
         tokio::spawn(async move {
             // Without an answer they are asked for on the next start.
-            if let Ok(songs) = tokio::time::timeout(PATIENCE, load_tracks(&j.api, &uris)).await {
+            if let Ok(Ok(songs)) = tokio::time::timeout(PATIENCE, load_tracks(&j.api, &uris)).await {
                 j.send(Event::Played(songs))
             }
         });

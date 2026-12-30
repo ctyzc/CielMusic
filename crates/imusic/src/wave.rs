@@ -1,6 +1,8 @@
 //! "My Wave", the endless personal stream of Yandex Music, and the waves of artists.
 use super::*;
+use menus::Menu;
 
+const BLUE: Color = Color::hex(0x3d3bdb);
 const VIOLET: Color = Color::hex(0x7a1fa8);
 
 /// Something that was opened from a search, as a card.
@@ -40,7 +42,7 @@ impl Desk {
         let gel = PressEffect::update(ui.ctx, &r, 1.);
         let lit = ui.ctx.animate_bool(r.id.with("lit"), on, Tuning::SMOOTH).clamp(0., 1.);
         let mid = gel.rect.center();
-        ui.painter().icon(mid, 19. + h, Icon::Broadcast, MUTED.lerp(WHITE, h).lerp(green(), lit));
+        ui.painter().icon(mid, 19. + h, Icon::Broadcast, MUTED.lerp(WHITE, h).lerp(accent_color(), lit));
         touch_light(&mut ui.painter(), &gel, Corner::Capsule, 0.25);
         if r.hovered {
             tooltip(ui.ctx, r.id, home, label)

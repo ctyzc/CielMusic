@@ -61,9 +61,10 @@ mod ui_kit;
 mod updater;
 mod wave;
 mod worker;
+mod yandex_login;
 
 use motion::Move;
-use i18n::{format_count, format_duration_long, label, subtitle, tf, tr};
+use i18n::{format_count, format_duration_long, tf, tr};
 use model::*;
 use rust_glass::{context::HostCommand, input::Key, prelude::*, widgets::press::PressEffect};
 use imusic_core::{
@@ -87,12 +88,8 @@ use worker::{DownloadOutcome, Event, Jobs};
 enum Auth {
     Checking,
     Start(&'static str),
-    Waiting {
-        code: String,
-        url: String,
-        base: String,
-        end: Instant,
-    },
+    /// Yandex's page is open, in a window of its own or in the browser.
+    Waiting(&'static str),
     Ready(AuthSession),
     Approved(login::StoredSession),
 }
@@ -101,8 +98,10 @@ struct IMusic {
     start_minimized: bool,
     window: Option<Arc<Window>>,
     auth: Auth,
-    /// Whether the last connect attempt started the browser device flow.
-    auth_device: bool,
+    /// Whether the last connect attempt was a new sign-in, not a check of the saved one.
+    signing: bool,
+    /// The link that was pasted from the browser.
+    link: String,
     rx: mpsc::Receiver<Auth>,
     task: Option<tokio::task::JoinHandle<()>>,
     desk: Option<Desk>,
@@ -232,7 +231,7 @@ impl IMusic {
                 Auth::Approved(s) => {
                     if login::save_stored_session(&s).is_ok() {
                         let _ = std::fs::remove_file(signed_out());
-                        self.connect(false);
+                        self.connect();
                     } else {
                         self.auth =
                             Auth::Start(tr("Can’t save the session. Check disk permissions."))
@@ -242,75 +241,53 @@ impl IMusic {
             }
         }
     }
-    fn connect(&mut self, device: bool) {
-        // Only pairing is cut off. A check of the saved login may be about to store a new token,
-        // and the old one is worth nothing then.
-        if let Some(t) = self.task.take().filter(|_| self.auth_device) {
+    /// Does `work` in place of what was going on, and shows its result.
+    fn start_auth(&mut self, signing: bool, now: Auth, work: impl std::future::Future<Output = Auth> + Send + 'static) {
+        // Only a new sign-in is cut off. A check of the saved one ends by itself.
+        if let Some(t) = self.task.take().filter(|_| self.signing) {
             t.abort()
         }
-        self.auth_device = device;
+        self.signing = signing;
         let (tx, rx) = mpsc::channel();
         self.rx = rx;
-        self.auth = Auth::Checking;
+        self.auth = now;
         self.task = Some(tokio::spawn(async move {
-            let event = if !device {
-                match AuthSession::from_default().await {
-                    Ok(s) => Auth::Ready(s),
-                    // A saved login that merely couldn't be checked is still good.
-                    Err(e)
-                        if login::poll_retryable(&e)
-                            && login::load_stored_session().is_some() =>
-                    {
-                        Auth::Start(tr("Couldn't reach Spotify. Check your connection."))
-                    }
-                    Err(_) => Auth::Start(tr("Connect your Spotify account to get started.")),
-                }
-            } else {
-                Self::pair(&tx).await
-            };
-            let _ = tx.send(event);
+            let _ = tx.send(work.await);
         }));
     }
-    async fn pair(tx: &mpsc::Sender<Auth>) -> Auth {
-        let Ok(d) = login::start_device_login(login::DEFAULT_SCOPES).await else {
-            return Auth::Start(tr("Couldn’t request a code. Try again."));
-        };
-        let end = Instant::now() + Duration::from_secs(d.expires_in.min(3600));
-        let _ = tx.send(Auth::Waiting {
-            code: d.user_code,
-            url: if d.verification_uri_complete.is_empty() {
-                d.verification_uri.clone()
-            } else {
-                d.verification_uri_complete
-            },
-            base: d.verification_uri,
-            end,
+    /// Checks the saved sign-in.
+    fn connect(&mut self) {
+        self.start_auth(false, Auth::Checking, async {
+            match AuthSession::from_default().await {
+                Ok(s) => Auth::Ready(s),
+                // A saved login that merely couldn't be checked is still good.
+                Err(e) if login::is_retryable(&e) && login::load_stored_session().is_some() => Auth::Start(tr("Couldn’t reach Yandex Music. Check your connection.")),
+                Err(_) => Auth::Start(tr("Sign in to your Yandex account to get started.")),
+            }
         });
-        let mut wait = Duration::from_secs(d.interval.clamp(1, 60));
-        loop {
-            tokio::time::sleep(wait).await;
-            if Instant::now() >= end {
-                break;
-            }
-            match login::poll_device_token(&d.device_code).await {
-                Ok(login::DevicePoll::Pending) => (),
-                Ok(login::DevicePoll::SlowDown) => wait += login::SLOW_DOWN,
-                Ok(login::DevicePoll::Denied) => {
-                    return Auth::Start(tr("Request declined. You can try again."))
+    }
+    /// Opens Yandex's page.
+    fn sign_in(&mut self) {
+        self.link.clear();
+        if yandex_login::WINDOW {
+            let hint = tr("Finish signing in in the window that opened.");
+            self.start_auth(true, Auth::Waiting(hint), async {
+                match yandex_login::ask().await {
+                    yandex_login::Outcome::Token(token) => Self::accept(token).await,
+                    yandex_login::Outcome::Closed => Auth::Start(tr("Sign in when you’re ready.")),
+                    yandex_login::Outcome::Failed => Auth::Waiting(tr("The sign-in window didn’t open. Use your browser.")),
                 }
-                Ok(login::DevicePoll::Expired) => break,
-                Ok(login::DevicePoll::Approved(mut session)) => {
-                    session.username = login::fetch_current_username(&session.access_token).await;
-                    return Auth::Approved(session);
-                }
-                // One lost request must not throw away a code that is still valid.
-                Err(e) if login::poll_retryable(&e) => (),
-                Err(_) => {
-                    return Auth::Start(tr("Couldn't verify this code. Check your connection."))
-                }
-            }
+            })
+        } else {
+            self.auth = Auth::Waiting(tr("Sign in on Yandex’s page in your browser."))
         }
-        Auth::Start(tr("Your code expired. Request a new one."))
+    }
+    async fn accept(token: String) -> Auth {
+        match login::sign_in(token).await {
+            Ok(session) => Auth::Approved(session),
+            Err(e) if login::is_retryable(&e) => Auth::Start(tr("Couldn’t reach Yandex Music. Check your connection.")),
+            Err(_) => Auth::Start(tr("Yandex didn’t accept this sign-in. Try again.")),
+        }
     }
     fn login_screen(&mut self, ctx: &mut Context) {
         use updater::{update_primary, update_secondary};
@@ -339,109 +316,64 @@ impl IMusic {
                     self.proxy = None
                 }
                 if applied && !(signed_out().exists() && matches!(self.auth, Auth::Start(_))) {
-                    // A saved login may only have needed a way to Spotify.
-                    self.connect(self.auth_device && login::load_stored_session().is_none())
+                    // A saved login may only have needed a way to Yandex.
+                    if login::load_stored_session().is_some() { self.connect() }
                 }
                 return;
             }
-            match &self.auth {
-                Auth::Waiting {
-                    code,
-                    url,
-                    base,
-                    end,
-                } => {
-                    welcome_header(
-                        ui,
-                        tr("Connect Spotify"),
-                        tr("Enter this code on the Spotify pairing page."),
-                        t,
-                        false,
-                    );
-                    let code_box = sub(a, 80., 147., w - 160., 68.);
-                    surface(ui, code_box, 21., 0.25);
-                    center_snug(ui, code_box.shrink(8.), code, 36., Weight::Bold, ACCENT);
-                    center_snug(
-                        ui,
-                        sub(a, 0., 222., w, 26.),
-                        base,
-                        14.,
-                        Weight::Medium,
-                        WHITE,
-                    );
-                    if update_primary(ui, primary, tr("Open in browser"), false, 0., false)
-                        && url.starts_with("https://")
-                    {
-                        ui.ctx
-                            .host_commands
-                            .push(rust_glass::context::HostCommand::OpenUrl(url.clone()))
+            match self.auth {
+                Auth::Waiting(hint) => {
+                    welcome_header(ui, tr("Sign in with Yandex"), hint, t, false);
+                    center_snug(ui, sub(a, 0., 150., w, 26.), tr("Signed in in your browser?"), 15., Weight::Semibold, WHITE);
+                    center_snug(ui, sub(a, 0., 176., w, 24.), tr("Paste the link of the page you ended up on."), 14., Weight::Regular, MUTED);
+                    let field = sub(a, 40., 212., w - 80., 36.);
+                    let typing = ui.in_rect("login-link", field, |ui| ui.add(TextEdit::new(&mut self.link).password().hint("https://music.yandex.ru/#access_token=…").width(field.width())).focused);
+                    let token = login::token_from_url(&self.link);
+                    if self.link.trim().is_empty() {
+                        if update_primary(ui, primary, tr("Open in browser"), false, 0., false) {
+                            ui.ctx.host_commands.push(HostCommand::OpenUrl(login::LOGIN_URL.into()))
+                        }
+                    } else {
+                        if token.is_none() {
+                            center_snug(ui, sub(a, 0., 256., w, 24.), tr("There is no sign-in in this link."), 13., Weight::Medium, MUTED)
+                        }
+                        let go = ui.add_enabled(token.is_some(), |ui| update_primary(ui, primary, tr("Continue"), false, 0., false));
+                        if let Some(token) = token.filter(|_| go) {
+                            self.link.clear();
+                            self.start_auth(true, Auth::Checking, Self::accept(token));
+                            return;
+                        }
                     }
-                    let secs = end.saturating_duration_since(Instant::now()).as_secs();
-                    center_snug(
-                        ui,
-                        sub(a, 0., 249., w, 28.),
-                        &tf(
-                            "Waiting for approval  ·  {time}",
-                            &[("time", &format!("{}:{:02}", secs / 60, secs % 60))],
-                        ),
-                        14.,
-                        Weight::Medium,
-                        MUTED,
-                    );
-                    ui.ctx.request_repaint_after(Duration::from_millis(250));
-                    if update_secondary(ui, secondary, tr("Cancel"))
-                        || ui.ctx.input.take_key(Key::Escape)
-                    {
+                    if update_secondary(ui, secondary, tr("Cancel")) || !typing && ui.ctx.input.take_key(Key::Escape) {
                         if let Some(task) = self.task.take() {
                             task.abort()
                         }
+                        self.link.clear();
                         self.rx = mpsc::channel().1;
                         self.auth = Auth::Start(tr("Sign in when you’re ready."));
                     }
                 }
                 Auth::Start(msg) => {
                     welcome_header(ui, tr("Welcome to I'Music"), msg, t, false);
-                    let retry = !signed_out().exists();
-                    center_snug(
-                        ui,
-                        sub(a, 0., 178., w, 32.),
-                        tr("Sign in through your browser"),
-                        18.,
-                        Weight::Semibold,
-                        WHITE,
-                    );
-                    center_snug(
-                        ui,
-                        sub(a, 0., 213., w, 28.),
-                        tr("Use a one-time code to link this device to Spotify."),
-                        14.,
-                        Weight::Regular,
-                        MUTED,
-                    );
-                    let slot = if retry {
-                        primary
-                    } else {
-                        sub(a, 0., 306., w, 58.)
-                    };
-                    if update_primary(ui, slot, tr("Sign in with Spotify"), false, 0., false) {
-                        self.connect(true)
+                    let retry = !signed_out().exists() && login::load_stored_session().is_some();
+                    center_snug(ui, sub(a, 0., 178., w, 32.), tr("Sign in on Yandex’s page"), 18., Weight::Semibold, WHITE);
+                    center_snug(ui, sub(a, 0., 213., w, 28.), tr("I'Music never sees your password."), 14., Weight::Regular, MUTED);
+                    let slot = if retry { primary } else { sub(a, 0., 306., w, 58.) };
+                    if update_primary(ui, slot, tr("Sign in with Yandex"), false, 0., false) {
+                        self.sign_in()
                     } else if retry && update_secondary(ui, secondary, tr("Retry")) {
-                        if self.auth_device || login::load_stored_session().is_none() {
-                            self.connect(true)
-                        } else {
-                            self.connect(false)
-                        }
+                        self.connect()
                     }
                 }
                 _ => {
-                    welcome_header(ui, tr("I'Music"), tr("Connecting to Spotify…"), t, true);
+                    welcome_header(ui, tr("I'Music"), tr("Connecting to Yandex Music…"), t, true);
                     ui.in_rect("busy", sub(a, w * 0.5 - 14., 210., 28., 28.), |ui| {
                         ui.spinner();
                     });
                     ui.ctx.request_repaint_after(Duration::from_millis(100));
                 }
             }
-            if !matches!(self.auth, Auth::Waiting { .. }) {
+            if !matches!(self.auth, Auth::Waiting(_)) {
                 let label = tr("Proxy settings");
                 let size = ui.ctx.measure(label, 14., Weight::Semibold).x + 36.;
                 if pill(ui, "proxy-settings", sub(a, (w - size) * 0.5, 255., size, 34.), label, None, false) {
@@ -606,7 +538,7 @@ impl App for IMusic {
         css::apply_to_context(ctx, ACCENT);
         self.glow = Some(glow(ctx));
         if !signed_out().exists() {
-            self.connect(false)
+            self.connect()
         }
     }
     fn update(&mut self, ctx: &mut Context, info: &FrameInfo) {
@@ -636,10 +568,6 @@ impl App for IMusic {
             }
         }
         let mut drew_mini = false;
-        let window_active = !self.mini.active() && self.window.as_ref().is_some_and(|w| w.has_focus());
-        if let Some(d) = self.desk.as_mut() {
-            d.friends.focused = window_active;
-        }
         if self.skin().is_none() {
             if let Some(d) = self.desk.as_mut() {
                 d.tick(ctx)
@@ -708,6 +636,7 @@ impl App for IMusic {
             d.share(ctx, self.window.as_deref());
             if d.v.logout {
                 if std::fs::write(signed_out(), b"").is_ok() && login::logout().is_ok() {
+                    yandex_login::forget();
                     if let Some(w) = self.window.as_deref() { self.mini.exit(w); }
                     d.v.mini_artwork.clear(ctx);
                     d.v.mini_lyrics.clear();
@@ -733,7 +662,7 @@ impl App for IMusic {
                 self.stored_skin = d.extra.skin;
                 d.shutdown(ctx);
                 self.desk = None;
-                self.connect(false);
+                self.connect();
             }
         } else {
             if let Some(w) = self.window.as_deref() { self.mini.exit(w); }
@@ -793,9 +722,12 @@ impl App for IMusic {
 }
 /// The name of the desktop file and the icon on Linux. Wayland finds both by the id of the window.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-const APP_ID: &str = "io.github.davidonchik.IMusic";
+const APP_ID: &str = "io.github.ctyzc.IMusic";
 
 fn run_app() -> Result<(), String> {
+    if let Some(result) = yandex_login::startup() {
+        return result;
+    }
     #[cfg(windows)]
     if let Some(result) = setup::startup() {
         return result;
@@ -803,8 +735,6 @@ fn run_app() -> Result<(), String> {
     let handoff = std::env::args_os()
         .skip(1)
         .any(|arg| arg.to_str() == Some("--replace-instance"));
-    #[cfg(windows)]
-    imusic_core::time_zone::set_platform_lookup(native::time_zone);
     #[cfg(windows)]
     let startup = autostart::Mode::from_arg(
         std::env::args_os()
@@ -842,7 +772,8 @@ fn run_app() -> Result<(), String> {
         start_minimized: startup == autostart::Mode::Minimized,
         window: None,
         auth: Auth::Start(tr("Sign in to listen on this device.")),
-        auth_device: false,
+        signing: false,
+        link: String::new(),
         rx: mpsc::channel().1,
         task: None,
         desk: None,

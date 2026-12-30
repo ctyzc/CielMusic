@@ -49,17 +49,6 @@ impl Desk {
                 }
                 self.toggle_mix(&list);
             }
-            MixAction::Switch(list, songs) => {
-                let saved = self.chosen(&list, &songs[0].uri, &songs[1].uri);
-                let expanded = self
-                    .mixer
-                    .editor
-                    .as_ref()
-                    .is_some_and(|e| e.expanded && e.closing.is_none());
-                self.v.pane = Pane::None;
-                self.player.send(PlayerCommand::StopMixPreview);
-                self.mixer.editor = Some(Editor::new(list, *songs, saved, ctx.time, expanded));
-            }
             MixAction::UseTheme(id) => {
                 self.player.send(PlayerCommand::StopMixPreview);
                 self.mixer.editor = None;

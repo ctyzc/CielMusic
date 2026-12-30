@@ -1419,10 +1419,8 @@ mod tests {
         let timed=lyrics::parse_lrc(true,b"[ar:Metadata]\n[00:03.50][00:10.000]Second synthetic line\n[00:01]First original line\n[00:99]bad timestamp").unwrap();
         assert_eq!(timed.sync_type,"LINE_SYNCED");
         assert_eq!(timed.lines.iter().map(|l|l.start_ms).collect::<Vec<_>>(),vec![1000,3500,10000]);
-        assert_eq!(crate::playback::active_line(&timed,4000),Some(1));
         let plain=lyrics::parse_lrc(false,b"Synthetic line A\nSynthetic line B").unwrap();
         assert_eq!(plain.sync_type,"UNSYNCED");
-        assert!(crate::playback::active_line(&plain,5000).is_none());
         assert!(lyrics::parse_lrc(true,b"[ar:x]\n[00:99]bad").is_none());
         assert!(lyrics::parse_lrc(false,&vec![b'a';128*1024+1]).is_none());
     }

@@ -10,7 +10,7 @@ use zbus::message::{Flags, Type};
 use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
 use zbus::{MatchRule, Message};
 
-const APP: &str = "io.github.davidonchik.IMusic";
+const APP: &str = "io.github.ctyzc.IMusic";
 const PORTAL: &str = "org.freedesktop.portal.Desktop";
 const PATH: &str = "/org/freedesktop/portal/desktop";
 const SHORTCUTS: &str = "org.freedesktop.portal.GlobalShortcuts";

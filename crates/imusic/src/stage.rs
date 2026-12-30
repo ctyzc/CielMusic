@@ -300,7 +300,7 @@ impl Desk {
                 };
                 text(ui, sub(b, artist_x, 29., (w - artist_x - 8.).max(10.), 18.), i18n::label(&item.track.artist_names), 13.5, Weight::Regular, MUTED);
                 if r.clicked() {
-                    self.play_next_up(ui.ctx, 0)
+                    self.play_next_up(0)
                 }
             }
             ui.space(12.)

@@ -66,7 +66,7 @@ thread_local! {
 }
 thread_local! {
     /// How tall the first line of the Spotify version is.
-    static TALL: Cell<f32> = const { Cell::new(ym::TOP) };
+    static TALL: Cell<f32> = const { Cell::new(spotify::TOP) };
 }
 /// Tells how tall the line is that the Spotify version has at the top of the window now. The buttons are in
 /// the middle of it.
@@ -1218,7 +1218,7 @@ mod tests {
         c.begin_frame(vec2(800., 600.), 1., 2., &[]);
         assert_eq!(buttons(&c, false).height(), 34.);
         c.end_frame();
-        set_line(ym::TOP);
+        set_line(spotify::TOP);
         css::set_skin(Skin::Glass);
         AS_ELSEWHERE.set(false);
     }

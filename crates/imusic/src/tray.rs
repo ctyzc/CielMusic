@@ -149,7 +149,7 @@ mod imp {
     use zbus::zvariant::{OwnedObjectPath, OwnedValue, Str, Value};
 
     /// Flatpak lets an app own only names that start with its id.
-    const BUS_NAME: &str = "io.github.davidonchik.IMusic.Tray";
+    const BUS_NAME: &str = "io.github.ctyzc.IMusic.Tray";
     const ITEM_PATH: &str = "/StatusNotifierItem";
     const ITEM: &str = "org.kde.StatusNotifierItem";
     const WATCHER: &str = "org.kde.StatusNotifierWatcher";

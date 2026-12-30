@@ -356,7 +356,7 @@ impl Desk {
         let mut ui = Ui::new(ctx, layer, Id::new("library-drag-preview"), a);
         if css::spotify() {
             let edge = if over { accent_color().fade(0.85) } else { Color::white(0.18) };
-            ui.painter().fill(a, 10., ym::card_color());
+            ui.painter().fill(a, 10., spotify::card_color());
             ui.painter().stroke(a, 10., 1.2, edge);
         } else {
             let mut g = rust_glass::material::Glass::new(a, Corner::Radius(16.), ui.ctx.theme.thick);
@@ -854,7 +854,6 @@ impl Desk {
         let gap = self.look.space;
         let cols = model::tiles(w, wish, gap).0;
         for (n, b) in self.grid_cells(ui, items.len(), w, cols, vec2(gap, gap + 2.), |z| z + 46.) {
-            let z = b.width();
             let i = &items[n];
             self.tile(ui, ("tile", &i.uri), b, &item_card(i), Menu::library_item(i));
         }
@@ -1020,9 +1019,6 @@ impl Desk {
             && !list.uri.starts_with("ym:album:")
             && ts.iter().take(30).any(|t| t.album.as_ref().is_some_and(|a| !a.name.is_empty()));
         let mix = self.mixes(list.uri);
-        if mix {
-            self.want_tempos(list.uri, ts.len(), ts.iter().map(|t| t.uri.as_str()))
-        }
         // Tempo and key take the place of how often a song was played.
         let tempo_w = if mix && w > 520. { 76. + (ui.ctx.measure(tr("Key"), 12.5, Weight::Medium).x + 16.).clamp(74., 110.) } else { 0. };
         let plays = !mix && w > 860. && ts.iter().take(30).any(|t| t.playcount.is_some());
@@ -1055,7 +1051,7 @@ impl Desk {
             if flat {
                 if css::see_through() {
                     // The songs of a search have something else next to them.
-                    let out = if list.uri.is_empty() { 0. } else { ym::plate_out() };
+                    let out = if list.uri.is_empty() { 0. } else { spotify::plate_out() };
                     picture::plate(ui, "column-names", sub(a, -out, -2., w + 2. * out, 30.), 10.)
                 } else {
                     ui.painter().fill(sub(a, 0., 31., w, 1.), 0., Color::white(0.1))
@@ -1506,15 +1502,11 @@ impl Desk {
                         Weight::Bold,
                         WHITE,
                     );
-                    let status = if self.v.plan.is_empty() {
-                        tr("Signed in with Spotify").into()
-                    } else {
-                        format!("Spotify {}, {}", self.v.plan, self.v.market)
-                    };
+                    let status = tr("Signed in with Yandex");
                     text(
                         ui,
                         sub(a, 98., 49., a.width() - exit - 137., 25.),
-                        &status,
+                        status,
                         14.,
                         Weight::Regular,
                         MUTED,
@@ -2098,7 +2090,7 @@ impl Desk {
         }
         let mut palette = self.extra.palette().copied().unwrap_or_default();
         let mut changed = false;
-        let mut draw_rows = |ui: &mut Ui, colors: &mut crate::css::ThemeColors, all: bool, changed: &mut bool| {
+        let draw_rows = |ui: &mut Ui, colors: &mut crate::css::ThemeColors, all: bool, changed: &mut bool| {
             macro_rules! row {
                 ($key:expr, $field:ident, $fallback:expr) => {
                     if all || settings_hit(query, tr($key)) {

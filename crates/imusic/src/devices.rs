@@ -1,17 +1,12 @@
 //! The devices in the column on the right: those of Spotify Connect, the switch that links IMusic
 //! to them, and what this computer plays the sound on.
 use super::*;
-use rust_glass::geometry::smoothstep;
 
 /// Height of the device that plays, of the others, and of the switch below them.
 const ACTIVE: f32 = 82.;
-const LINE: f32 = 60.;
-const SWITCH: f32 = 78.;
 /// How round their glass is, and the mark of a line inside of it.
 const ROUND: f32 = 22.;
 const INSIDE: f32 = 17.;
-/// Where the words begin.
-const WORDS: f32 = 66.;
 
 /// Room for `n` lines on one piece of glass, with their words `x` from its edge. The version of Spotify has them on the bare panel.
 fn lines(ui: &mut Ui, key: &str, n: usize, h: f32, x: f32) -> Rect {
@@ -24,6 +19,11 @@ fn lines(ui: &mut Ui, key: &str, n: usize, h: f32, x: f32) -> Rect {
         }
     }
     g
+}
+fn badge(ui: &mut Ui, mid: Vec2, size: f32, i: Icon, c: Color, on: f32) {
+    let mut p = ui.painter();
+    p.fill(Rect::from_center_size(mid, Vec2::splat(size)), Corner::Capsule, Color::white(0.10).lerp(accent_color(), on));
+    p.icon(mid, size * 0.55, i, c.lerp(ink_color(), on))
 }
 /// The light behind a line under the pointer, and the color of one that is `on`.
 fn mark(ui: &mut Ui, b: Rect, hover: f32, down: f32, on: f32) {

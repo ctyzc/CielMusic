@@ -105,14 +105,9 @@ impl Look {
 /// Adds the typefaces that come with the app. [`fonts`] takes them by name.
 pub fn load_fonts(ctx: &mut Context) {
     for font in [
-        include_bytes!("../../../assets/fonts/SpotifyMixUI-Regular.ttf").as_slice(),
-        include_bytes!("../../../assets/fonts/SpotifyMixUI-Bold.ttf").as_slice(),
-        include_bytes!("../../../assets/fonts/SpotifyMixUI-Cyrl-Regular.ttf").as_slice(),
-        include_bytes!("../../../assets/fonts/SpotifyMixUI-Cyrl-Bold.ttf").as_slice(),
-        include_bytes!("../../../assets/fonts/SpotifyMixUITitle-Bold.ttf").as_slice(),
-        include_bytes!("../../../assets/fonts/SpotifyMixUITitle-Extrabold.ttf").as_slice(),
-        include_bytes!("../../../assets/fonts/SpotifyMixUITitle-Cyrl-Bold.ttf").as_slice(),
-        include_bytes!("../../../assets/fonts/SpotifyMixUITitle-Cyrl-Extrabold.ttf").as_slice(),
+        include_bytes!("../../../assets/fonts/Onest-Regular.ttf").as_slice(),
+        include_bytes!("../../../assets/fonts/Onest-Bold.ttf").as_slice(),
+        include_bytes!("../../../assets/fonts/Onest-ExtraBold.ttf").as_slice(),
     ] {
         ctx.text.add_font(font.to_vec())
     }
@@ -123,7 +118,7 @@ pub fn fonts(ctx: &mut Context, skin: Skin) {
     if skin == Skin::Apple && ctx.text.has_family(SYSTEM) {
         ctx.text.set_family(SYSTEM, true)
     } else {
-        ctx.text.set_families("Spotify Mix UI", "Spotify Mix UI Title", "Spotify Mix UI Cyrillic", "Spotify Mix UI Title Cyrillic")
+        ctx.text.set_families("Onest", "Onest", "", "")
     }
 }
 pub fn glow(ctx: &mut Context) -> ImageId {
@@ -416,13 +411,6 @@ pub fn verified_badge(ui: &mut Ui, center: Vec2, size: f32) {
     // The pale green is not seen on a light ground.
     let c = Color::hex(if ui.ctx.negative() { 0x2f9e4a } else { 0xc5f0c9 });
     on_color(ui, |ui| ui.painter().icon(center, size, Icon::VerifiedBadge, c));
-}
-
-/// The seal of a profile, blue with a white check.
-pub fn profile_badge(ui: &mut Ui, center: Vec2, size: f32) {
-    let mut p = ui.painter();
-    p.fill(Rect::from_center_size(center, Vec2::splat(size * 0.62)), Corner::Capsule, Color::WHITE);
-    p.icon(center, size, Icon::VerifiedBadge, Color::hex(0x0d72ea));
 }
 
 /// Marks a song that Smart Shuffle brought, in the corner of its cover.
@@ -1206,29 +1194,6 @@ pub fn state(ui: &mut Ui, i: Icon, title: &str, detail: &str, action: Option<(&s
     })
 }
 
-/// Placeholder in the shape of a page that is on its way.
-pub fn skeleton(ui: &mut Ui, head: f32, line: f32) {
-    let k = if ui.ctx.theme.reduce_motion { 1. } else { 0.78 + 0.22 * ((ui.ctx.time * 3.4) as f32).sin() };
-    ui.ctx.request_repaint_after(Duration::from_millis(66));
-    let c = Color::white(0.085 * k);
-    if head > 0. {
-        let a = row(ui, head);
-        let mut p = ui.painter();
-        p.fill(sub(a, 0., 0., head, head), head * 0.14, c);
-        p.fill(sub(a, head + 24., head * 0.2, a.width() * 0.36, 28.), 9., c);
-        p.fill(sub(a, head + 24., head * 0.2 + 42., a.width() * 0.22, 14.), 6., c);
-        ui.space(14.);
-    }
-    for i in 0..9 {
-        let a = row(ui, line - ui.spacing);
-        let z = a.height() - 8.;
-        let mut p = ui.painter();
-        p.fill(sub(a, 40., 4., z, z), z * 0.18, c);
-        p.fill(sub(a, 54. + z, a.height() * 0.5 - 13., a.width() * (0.2 + 0.05 * (i % 4) as f32), 11.), 5., c);
-        p.fill(sub(a, 54. + z, a.height() * 0.5 + 4., a.width() * 0.13, 9.), 4., c);
-    }
-}
-
 /// Rectangles of a grid with `n` cells. Those out of view are left out.
 pub fn cells(ui: &mut Ui, n: usize, cols: usize, gap: Vec2, h: f32) -> Vec<(usize, Rect)> {
     let lines = n.div_ceil(cols);
@@ -1273,81 +1238,6 @@ pub fn clamp_style(ui: &mut Ui, s: &str, style: TextStyle, w: f32, lines: usize)
         if ui.layout_text(&ellipsize(s, n), &style).size.y <= max { low = n } else { high = n - 1 }
     }
     ui.layout_text(&ellipsize(s, low), &style)
-}
-
-/// Where the lines of a bold title begin when it is broken between words. `room` is how much space there is
-/// for a line whose lower edge is that far below the top. Nothing if a word is wider than its line.
-pub fn fold(ui: &mut Ui, s: &str, size: f32, room: impl Fn(f32) -> f32) -> Option<Vec<usize>> {
-    let style = TextStyle::new(size).weight(Weight::Bold);
-    let line = ui.layout_text("A", &style).size.y;
-    let mut width = |s: &str| ui.layout_text(s.trim_end(), &style).size.x;
-    let (mut starts, mut first, mut end) = (vec![0], 0, 0);
-    for word in s.split_inclusive([' ', '/']) {
-        let at = end;
-        end += word.len();
-        if at > first && width(&s[first..end]) > room(starts.len() as f32 * line) {
-            starts.push(at);
-            first = at
-        }
-        if width(&s[first..end]) > room(starts.len() as f32 * line) {
-            return None;
-        }
-    }
-    Some(starts)
-}
-
-/// The bold title `s` from `at` on, in lines that begin at `starts`, see [`fold`]. When they change, a word
-/// that goes to a lower line goes down first and then to the edge, and the same the other way.
-pub fn folding_text(ui: &mut Ui, id: Id, at: Vec2, s: &str, size: f32, starts: &[usize]) {
-    let style = TextStyle::new(size).weight(Weight::Bold);
-    let way = id.with("way");
-    // It moves while one looks at it. On a page that just came it stands where it belongs, and not where
-    // it was when that page was last open.
-    let (seen, now) = (ui.ctx.try_get::<u64>(id.with("seen")), ui.ctx.frame);
-    ui.ctx.set(id.with("seen"), now);
-    let still = seen.is_none_or(|n| n + 1 < now) || ui.ctx.theme.reduce_motion;
-    let lines = match ui.ctx.try_get::<[Vec<usize>; 2]>(id).filter(|_| !still) {
-        Some(lines) if lines[1] == starts => lines,
-        Some([from, to]) => {
-            // On the way it turns around where it is.
-            let t = if from == starts { 1. - ui.ctx.get::<Spring>(way).value.clamp(0., 1.) } else { 0. };
-            ui.ctx.set(way, Spring::new(t));
-            [to, starts.to_vec()]
-        }
-        None => {
-            ui.ctx.set(way, Spring::new(1.));
-            [starts.to_vec(), starts.to_vec()]
-        }
-    };
-    ui.ctx.set(id, lines.clone());
-    let t = ui.ctx.animate(way, 1., motion::tune(Move::Panel, Tuning::new(0.42, 1.))).clamp(0., 1.);
-    let high = ui.layout_text("A", &style).size.y;
-    if t >= 1. || lines[0] == lines[1] {
-        for (n, from) in starts.iter().enumerate() {
-            let to = starts.get(n + 1).copied().unwrap_or(s.len());
-            let l = ui.layout_text(s[*from..to].trim_end(), &style);
-            ui.painter().text(vec2(at.x, (at.y + n as f32 * high).round()), &l, Color::WHITE)
-        }
-        return;
-    }
-    let ease = |x: f32| {
-        let x = x.clamp(0., 1.);
-        x * x * (3. - 2. * x)
-    };
-    let (first, then) = (ease(t / 0.6), ease((t - 0.35) / 0.65));
-    let mut end = 0;
-    for word in s.split_inclusive([' ', '/']) {
-        let from = end;
-        end += word.len();
-        let l = ui.layout_text(word.trim_end(), &style);
-        let [a, b] = [0, 1].map(|n| {
-            let line = lines[n].iter().rposition(|i| *i <= from).unwrap_or(0);
-            let with = ui.layout_text(s[lines[n][line]..end].trim_end(), &style).size.x;
-            vec2(with - l.size.x, line as f32 * high)
-        });
-        let (x, y) = if b.y > a.y { (then, first) } else { (first, then) };
-        ui.painter().text(at + vec2(a.x + (b.x - a.x) * x, a.y + (b.y - a.y) * y), &l, Color::WHITE)
-    }
 }
 
 /// A message that is alone on its page does not stick to the top edge.
@@ -1910,12 +1800,9 @@ impl Art {
             }
         }
     }
-    pub fn insert(
-        &mut self,
-        ctx: &mut Context,
-        u: String,
-        data: Result<(u32, u32, Vec<u8>, u32, Vec<u8>), bool>,
-    ) {
+
+    #[cfg(any(test, feature = "lab"))]
+    pub fn insert(&mut self, ctx: &mut Context, u: String, data: Result<(u32, u32, Vec<u8>, u32, Vec<u8>), bool>) {
         self.insert_with(ctx, u, data, false);
     }
 
@@ -2352,29 +2239,6 @@ impl Desk {
         }
     }
 
-    /// A cover turned by `angle` radians to the right, as far as it is on the `tile` with those corners.
-    /// There is nothing while it loads.
-    pub fn cover_turned(&mut self, ui: &mut Ui, a: Rect, tile: (Rect, f32), art: &ImageSet, angle: f32) {
-        let Some((id, born, aspect, _)) = self.art.picture(ui.ctx, &self.jobs, art, a.width(), self.extra.artwork) else {
-            return;
-        };
-        let shown = if ui.ctx.theme.reduce_motion || born == f64::NEG_INFINITY { 1. } else { ((ui.ctx.time - born) * 5.5 * motion::rate(Move::Covers)).clamp(0., 1.) as f32 };
-        if shown < 1. {
-            ui.ctx.request_repaint()
-        }
-        let aspect = aspect.max(0.01);
-        let (w, h) = (aspect.recip().min(1.), aspect.min(1.));
-        let corner = Corner::Radius(cover_radius(a.width()));
-        let mut p = ui.painter();
-        let mask = p.add_mask(tile.0, tile.1, false, rust_glass::paint::Feather::default());
-        p.with_mask(mask, |p| {
-            p.turned(angle, |p| {
-                p.shadow(a, corner, 8., Color::black(0.3 * shown));
-                p.image(a, corner, id, rect((1. - w) * 0.5, (1. - h) * 0.5, w, h), Color::WHITE.fade(shown))
-            })
-        })
-    }
-
     /// Floating artwork used by shared-element page transitions. Prefers the
     /// largest already loaded source so the card never flashes its fallback.
     /// `side` is how large it gets, and `round` goes from 0, a square cover, to 1, a circle.
@@ -2533,9 +2397,7 @@ mod tests {
             api: ApiClient::new(""),
             user: String::new(),
             tx: mpsc::channel().0,
-            limit: Arc::new(tokio::sync::Semaphore::new(0)),
-            tracks: Default::default(),
-            show_sort: Default::default(),
+            limit: Arc::new(tokio::sync::Semaphore::new(0))
         };
         let (mut ctx, mut art, set) = (Context::new(), Art::default(), album());
         let (small, large, best) = (set.pick(300).unwrap(), set.pick(640).unwrap(), set.best_url().unwrap());
@@ -2589,7 +2451,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_cover_is_loaded_in_full_once_it_is_shown_large() {
-        let jobs = Jobs { api: ApiClient::new(""), user: String::new(), tx: mpsc::channel().0, limit: Arc::new(tokio::sync::Semaphore::new(0)), tracks: Default::default(), show_sort: Default::default() };
+        let jobs = Jobs { api: ApiClient::new(""), user: String::new(), tx: mpsc::channel().0, limit: Arc::new(tokio::sync::Semaphore::new(0)) };
         let (mut ctx, mut art, set) = (Context::new(), Art::default(), listed(&[("b273", Some(640))]));
         let url = set.pick(640).unwrap();
         let (quality, side) = (ArtworkQuality::Default, COVER_PX as f32);
@@ -2640,7 +2502,7 @@ mod tests {
     #[tokio::test]
     async fn a_closed_window_does_not_wait_for_what_it_no_longer_shows() {
         let (mut ctx, mut art) = (Context::new(), Art::default());
-        let jobs = Jobs { api: ApiClient::new(""), user: String::new(), tx: mpsc::channel().0, limit: Arc::new(tokio::sync::Semaphore::new(0)), tracks: Default::default(), show_sort: Default::default() };
+        let jobs = Jobs { api: ApiClient::new(""), user: String::new(), tx: mpsc::channel().0, limit: Arc::new(tokio::sync::Semaphore::new(0)) };
         let set = |url: &str| ImageSet { sources: vec![ImageSource { url: url.into(), width: None, height: None }] };
         let ask = |art: &mut Art, ctx: &Context, url| art.picture(ctx, &jobs, &set(url), 700., ArtworkQuality::Default).is_none();
         assert!(ask(&mut art, &ctx, "large") && ask(&mut art, &ctx, "other") && !art.settled());
@@ -2704,49 +2566,6 @@ mod tests {
         assert_eq!(blocks[1][2].0, " and more.");
         assert_eq!(blocks[2][0].0, "End.");
     }
-}
-#[test]
-fn a_title_folds_only_while_one_looks_at_it() {
-    let mut ctx = Context::new();
-    let mut n = 0;
-    let mut frame = |w: Option<f32>| {
-        ctx.begin_frame(vec2(400., 200.), 1., n as f64 / 60., &[]);
-        n += 1;
-        let id = Id::new("title");
-        if let Some(w) = w {
-            region(&mut ctx, "page", rect(0., 0., 400., 200.), |ui| {
-                let lines = fold(ui, "Hip-Hop and more", 15., |_| w).expect("room for each word");
-                folding_text(ui, id, vec2(20., 50.), "Hip-Hop and more", 15., &lines)
-            });
-        }
-        ctx.end_frame();
-        ctx.try_get::<Spring>(id.with("way")).map(|s| s.value)
-    };
-    assert_eq!(frame(Some(300.)), Some(1.), "it stands from the start");
-    let next = frame(Some(90.)).unwrap();
-    assert!(next > 0. && next < 1., "it is in view and moves: {next}");
-    for _ in 0..90 {
-        frame(Some(300.));
-    }
-    // Away, and back with less room.
-    frame(None);
-    assert_eq!(frame(Some(90.)), Some(1.), "it stands where it belongs");
-}
-#[test]
-fn a_title_breaks_between_words_and_only_where_they_fit() {
-    let mut ctx = Context::new();
-    ctx.begin_frame(vec2(400., 200.), 1., 0., &[]);
-    region(&mut ctx, "page", rect(0., 0., 400., 200.), |ui| {
-        let title = "Реальные криминальные истории";
-        let words = |l: Vec<usize>| l.into_iter().map(|i| title[i..].split(' ').next().unwrap()).collect::<Vec<_>>();
-        assert_eq!(fold(ui, title, 15., |_| 400.).map(words), Some(vec!["Реальные"]));
-        let long = ui.ctx.measure("криминальные", 15., Weight::Bold).x + 1.;
-        assert_eq!(fold(ui, title, 15., |_| long).map(words), Some(vec!["Реальные", "криминальные", "истории"]));
-        assert_eq!(fold(ui, title, 15., |_| long - 10.), None);
-        // The cover takes more from the lower lines.
-        assert_eq!(fold(ui, title, 15., |low| if low < 25. { long } else { long - 10. }), None);
-    });
-    ctx.end_frame();
 }
 #[test]
 fn the_bars_ask_for_fewer_frames_while_nobody_watches() {

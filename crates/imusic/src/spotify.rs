@@ -53,10 +53,6 @@ pub fn head_cover(w: f32) -> f32 {
     // of the layout (the window supplies the larger interface points).
     (115. + 93. * ((w - 444.) / 381.).clamp(0., 1.)).round()
 }
-/// Where the colored part of a profile ends on a panel that is `w` wide, below its picture.
-fn profile_edge(w: f32) -> f32 {
-    SIDE + 6. + head_cover(page_column(w)) + 22.
-}
 /// Draws the seal in front of the kind of a page.
 pub type Badge = fn(&mut Ui, Vec2, f32);
 fn slab(id: &str, a: Rect) -> Panel {
@@ -157,7 +153,6 @@ impl Desk {
             }
             // After the page, whose scroll position it follows. It lies in the background all the same.
             self.page_panel(ctx, main, 1. - expand);
-            self.profile_sticky(ctx, main, 1. - expand);
             self.v.page_targets = self.v.right_targets.len();
         } else {
             self.v.page_targets = 0;
@@ -531,15 +526,7 @@ impl Desk {
             self.song_menu(ui.ctx)
         }
         let song = self.audio.now_playing.clone();
-        let tempo = song.as_ref().filter(|t| t.uri.starts_with("ym:track:")).and_then(|t| {
-            if let Some(tempo) = self.tempo(&t.uri).cloned() {
-                return Some(tempo);
-            }
-            let audio = self.audio.clone();
-            let ahead = audio.upcoming.iter().map(|i| i.track.uri.as_str());
-            self.want_tempos(&t.uri, audio.upcoming.len(), ahead.chain([t.uri.as_str()]));
-            None
-        });
+        let tempo = song.as_ref().filter(|t| t.uri.starts_with("ym:track:")).and_then(|t| self.tempo(&t.uri).cloned());
         self.track_line_tempo(ui, sub(a, 80., 20., side - 88., 48.), 14., tempo.as_ref());
         let mid = (w * 0.4).min(722.);
         self.transport(ui, vec2(a.center().x, a.top() + 27.), 0.78);

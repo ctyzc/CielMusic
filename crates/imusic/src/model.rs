@@ -162,7 +162,7 @@ pub fn playlist_cover_art(path: &str) -> ImageSet {
 }
 
 pub fn apply_playlist_covers(page: &mut Page, covers: &HashMap<String, String>) {
-    let mut card = |c: &mut Card| {
+    let card = |c: &mut Card| {
         if let Some(path) = covers.get(&c.uri) {
             c.art = playlist_cover_art(path);
         }
@@ -833,7 +833,6 @@ pub struct View {
     pub eq: equalizer::Editor,
     pub edit_when_ready: Option<String>,
     pub membership: HashMap<String, bool>,
-    pub revision: u64,
     pub mini_requested: bool,
     pub mini_artwork: mini::MiniArtwork,
     pub mini_lyrics: mini::MiniLyricsCache,
@@ -986,7 +985,6 @@ pub struct View {
     /// The settings could not be written the last time.
     pub unsaved: bool,
     pub error_serial: u64,
-    pub empty_next_serial: u64,
     pub finished: u64,
     pub saved_at: f64,
     pub snapshot_ready: bool,
@@ -1038,8 +1036,6 @@ pub struct View {
     pub suggest_pick: Option<usize>,
     pub search_rect: Rect,
     pub search_id: Option<Id>,
-    /// Kind of results the search page is narrowed to.
-    pub search_kind: &'static str,
     pub search_filter: usize,
     /// The filter that was shown before, and when it was left.
     pub filter_swap: Option<(usize, f64)>,
@@ -1064,7 +1060,6 @@ pub struct View {
     pub bar_old_format: String,
     pub bar_since: f64,
     pub bar_sign: f32,
-    pub player_more: Option<Rect>,
     /// Track export to a folder the listener can open in any player.
     pub export: Option<offline::ActiveExport>,
     pub export_queue: Vec<offline::ExportRequest>,
@@ -1286,7 +1281,7 @@ pub fn sidebar_index(route: &Route) -> Option<usize> {
 }
 /// Name of a list or track, with Spotify's built-in ones translated.
 pub fn item_title<'a>(uri: &str, title: &'a str) -> &'a str {
-    if matches!(uri, COLLECTION_TRACKS_URI | LIKED_SONGS_URI) {
+    if matches!(uri, LIKED_SONGS_URI) {
         tr("Liked Songs")
     } else if matches!(title, "Unavailable track" | "Unknown track") {
         tr(title)

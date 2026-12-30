@@ -377,7 +377,7 @@ impl Desk {
                 && (self.tempo(&t.uri).is_none()
                     || !self.mixer.grids.get(&t.uri).is_some_and(Option::is_some))
         });
-        if waiting && self.mixer.retry.is_none() && ctx.time < e.opened + 2. {
+        if waiting && ctx.time < e.opened + 2. {
             e.audition = Some(request);
             ctx.request_repaint_after(Duration::from_millis(40));
             return;

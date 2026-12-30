@@ -314,7 +314,6 @@ enum Do {
     Mix,
     Shuffle,
     Repeat,
-    Skip,
     Flip(Pane),
     Mini,
     FullScreen,
@@ -1681,7 +1680,6 @@ impl Desk {
                 Do::Flip(pane) => self.flip(pane),
                 Do::Shuffle => self.toggle_shuffle_active(),
                 Do::Repeat => self.cycle_repeat_active(),
-                Do::Skip => self.skip(1),
                 Do::Mini => self.v.mini_requested = true,
                 Do::FullScreen => self.full_screen(),
                 Do::Edit(u) => {

@@ -1,6 +1,6 @@
 use super::*;
 use menus::Menu;
-use rust_glass::widgets::popup::{popup_cover, popup_progress, PopupFrom};
+use rust_glass::widgets::popup::{popup_cover, popup_progress};
 use imusic_player::{UpcomingItem, UpcomingSource};
 use std::hash::{Hash, Hasher};
 /// Where the cover is in a line of the queue.
@@ -15,30 +15,6 @@ struct QueueEntry {
 impl Hash for QueueEntry {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.key.hash(state);
-    }
-}
-pub fn localized_format(label: &str) -> String {
-    let (base, rate) = match label.split_once(" · ") {
-        Some((base, rate)) => (base, Some(rate)),
-        None => (label, None),
-    };
-    let base = tr(base);
-    match rate {
-        Some(rate) => format!("{base} · {rate}"),
-        None => base.to_owned(),
-    }
-}
-pub fn stream_badge(format_label: &str) -> Option<&'static str> {
-    if format_label.starts_with("FLAC ") {
-        Some(tr("Lossless"))
-    } else if format_label.starts_with("Ogg Vorbis 320") {
-        Some(tr("320 kbps"))
-    } else if format_label.starts_with("Ogg Vorbis 160") {
-        Some(tr("160 kbps"))
-    } else if format_label.starts_with("Ogg Vorbis 96") {
-        Some(tr("96 kbps"))
-    } else {
-        None
     }
 }
 /// Short quality line for the player bar. The boolean marks lossless playback,
@@ -77,12 +53,6 @@ fn displayed_progress(position_ms: u64, duration_ms: u64, seek: Option<f32>) -> 
     // redraw the distant progress bar and its glass every frame.
     let ms = position_ms / 125 * 125;
     (ms as f32 / duration_ms.max(1) as f32).clamp(0., 1.)
-}
-pub fn active_line(l: &lyrics::Lyrics, ms: u64) -> Option<usize> {
-    if l.sync_type == "UNSYNCED" {
-        return None;
-    }
-    l.lines.partition_point(|x| x.start_ms <= ms).checked_sub(1)
 }
 /// Small tempo and key beside the current track, as on Spotify's player bar.
 const BPM_SIZE: f32 = 11.;
@@ -227,13 +197,12 @@ enum Tool {
     More,
     Volume,
     Details,
-    Devices,
     Queue,
     Lyrics,
     Wave,
 }
 impl Tool {
-    const FROM_THE_RIGHT: [Self; 7] = [Self::More, Self::Volume, Self::Details, Self::Devices, Self::Queue, Self::Lyrics, Self::Wave];
+    const FROM_THE_RIGHT: [Self; 6] = [Self::More, Self::Volume, Self::Details, Self::Queue, Self::Lyrics, Self::Wave];
     fn width(self) -> f32 {
         match self {
             Self::Volume => 104.,
@@ -245,7 +214,7 @@ impl Tool {
     fn fitting(room: f32) -> (Vec<Self>, f32) {
         let mut left = room;
         let mut out = Vec::new();
-        for tool in [Self::More, Self::Queue, Self::Lyrics, Self::Wave, Self::Volume, Self::Devices, Self::Details] {
+        for tool in [Self::More, Self::Queue, Self::Lyrics, Self::Wave, Self::Volume, Self::Details] {
             if tool.width() <= left {
                 left -= tool.width();
                 out.push(tool)
@@ -397,10 +366,6 @@ impl Desk {
         let mid = a.center() + vec2(side * a.width() * 0.10 * angle.sin(), 0.);
         let b = Rect::from_center_size(mid, vec2(a.width() * angle.cos().max(0.03), a.height() * (1. - 0.05 * angle.sin())));
         self.cover_squashed(ui, b, &old.unwrap_or(t).art, false, Icon::Music, 1., angle.sin() * 0.4)
-    }
-    /// Title over artists for the current track. Without one it offers Liked Songs.
-    pub fn track_line(&mut self, ui: &mut Ui, a: Rect, size: f32) {
-        self.track_line_with(ui, a, size, None, false)
     }
     /// [`Self::track_line`] with Spotify's tempo and key beside the title.
     pub fn track_line_tempo(&mut self, ui: &mut Ui, a: Rect, size: f32, tempo: Option<&imusic_core::mix::Tempo>) {
@@ -623,15 +588,7 @@ impl Desk {
     pub fn player_bar(&mut self, ui: &mut Ui, a: Rect, small: bool) {
         let w = a.width();
         let song = self.audio.now_playing.clone();
-        let tempo = song.as_ref().filter(|t| t.uri.starts_with("ym:track:")).and_then(|t| {
-            if let Some(tempo) = self.tempo(&t.uri).cloned() {
-                return Some(tempo);
-            }
-            let audio = self.audio.clone();
-            let ahead = audio.upcoming.iter().map(|i| i.track.uri.as_str());
-            self.want_tempos(&t.uri, audio.upcoming.len(), ahead.chain([t.uri.as_str()]));
-            None
-        });
+        let tempo = song.as_ref().filter(|t| t.uri.starts_with("ym:track:")).and_then(|t| self.tempo(&t.uri).cloned());
         let art = if small { sub(a, 14., 10., 48., 48.) } else { sub(a, 14., 14., 56., 56.) };
         self.now_cover(ui, art);
         let (r, h) = hit(ui, "expand", art, tr("Expand player"));
@@ -1160,25 +1117,6 @@ impl Desk {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn lyric_boundaries() {
-        let mut l = lyrics::Lyrics::default();
-        l.lines = vec![
-            lyrics::LyricLine {
-                start_ms: 600,
-                ..Default::default()
-            },
-            lyrics::LyricLine {
-                start_ms: 1400,
-                ..Default::default()
-            },
-        ];
-        assert_eq!(active_line(&l, 501), None);
-        assert_eq!(active_line(&l, 600), Some(0));
-        assert_eq!(active_line(&l, 1400), Some(1));
-        l.sync_type = "UNSYNCED".into();
-        assert_eq!(active_line(&l, 1400), None)
-    }
     #[test]
     fn progress_updates_once_per_playback_tick() {
         assert_eq!(displayed_progress(124, 1000, None), 0.);

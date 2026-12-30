@@ -53,8 +53,6 @@ pub const PHOTO_BLUR: f32 = 72.;
 pub const COVERS_BLUR: f32 = 53.5;
 /// Of what is seen through the sidebar and the sheet on the right.
 const VEIL_BLUR: f32 = 108.;
-/// Between two buttons in the head of a page.
-const STEP: f32 = 46.;
 /// How tall the buttons for AutoPlay and Crossfade are.
 pub const PILLS: f32 = 36.;
 /// From this width on the songs of a record stand next to its cover on the page of artists.
@@ -2343,7 +2341,7 @@ impl Desk {
             let b = rect(a.left() + mid - deck * 0.5, if beside && !split { a.bottom() - DECK - 18. } else { art.bottom() + 22. }, deck, DECK);
             if !beside || split {
                 if song.is_some() {
-                    self.now_art(ui, art);
+                    self.now_cover(ui, art);
                 } else {
                     ui.painter().fill(art, 12., Color::white(0.14));
                     app_mark(ui, Rect::from_center_size(art.center(), Vec2::splat((z * 0.42).round())));
@@ -2480,7 +2478,7 @@ impl Desk {
         let duration = self.audio.duration_ms;
         let past = (duration as f32 * now) as u64;
         text(ui, sub(a, 0., 72., 80., 16.), &format_ms(past), 11., Weight::Medium, MUTED);
-        right(ui, sub(a, w - 80., 72., 80., 16.), &format!("−{}", format_ms(duration.saturating_sub(past))), 11., Weight::Medium, MUTED)
+        right(ui, sub(a, w - 80., 72., 80., 16.), &format!("−{}", format_ms(duration.saturating_sub(past))), 11., Weight::Medium, MUTED);
         let m = vec2(a.center().x, a.top() + 116.);
         let far = (w * 0.5 - 24.).min(176.);
         let step = (far / 2.5).min(72.);
@@ -3216,7 +3214,7 @@ impl Desk {
             let old = ui.opacity;
             use PlaylistSort as By;
             let names = if record { [("Song", By::Title), ("Artist", By::Artist), ("Plays", By::Plays)] } else if has_by { [("Title", By::Title), ("Album", By::Album), ("Added by", By::Added)] } else { [("Title", By::Title), ("Album", By::Album), ("Date added", By::Added)] };
-            let liked = matches!(list.uri, LIKED | LIKED_SONGS_URI);
+            let liked = matches!(list.uri, LIKED);
             let sorts = ts.len() > 1 && (liked || record || matches!(self.pages.get(&self.route).map(AsRef::as_ref), Some(Page::List(l)) if l.uri == list.uri));
             let sort = Some(self.playlist_sort_for(list.uri, liked)).filter(|_| sorts);
             // The first column is that of the artists too where they have none.
@@ -3295,7 +3293,7 @@ impl Desk {
             let mid = b.center().y;
             let id = ui.make_id(("row", list.limit, i, &t.uri));
             let source = list.own.and_then(|l| l.uids.get(src).filter(|x| !x.is_empty()).map(|x| (list.uri.to_owned(), x.clone())));
-            let short = matches!(list.uri, LIKED | LIKED_SONGS_URI);
+            let short = matches!(list.uri, LIKED);
             let pressed = if short { Menu::Short(Box::new(t.clone()), None) } else { Menu::track(t.clone(), source.clone()) };
             self.v.right_targets.push((b, pressed.clone()));
             let name = if t.title.is_empty() { tr("Untitled") } else { item_title(&t.uri, &t.title) };

@@ -1,14 +1,13 @@
 //! Mix: songs of a playlist go over into each other in time. What the listener chooses is kept on
 //! this computer, by playlist and pair of songs; tempo, key and beats come from Spotify.
 use super::*;
-use imusic_core::mix::{plan, Beatmatch, FxStyle, Grid, LoopStyle, Preset, Song, Tempo, Transition};
+use imusic_core::mix::{plan, Beatmatch, FxStyle, Grid, LoopStyle, Song, Tempo, Transition};
 use imusic_player::{Blend, Curve, EqBlend, UpcomingSource};
 
 /// Height a transition takes under its song.
 pub const GAP: f32 = 36.;
 /// Beats and waveforms are only needed around what plays and what is edited.
 const MAX_GRIDS: usize = 8;
-const RETRY: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
@@ -20,10 +19,6 @@ pub struct Mix {
 pub(crate) fn pair(a: &str, b: &str) -> String {
     format!("{a} {b}")
 }
-pub enum Loaded {
-    Tempos(Option<HashMap<String, Tempo>>),
-    Grid(String, Option<Grid>),
-}
 pub(crate) enum MixAction {
     Close,
     Panel(Pane),
@@ -31,7 +26,6 @@ pub(crate) enum MixAction {
     FullScreen,
     /// Another theme, for the other version of the interface.
     UseTheme(String),
-    Switch(String, Box<[Track; 2]>),
     Toggle(String),
     Shuffle,
     ShuffleList(String, String, Vec<Track>, usize),
@@ -200,10 +194,7 @@ impl Editor {
 }
 pub struct Mixer {
     pub(crate) tempos: HashMap<String, Tempo>,
-    /// What tempos were asked for, by list and length.
-    asked: HashSet<(String, usize)>,
     pub(crate) grids: HashMap<String, Option<Arc<Grid>>>,
-    pub(crate) retry: Option<Instant>,
     /// Context, both songs and the transition the player knows about.
     pub sent: Option<(String, [String; 2], Blend)>,
     pub(crate) editor: Option<Editor>,
@@ -211,14 +202,10 @@ pub struct Mixer {
     pub(crate) panel_width: Option<f32>,
     /// Wakes the app while there is something to plan, see [`App::woken`].
     ticking: Option<tokio::task::JoinHandle<()>>,
-    /// A channel of its own, because a minimized window reads no other events.
-    pub(crate) tx: mpsc::Sender<Loaded>,
-    pub(crate) rx: mpsc::Receiver<Loaded>,
 }
 impl Default for Mixer {
     fn default() -> Self {
-        let (tx, rx) = mpsc::channel();
-        Self { tempos: HashMap::new(), asked: HashSet::new(), grids: HashMap::new(), retry: None, sent: None, editor: None, confirm: None, panel_width: None, ticking: None, tx, rx }
+        Self { tempos: HashMap::new(), grids: HashMap::new(), sent: None, editor: None, confirm: None, panel_width: None, ticking: None }
     }
 }
 impl Drop for Mixer {
@@ -342,23 +329,11 @@ impl Desk {
     pub(crate) fn editing_pair(&self, list: &str, a: &str, b: &str) -> bool {
         self.mixer.editor.as_ref().is_some_and(|e| e.closing.is_none() && e.list == list && e.songs[0].uri == a && e.songs[1].uri == b)
     }
-    /// Asks once for the tempos of the `len` songs of `list`, and again some time after a failure.
-    pub fn want_tempos<'a>(&mut self, list: &str, len: usize, uris: impl Iterator<Item = &'a str>) {
-        let m = &mut self.mixer;
-        if m.asked.iter().any(|(l, n)| l == list && *n == len) || m.retry.is_some_and(|at| at.elapsed() < RETRY) {
-            return;
-        }
-        m.asked.insert((list.into(), len));
-        let missing: HashSet<&str> = uris.filter(|u| u.starts_with("ym:track:") && !m.tempos.contains_key(*u)).collect();
-        if !missing.is_empty() {
-            self.jobs.tempos(missing.into_iter().map(String::from).collect(), m.tx.clone())
-        }
-    }
     pub(crate) fn grid(&mut self, uri: &str) -> Option<Arc<Grid>> {
         if let Some(grid) = self.mixer.grids.get(uri) {
             return grid.clone();
         }
-        if !uri.starts_with("ym:track:") || self.mixer.retry.is_some_and(|at| at.elapsed() < RETRY) {
+        if !uri.starts_with("ym:track:") {
             return None;
         }
         let m = &mut self.mixer;
@@ -402,27 +377,8 @@ impl Desk {
     /// Tells the player how the current song goes over into the next. Also runs while the window
     /// is minimized.
     pub fn mix_tick(&mut self) {
-        while let Ok(loaded) = self.mixer.rx.try_recv() {
-            let m = &mut self.mixer;
-            match loaded {
-                Loaded::Tempos(Some(all)) => m.tempos.extend(all),
-                Loaded::Tempos(None) => {
-                    m.asked.clear();
-                    m.retry = Some(Instant::now())
-                }
-                Loaded::Grid(uri, Some(grid)) => {
-                    m.grids.insert(uri, Some(Arc::new(grid)));
-                }
-                Loaded::Grid(uri, None) => {
-                    m.grids.remove(&uri);
-                    m.retry = Some(Instant::now())
-                }
-            }
-        }
         // Keep the pair open in the editor ready, even when it is not next in playback.
         if let Some([a, b]) = self.mixer.editor.as_ref().filter(|e| e.closing.is_none()).map(|e| [e.songs[0].uri.clone(), e.songs[1].uri.clone()]) {
-            let key = format!("pair:{a}:{b}");
-            self.want_tempos(&key, 2, [a.as_str(), b.as_str()].into_iter());
             let _ = self.grid(&a);
             let _ = self.grid(&b);
         }
@@ -433,10 +389,6 @@ impl Desk {
         let next = next_in_mix(&audio).filter(|_| !whole).filter(|(a, b)| mixed && mixable(a) && mixable(b));
         let context = &audio.context_uri;
         let blend = next.and_then(|(a, b)| {
-            if self.tempo(&a.uri).is_none() || self.tempo(&b.uri).is_none() {
-                let ahead = audio.upcoming.iter().map(|i| i.track.uri.as_str());
-                self.want_tempos(&a.uri, audio.upcoming.len(), ahead.chain([a.uri.as_str()]))
-            }
             Some(([a.uri.clone(), b.uri.clone()], self.blend(context, [a, b])?))
         });
         let known = self.mixer.sent.as_ref().map(|s| (&s.0, &s.1, &s.2));
@@ -532,7 +484,7 @@ impl Desk {
                         self.go(Route::Search(String::new()))
                     }
                     1 => self.request_mix_action(MixAction::Toggle(l.uri.clone()), ui.ctx),
-                    _ => self.popup(ui.ctx, menus::Menu::Edit { uri: l.uri.clone(), name: l.title.clone(), desc: l.description.clone(), folder: false }),
+                    _ => self.popup(ui.ctx, menus::Menu::Edit { uri: l.uri.clone(), name: l.title.clone() }),
                 }
             }
             x += w + 8.
@@ -646,7 +598,7 @@ fn a_mix_goes_on_into_autoplay() {
 #[test]
 fn a_transition_is_named_by_what_it_does() {
     assert_eq!(transition_name(None), "Auto");
-    let t = Preset::Fade.transition();
+    let t = imusic_core::mix::Preset::Fade.transition();
     assert_eq!(transition_name(Some(&t)), "Fade");
     let mut t = t;
     t.preset = None;

@@ -87,7 +87,6 @@ impl Desk {
         } else if self.v.search_history_open || self.v.suggest_open {
             (self.v.search_history_open, self.v.suggest_open) = (false, false);
             ctx.set_focus(None)
-        } else if self.stop_renaming(ctx) {
         } else if self.v.library_typing {
             self.search_library(ctx, false)
         } else if self.v.searching || !self.v.query.is_empty() && !self.v.expanded {
@@ -760,7 +759,7 @@ impl Desk {
                 body.expand(42.)
             } else if matches!(&self.route, Route::Search(q) if !q.is_empty()) {
                 // Only the results of a search leave a margin on the page.
-                body.expand2(vec2(ym::SIDE, 0.))
+                body.expand2(vec2(spotify::SIDE, 0.))
             } else {
                 body
             };
@@ -898,8 +897,7 @@ impl Desk {
         // cover that page. It comes with a click.
         let asked = if css::apple() { r.focused && ui.ctx.input.pressed && ui.ctx.input.pointer.is_some_and(|p| r.rect.contains(p)) } else { r.focused && !had };
         if asked && self.v.query.trim().is_empty() {
-            self.v.search_history_open = true;
-            self.refresh_history(ui.ctx.time, false)
+            self.v.search_history_open = true
         }
         let typed = self.v.query.trim().to_owned();
         if r.changed {
@@ -1041,7 +1039,7 @@ impl Desk {
         }
         let typed = if hints { self.v.suggestions.query.clone() } else { String::new() };
         let pick = self.v.suggest_pick.filter(|_| hints);
-        let loading = self.v.history_loading;
+        let loading = false;
         let (mut word, mut thing, mut gone, mut clear) = (None, None, None, false);
         // What is typed already stands out from the rest.
         let split = |ui: &mut Ui, a: Rect, s: &str| -> f32 {
@@ -1193,7 +1191,7 @@ impl Desk {
         let open = self.v.search_history_open;
         let mark = ctx.focus_mark();
         let mut rows: Vec<Id> = Vec::new();
-        let loading = self.v.history_loading;
+        let loading = false;
         let (mut gone, mut clear, mut browse) = (None, false, false);
         let mut opened: Option<(RecentItem, Rect)> = None;
         Panel::new("recent-searches", panel).material(ctx.theme.thick.over_text()).presence(t).order(Order::Window).padding(12.).corner(self.look.radius).show(ctx, |ui| {

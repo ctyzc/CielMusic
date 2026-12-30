@@ -141,32 +141,6 @@ pub struct GenrePage {
     pub cut: bool,
 }
 impl GenrePage {
-    /// The page tells its shelves apart by their names. One without a name gets that of the page, and
-    /// those with the same become one.
-    fn name_shelves(&mut self) {
-        let mut out: Vec<GenreSection> = Vec::with_capacity(self.sections.len());
-        for mut s in std::mem::take(&mut self.sections) {
-            let mut seen = std::collections::HashSet::new();
-            s.tiles.retain(|t| seen.insert(t.uri.clone()));
-            if s.whole || s.related || !s.tiles.is_empty() {
-                out.push(s);
-                continue;
-            }
-            if s.shelf.title.is_empty() {
-                s.shelf.title = self.title.clone()
-            }
-            match out.iter_mut().find(|o| !o.whole && !o.related && o.tiles.is_empty() && o.shelf.title == s.shelf.title) {
-                Some(same) => {
-                    same.shelf.cards.extend(s.shelf.cards);
-                    // Neither of the two addresses has all of them.
-                    same.shelf.uri.clear();
-                    same.shelf.total = same.shelf.cards.len()
-                }
-                None => out.push(s),
-            }
-        }
-        self.sections = out
-    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -587,14 +561,9 @@ pub enum LibraryKind {
     #[default]
     Other,
     LikedSongs,
-    YourEpisodes,
     Playlist,
     Artist,
     Album,
-    Show,
-    Audiobook,
-    Episode,
-    Folder,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -607,10 +576,10 @@ pub struct LibraryItem {
     pub color: Option<u32>,
     pub pinned: bool,
     pub count: Option<u64>,
-    /// When it was saved and last played, in ISO 8601. Empty when Spotify does not tell.
+    /// When it was saved and last played, in ISO 8601. Empty when nobody tells.
     pub added_at: String,
     pub played_at: String,
-    /// When an album came out, if Spotify tells.
+    /// When an album came out, if that is known.
     pub year: Option<u32>,
 }
 

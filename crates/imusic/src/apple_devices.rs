@@ -1,10 +1,8 @@
 //! How the devices look in the Music version: every one on a plate of its own, and the one that is picked
 //! goes to the top over the others. What they do is in `devices.rs`.
 use super::*;
-use devices::icon_of;
 
-/// Height of a device, and of an output.
-pub const DEVICE: f32 = 58.;
+/// Height of an output.
 const OUTPUT: f32 = 54.;
 
 /// What a device or an output stands on. It gets as light as the one that is picked while the pointer is

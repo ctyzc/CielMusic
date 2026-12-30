@@ -30,10 +30,6 @@ fn a_suggestion_leaves_its_list_to_open_again() {
     assert_eq!(left_at(&a, &song("a")), ("a".into(), 0));
 }
 
-fn same_folder(a: &str, b: &str) -> bool {
-    if cfg!(any(windows, target_os = "macos")) { a.eq_ignore_ascii_case(b) } else { a == b }
-}
-
 fn history_label(item: &RecentItem) -> Option<(String, String)> {
     (item.kind == EntityKind::Track).then(|| {
         (
@@ -233,7 +229,6 @@ impl Desk {
             user: account.clone(),
             tx,
             limit: Arc::new(tokio::sync::Semaphore::new(6)),
-            tracks: Default::default(),
         };
         let cache = AudioCache::new(
             AudioCache::default_dir().dir(),
@@ -1088,10 +1083,8 @@ impl Desk {
         // By place, not by song: a list may have the same one twice.
         let start = ts.iter().take(idx).filter(|t| !self.track_blocked(t)).count().min(tracks.len() - 1);
         self.expect_start(label, uri, &tracks[start]);
-        let first = tracks[start].uri.clone();
         self.player
             .play_context(label.into(), uri.into(), tracks, start);
-        self.go_on_from(&first)
     }
     pub fn single(&mut self, t: &Track) {
         if self.track_blocked(t) {
@@ -1102,7 +1095,6 @@ impl Desk {
         self.v.restore = None;
         self.expect_start("Single", "", t);
         self.player.play_track(t.clone());
-        self.go_on_from(&t.uri)
     }
     pub fn choose_playlist_cover(&mut self, ctx: &mut Context, uri: &str) {
         if self.can_pick(ctx) {
@@ -1671,7 +1663,7 @@ fn window_title(track: Option<&Track>) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{iso, search_history, restore_for_account, same_folder, seek_target, window_title, RecentItem, Track, tr, user_data};
+    use super::{iso, search_history, restore_for_account, seek_target, window_title, RecentItem, Track, tr, user_data};
 
     #[test]
     fn the_window_title_names_the_song_and_artist_and_nothing_else() {
@@ -1687,12 +1679,6 @@ mod tests {
         let unnamed = Track { title: String::new(), artist_names: "satn".into(), ..track };
         assert_eq!(window_title(Some(&unnamed)), format!("{} - satn", tr("Untitled")));
         assert_eq!(window_title(None), user_data::OWN_NAME.unwrap_or(tr("I'Music")));
-    }
-
-    #[test]
-    fn folders_differ_by_case_only_where_the_system_says_so() {
-        assert!(same_folder("/home/me/Music", "/home/me/Music"));
-        assert_eq!(same_folder("/home/me/Music", "/home/me/music"), cfg!(any(windows, target_os = "macos")));
     }
 
     #[test]

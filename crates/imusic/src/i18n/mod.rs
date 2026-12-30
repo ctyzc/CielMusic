@@ -95,11 +95,6 @@ impl Language {
         self.info().name
     }
 
-    /// Between the whole part of a number and its fraction.
-    pub fn decimal(self) -> char {
-        if self.info().group == ',' { '.' } else { ',' }
-    }
-
     /// The locale that decides between the Chinese, Japanese and Korean forms of a character.
     pub fn glyphs(self) -> &'static str {
         match self {

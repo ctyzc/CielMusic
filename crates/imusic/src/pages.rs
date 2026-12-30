@@ -730,21 +730,6 @@ impl Desk {
         text(ui, sub(a, 0., 0., x + 1., a.height()), h.owner, size, weight, color);
         x
     }
-    /// The head of a page without songs: a cover and a name, in one of two `sizes`. Returns what is
-    /// next to the cover, its height, and where the lines under the name begin.
-    fn small_head(&mut self, ui: &mut Ui, cover: (&ImageSet, bool, Icon), kind: &str, title: &str, sizes: (f32, f32)) -> (Rect, f32, f32) {
-        if css::spotify() {
-            let below = 92.;
-            return (self.poster(ui, cover, kind, title, None, below), below, 0.);
-        }
-        let tight = ui.available_width() < TIGHT;
-        let (z, gap, size, line) = if tight { (TIGHT_HEAD, 16., sizes.1, 28.) } else { (HEAD, 24., sizes.0, 40.) };
-        let a = row(ui, z);
-        self.hero_cover(ui, sub(a, 0., 0., z, z), cover.0, cover.1, cover.2);
-        let b = Rect { min: vec2(a.left() + z + gap, a.top()), max: a.max };
-        self.head_title(ui, sub(b, 0., 0., b.width(), line), title, size, false);
-        (b, z, line)
-    }
     fn head_title(&mut self, ui: &mut Ui, a: Rect, title: &str, size: f32, verified: bool) {
         let name = sub(a, 0., 0., a.width() - if verified { 32. } else { 0. }, a.height());
         mark_heading(ui, name, title);
@@ -1140,7 +1125,7 @@ impl Desk {
         self.wave_card(ui);
         let cards: Vec<Card> = self.history_items().iter().map(wave::recent_card).collect();
         if cards.is_empty() {
-            return state_line(ui, tr("Type the name of a song, an artist, an album or a playlist, or paste a link."));
+            return wave::state_line(ui, tr("Type the name of a song, an artist, an album or a playlist, or paste a link."));
         }
         ui.space(8.);
         self.tile_grid(ui, "recent-searches", &cards, Some("Recent searches"));

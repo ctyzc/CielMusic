@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
-const RELEASES_API: &str = "https://api.github.com/repos/Davidonchik/imusic/releases/latest";
+const RELEASES_API: &str = "https://api.github.com/repos/ctyzc/imusic/releases/latest";
 const MAX_UPDATE_BYTES: u64 = 400 * 1024 * 1024;
 
 #[derive(Clone, Debug, serde::Deserialize)]
@@ -589,10 +589,15 @@ fn exec_quoted(path: &str) -> String {
     out + "\""
 }
 
+/// The names that Setup gives to files it could not replace.
+fn is_uuid(id: &str) -> bool {
+    id.len() == 36 && id.bytes().enumerate().all(|(n, b)| if matches!(n, 8 | 13 | 18 | 23) { b == b'-' } else { b.is_ascii_hexdigit() })
+}
+
 /// The desktop entry of the packages, or the user's own copy of it, starting the program at `exec`.
 #[cfg(any(target_os = "linux", test))]
 fn user_desktop(own: Option<&str>, exec: &str) -> String {
-    const PACKAGED: &str = include_str!("../../../packaging/linux/io.github.davidonchik.IMusic.desktop");
+    const PACKAGED: &str = include_str!("../../../packaging/linux/io.github.ctyzc.IMusic.desktop");
     let mut out = String::new();
     let mut main = false;
     for line in own.unwrap_or(PACKAGED).lines() {
@@ -702,7 +707,7 @@ fn prune_backups(exe: &Path) {
     let prefix = format!("{name}.");
     // The names given by the updater and by Setup. Copies made by hand are called otherwise.
     let ours = |id: &str| {
-        id.len() > 18 && id.bytes().all(|b| b.is_ascii_digit()) || uuid::Uuid::try_parse(id).is_ok()
+        id.len() > 18 && id.bytes().all(|b| b.is_ascii_digit()) || is_uuid(id)
     };
     let Ok(entries) = fs::read_dir(dir) else {
         return;
@@ -1700,7 +1705,7 @@ mod tests {
     fn the_desktop_entry_of_an_update_replaces_the_packaged_one() {
         let entry = user_desktop(None, "\"/home/me/IMusic\"");
         assert!(entry.starts_with("[Desktop Entry]\n") && entry.contains("\nExec=\"/home/me/IMusic\"\n"), "{entry}");
-        assert!(entry.contains("\nIcon=io.github.davidonchik.IMusic\n") && !entry.contains("Exec=I'Music"));
+        assert!(entry.contains("\nIcon=io.github.ctyzc.IMusic\n") && !entry.contains("Exec=I'Music"));
         let own = "[Desktop Entry]\nName=My music\nTryExec=IMusic\nExec=IMusic\nIcon=mine\n\n[Desktop Action Quit]\nExec=pkill IMusic\n";
         assert_eq!(user_desktop(Some(own), "new"), "[Desktop Entry]\nName=My music\nExec=new\nIcon=mine\n\n[Desktop Action Quit]\nExec=pkill IMusic\n");
 

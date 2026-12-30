@@ -459,7 +459,7 @@ impl Desk {
             ui.spacing = 0.;
             let w = ui.available_width();
             let a = row(ui, w);
-            self.now_art(ui, a);
+            self.now_cover(ui, a);
             if css::apple() {
                 // The buttons for the big player are above it and on the lyrics.
                 let name = song.album.as_ref().map_or(song.title.clone(), |al| al.name.clone());
@@ -695,7 +695,7 @@ impl Desk {
         if r.secondary_clicked || r.clicked() && on_menu(ui, b) {
             self.popup(ui.ctx, Menu::track(t.clone(), None))
         } else if r.clicked() {
-            self.play_next_up(ui.ctx, 0)
+            self.play_next_up(0)
         }
     }
 }
