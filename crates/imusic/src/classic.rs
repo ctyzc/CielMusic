@@ -411,7 +411,7 @@ impl Desk {
         }
         let r = self.create_button(ui, sub(b, w - end - size, 0., size, 36.), words);
         if r.hovered && !words {
-            tooltip(ui.ctx, r.id, r.rect, tr("Create playlist or folder"))
+            tooltip(ui.ctx, r.id, r.rect, tr("Create playlist"))
         }
         if end > 0. {
             let whole = self.route == Route::library();
@@ -474,14 +474,14 @@ impl Desk {
         let c = sub(a, a.width() * 0.5 - 18., 60., 36., 36.);
         let r = self.create_button(ui, c, false);
         if r.hovered {
-            beside(ui, r.id, c, tr("Create playlist or folder"))
+            beside(ui, r.id, c, tr("Create playlist"))
         }
         let shift = self.rail_download(ui, Rect { min: a.min + vec2(0., 104.), max: a.max });
         self.items(ui, Rect { min: vec2(a.left(), a.top() + 104. + shift), max: a.max }, true)
     }
     /// The plus that opens the menu for new playlists. It turns into a cross while that is open.
     fn create_button(&mut self, ui: &mut Ui, a: Rect, words: bool) -> Response {
-        let (r, h) = hit(ui, "create", a, if words { tr("Create") } else { tr("Create playlist or folder") });
+        let (r, h) = hit(ui, "create", a, if words { tr("Create") } else { tr("Create playlist") });
         let open = matches!(self.v.menu, Some(Menu::Create)) && !self.menu_leaves();
         let t = ui.ctx.animate_bool(r.id.with("open"), open, Tuning::SNAP);
         let b = a.shrink(press(ui, &r));
