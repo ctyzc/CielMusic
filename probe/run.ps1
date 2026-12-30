@@ -61,17 +61,17 @@ function Change {
   foreach ($l in @($menu, $desk, $script:pin)) { if ($l) { Link $l "$d\$c.ico"; Soft $l } }
   $c
 }
-function Try($name, $do) { $c = Change; Start-Sleep 2; Look "$name wants $c, before"; & $do $c; Start-Sleep 3; Look "$name wants $c, after" }
+function Attempt($name, $do) { $c = Change; Start-Sleep 2; Look "$name wants $c, before"; & $do $c; Start-Sleep 3; Look "$name wants $c, after" }
 function All($t) {
-  Try "$t nothing" { }
-  Try "$t assoc" { Assoc }
-  Try "$t image" { [N]::SHChangeNotify(0x8000, 3, [IntPtr]::Zero, [IntPtr]::Zero) }
-  Try "$t updatedir" { [N]::SHChangeNotify(0x1000, 0x1005, (Split-Path $menu), [IntPtr]::Zero) }
-  Try "$t delete+create" { [N]::SHChangeNotify(4, 0x1005, $menu, [IntPtr]::Zero); [N]::SHChangeNotify(2, 0x1005, $menu, [IntPtr]::Zero) }
-  Try "$t readd 0" { Tell 'readd|0' }
-  Try "$t readd 300" { Tell 'readd|300' }
-  Try "$t flip 0" { Tell 'flip|0' }
-  Try "$t flip 300" { Tell 'flip|300' }
+  Attempt "$t nothing" { }
+  Attempt "$t assoc" { Assoc }
+  Attempt "$t image" { [N]::SHChangeNotify(0x8000, 3, [IntPtr]::Zero, [IntPtr]::Zero) }
+  Attempt "$t updatedir" { [N]::SHChangeNotify(0x1000, 0x1005, (Split-Path $menu), [IntPtr]::Zero) }
+  Attempt "$t delete+create" { [N]::SHChangeNotify(4, 0x1005, $menu, [IntPtr]::Zero); [N]::SHChangeNotify(2, 0x1005, $menu, [IntPtr]::Zero) }
+  Attempt "$t readd 0" { Tell 'readd|0' }
+  Attempt "$t readd 300" { Tell 'readd|300' }
+  Attempt "$t flip 0" { Tell 'flip|0' }
+  Attempt "$t flip 300" { Tell 'flip|300' }
 }
 Link $menu "$d\red.ico"; Item $menu; Link $desk "$d\red.ico"; Item $desk; Start-Sleep 5
 $a = Start-Process $menu -PassThru; Start-Sleep 5; Look 'B start'
