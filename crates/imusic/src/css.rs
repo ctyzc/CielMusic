@@ -444,7 +444,8 @@ pub fn apply_to_context(ctx: &mut Context, default_accent: Color) {
     ctx.theme.accent = t.accent.unwrap_or(default_accent);
     // Without a graphics card the glass has no blur to take the colors of the window from.
     let (top, bottom) = (t.bg_top.unwrap_or(Color::hex(0x211c38)), t.bg_bottom.unwrap_or(Color::hex(0x090911)));
-    ctx.set_plain_glass(Color { a: 1., ..top.lerp(bottom, 0.35).lerp(Color::WHITE, 0.05) });
+    let tint = top.lerp(bottom, 0.5).lerp(ctx.theme.accent, 0.07);
+    ctx.set_plain_glass(Color { a: 1., ..tint.lerp(Color::WHITE, 0.03) });
     ctx.theme.control_corner = t.button_radius.map_or(Corner::Capsule, Corner::Radius);
     if let Some(tint) = t.glass_tint.or(t.glass_opacity) {
         ctx.theme.glass_tint = tint.clamp(0.0, 1.0);

@@ -1464,7 +1464,7 @@ impl Context {
     /// renderer and the drawing itself.
     pub(crate) fn forget_drawing(&mut self) {
         self.text.forget();
-        self.paint = Paint { software: self.paint.software, ppp: self.paint.ppp, ..Default::default() };
+        self.paint = Paint { software: self.paint.software, raster: self.paint.raster, ppp: self.paint.ppp, ..Default::default() };
         self.uploads = Vec::new();
         self.removed_images = Vec::new();
     }

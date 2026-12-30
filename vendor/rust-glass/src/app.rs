@@ -644,6 +644,7 @@ impl<A: App> Host<A> {
             .ok_or("the surface is not supported by the adapter")?;
         config.format = format;
         let cpu = cfg!(windows) && self.ctx.paint.software;
+        self.ctx.paint.raster = cpu;
         config.present_mode =
             if o.vsync { wgpu::PresentMode::AutoVsync } else { wgpu::PresentMode::AutoNoVsync };
         // With a third buffer the CPU prepares the next frame while the GPU finishes the current one, so

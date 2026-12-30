@@ -95,7 +95,7 @@ impl Headless {
     /// renders it.
     pub fn step(&mut self, app: &mut dyn App, dt: f64, events: &[Event]) {
         self.time += dt;
-        self.ctx.paint.software = self.raster.is_some();
+        (self.ctx.paint.software, self.ctx.paint.raster) = (self.raster.is_some(), self.raster.is_some());
         let ppp = self.ppp * app.zoom();
         let size = vec2(self.size.0 as f32, self.size.1 as f32) / ppp;
         let t0 = std::time::Instant::now();

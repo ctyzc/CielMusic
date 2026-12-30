@@ -2,7 +2,7 @@
 //! glyph atlas, then upload one finished frame instead of running DX12 shaders.
 use crate::{
     context::Context,
-    paint::{Cmd, LEANING, MaskInst, SOFT_IMAGE, ShapeInst},
+    paint::{Cmd, LEANING, MaskInst, PANE, SOFT_IMAGE, ShapeInst},
     text::SPRITE_ATLAS_SIZE,
 };
 use std::collections::HashMap;
@@ -184,7 +184,7 @@ impl Raster {
             share(&mut pixels, w, &all, |band, part| {
                 clear(band, w, part, bgra(d.clear));
                 for i in &items[..still] {
-                    paint(band, w, part[1], part, i, &d.masks)
+                    paint(band, w, part[1], part, i, &d.masks, None)
                 }
             });
             self.background = Some(Background { key: behind, pixels })
@@ -202,7 +202,7 @@ impl Raster {
                 None => clear(band, w, part, bgra(d.clear)),
             }
             for i in &items[still..] {
-                paint(band, w, part[1], part, i, &d.masks)
+                paint(band, w, part[1], part, i, &d.masks, behind.map(|b| &b.pixels[..]))
             }
         });
         (&self.frame, together(parts))
@@ -388,8 +388,9 @@ fn even_image(span: &mut [[u8; 4]], s: &ShapeInst, tex: &Texture, x: usize, iw: 
         }
     }
 }
-/// Draws what `part` shows of a shape. `dst` are the lines of the picture from `top` on.
-fn paint(dst: &mut [u8], w: usize, top: usize, part: Part, item: &Item, masks: &[MaskInst]) {
+/// Draws what `part` shows of a shape. `dst` are the lines of the picture from `top` on, and `behind`
+/// is all of what lies behind everything.
+fn paint(dst: &mut [u8], w: usize, top: usize, part: Part, item: &Item, masks: &[MaskInst], behind: Option<&[u8]>) {
     let (s, texture) = (item.shape, item.texture);
     let [l, t, r, b] = s.rect;
     let (sin, cos) = s.turn.sin_cos();
@@ -405,9 +406,18 @@ fn paint(dst: &mut [u8], w: usize, top: usize, part: Part, item: &Item, masks: &
     let base = bgra(s.color);
     // Most of a large shape is the same everywhere, and only its edge has to be worked out.
     let plain = s.turn == 0. && match s.kind {
-        0 => true,
+        0 | PANE => true,
         3 => texture.is_some_and(|t| t.w > 0 && t.h > 0),
         _ => false,
+    };
+    let glass = |x: usize, y: usize| match behind {
+        Some(b) if s.kind == PANE => {
+            let (at, tint) = ((y * w + x) * 4, (s.color2[3] * 256.) as u32);
+            let mut c = [b[at], b[at + 1], b[at + 2], 255];
+            blend(&mut c, base, tint);
+            c
+        }
+        _ => base,
     };
     let hollow = s.kind == 0 && s.stroke > 0.;
     let inset = if hollow { s.stroke + 1. } else { 0.5 + 2.9 * s.soft };
@@ -434,6 +444,11 @@ fn paint(dst: &mut [u8], w: usize, top: usize, part: Part, item: &Item, masks: &
             let span = row[(even.0 - x0) * 4..(even.1 - x0) * 4].as_chunks_mut::<4>().0;
             if let (3, Some(tex)) = (s.kind, texture) {
                 even_image(span, s, tex, even.0, iw, v)
+            } else if s.kind == PANE {
+                let alpha = if s.color[3] >= 0.999 { 256 } else { (s.color[3].max(0.) * 256.) as u32 };
+                for (i, p) in span.iter_mut().enumerate() {
+                    blend(p, glass(even.0 + i, j), alpha)
+                }
             } else if s.color != s.color2 && s.uv[..2] != [0.; 2] {
                 for (i, p) in span.iter_mut().enumerate() {
                     let u = ((even.0 + i) as f32 + 0.5 - l) * iw;
@@ -547,6 +562,7 @@ fn paint(dst: &mut [u8], w: usize, top: usize, part: Part, item: &Item, masks: &
                     );
                 }
                 _ => {
+                    c = glass(x0 + i, j);
                     let d = distance(s.rect, s.radius, x, y);
                     a *= if s.stroke > 0. {
                         edge((d + s.stroke * 0.5).abs() - s.stroke * 0.5)
@@ -561,7 +577,7 @@ fn paint(dst: &mut [u8], w: usize, top: usize, part: Part, item: &Item, masks: &
             if a <= 0. {
                 continue;
             }
-            if mix > 0. && s.color != s.color2 {
+            if mix > 0. && s.color != s.color2 && s.kind != PANE {
                 let m = std::array::from_fn(|k| s.color[k] + mix * (s.color2[k] - s.color[k]));
                 c = bgra(m);
                 a *= m[3];
@@ -592,7 +608,7 @@ mod tests {
     /// Paints `s` on black and returns the rows of the picture in BGRA.
     fn painted(w: usize, h: usize, s: ShapeInst, texture: Option<&Texture>) -> Vec<Vec<[u8; 4]>> {
         let mut px = vec![0; w * h * 4];
-        paint(&mut px, w, 0, [0, 0, w, h], &Item { shape: &s, texture, bounds: bounds(&s, w, h) }, &[]);
+        paint(&mut px, w, 0, [0, 0, w, h], &Item { shape: &s, texture, bounds: bounds(&s, w, h) }, &[], None);
         let row = |r: &[u8]| r.chunks_exact(4).map(|p| [p[0], p[1], p[2], p[3]]).collect();
         px.chunks_exact(w * 4).map(row).collect()
     }
@@ -641,6 +657,33 @@ mod tests {
     }
 
     #[test]
+    fn a_pane_shows_the_window_behind_it_without_the_words_between() {
+        use crate::{geometry::rect, prelude::*};
+        let mut ctx = Context::new();
+        (ctx.paint.software, ctx.paint.raster) = (true, true);
+        ctx.set_plain_glass(Color::hex(0x202020));
+        let mut middle = |words: bool, wall: Color| {
+            ctx.begin_frame(vec2(200., 100.), 1., 0., &[]);
+            let (all, material) = (ctx.screen, Material { tint: None, ..ctx.theme.regular });
+            let mut p = ctx.background();
+            p.fill(all, 0., wall);
+            if words {
+                p.fill(rect(90., 40., 20., 20.), 0., Color::WHITE)
+            }
+            p.glass(&Glass::new(rect(20., 10., 160., 80.), 10., material));
+            ctx.end_frame();
+            let mut raster = Raster::default();
+            raster.upload(&mut ctx);
+            let pixels = raster.draw(&ctx, 200, 100).0;
+            pixels.as_chunks::<4>().0[50 * 200 + 100]
+        };
+        let (red, blue) = (Color::hex(0xc00000), Color::hex(0x0000c0));
+        assert_eq!(middle(true, red), middle(false, red));
+        let (r, b) = (middle(false, red), middle(false, blue));
+        assert!(r[2] > r[0] + 40 && b[0] > b[2] + 40, "{r:?} {b:?}");
+    }
+
+    #[test]
     fn a_lit_glyph_changes_color_from_left_to_right() {
         let mut s = shape(1, [0., 0., 8., 8.]);
         (s.color, s.color2, s.radius) = ([0., 0., 1., 1.], [1., 0., 0., 1.], [4., 1.]);
@@ -680,7 +723,7 @@ mod tests {
         (s.rect, s.clip, s.uv) = ([0., 0., 4., 4.], [0., 0., 4., 4.], [0., 0., 1., 1.]);
         (s.color, s.color2, s.kind) = ([1.; 4], [0.1, 0.1, 1000., 0.3], LEANING);
         let mut pixels = vec![0; 4 * 4 * 4];
-        paint(&mut pixels, 4, 0, [0, 0, 4, 4], &Item { shape: &s, texture: Some(&red), bounds: bounds(&s, 4, 4) }, &[]);
+        paint(&mut pixels, 4, 0, [0, 0, 4, 4], &Item { shape: &s, texture: Some(&red), bounds: bounds(&s, 4, 4) }, &[], None);
         // Blue comes first here.
         assert!(pixels.chunks(4).all(|p| p == [0, 0, 255, 255]), "{pixels:?}");
     }

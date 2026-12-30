@@ -7544,11 +7544,20 @@ async fn color_themes_change_all_of_liquid_glass() {
     w.go(Route::Themes).await;
     // The listener had the music there before.
     w.desk().extra.set_theme_setting("background", Some("From the music".into()));
+    w.wait().await;
+    w.save("colors-none");
     let mut seen: Vec<(&str, [[u8; 3]; 2])> = Vec::new();
     for id in ["everforest", "true-black", "ember", "deep-sea", "sakura", "nord"] {
         w.app.0.use_theme_named(&mut w.host.ctx, id);
         w.wait().await;
         w.save(&format!("colors-{id}"));
+        w.go(Route::home()).await;
+        w.save(&format!("colors-{id}-home"));
+        w.app.0.popup(&mut w.host.ctx, menus::Menu::Create);
+        w.wait().await;
+        w.save(&format!("colors-{id}-menu"));
+        w.desk().v.menu = None;
+        w.go(Route::Themes).await;
         let (px, wide) = (w.host.pixels(), NORMAL.0 as usize);
         // Of the window between the panels, and of the glass of the library.
         let at = |x: usize, y: usize| { let p = (y * wide + x) * 4; [px[p], px[p + 1], px[p + 2]] };

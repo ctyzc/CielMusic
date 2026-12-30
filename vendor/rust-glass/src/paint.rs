@@ -112,6 +112,9 @@ const NV12: u32 = 7;
 const WAVES: u32 = 8;
 pub(crate) const LEANING: u32 = 9;
 pub(crate) const SOFT_IMAGE: u32 = 10;
+/// Glass without a blur: what lies behind the whole window, mixed with `color` as far as `color2[3]`
+/// says. Only the raster knows it.
+pub(crate) const PANE: u32 = 11;
 const ARC: u32 = 4;
 const LINE: u32 = 5;
 
@@ -191,6 +194,8 @@ pub(crate) struct Paint {
     pub software: bool,
     /// See [`Context::set_plain_glass`](crate::Context::set_plain_glass).
     pub plain_glass: Option<Color>,
+    /// The raster draws, which knows [`PANE`].
+    pub raster: bool,
     pub increase_contrast: bool,
     /// See [`Context::set_negative`](crate::Context::set_negative).
     pub negative: bool,
@@ -870,9 +875,20 @@ impl Painter<'_> {
             for sh in &g.shapes {
                 let lens = m.glass_tint_response < 0.1 || m.blur <= 0.01;
                 let opacity = if lens { 0.10 } else if self.paint.reduce_transparency { 1.0 } else { 0.90 };
-                let tint = sh.tint.or(m.tint).unwrap_or(base.alpha(opacity));
+                let tint = sh.tint.or(m.tint);
                 let there = g.presence * g.opacity;
-                self.fill(sh.rect, sh.corner, tint.fade(there));
+                if tint.is_none() && !lens && self.paint.raster && !self.paint.reduce_transparency {
+                    // Words that scroll below would show through, so the glass shows the window without them.
+                    let mut s = self.base(sh.rect, base.alpha(there));
+                    self.round(&mut s, sh.rect, sh.corner);
+                    s.kind = PANE;
+                    s.color2[3] = 0.5;
+                    self.push(s, ANY_IMAGE);
+                    self.gradient(sh.rect, sh.corner, Color::white(0.07 * there), Color::white(0.015 * there), vec2(0.0, 1.0));
+                    self.stroke(sh.rect, sh.corner, 1.0, Color::white(0.16 * there));
+                    continue;
+                }
+                self.fill(sh.rect, sh.corner, tint.unwrap_or(base.alpha(opacity)).fade(there));
                 self.stroke(sh.rect, sh.corner, 1.0, Color::white(0.25 * there));
             }
             return;
