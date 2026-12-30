@@ -7534,3 +7534,31 @@ async fn every_entry_of_a_menu_has_a_symbol_of_its_own() {
         }
     }
 }
+
+/// Every color theme changes the window, its glass and its buttons, also without a song.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs IMUSIC_FIXTURE and a GPU"]
+async fn color_themes_change_all_of_liquid_glass() {
+    let mut w = Walk::new(NORMAL).await;
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Glass);
+    w.go(Route::Themes).await;
+    // The listener had the music there before.
+    w.desk().extra.set_theme_setting("background", Some("From the music".into()));
+    let mut seen: Vec<(&str, [[u8; 3]; 2])> = Vec::new();
+    for id in ["everforest", "true-black", "ember", "deep-sea", "sakura", "nord"] {
+        w.app.0.use_theme_named(&mut w.host.ctx, id);
+        w.wait().await;
+        w.save(&format!("colors-{id}"));
+        let (px, wide) = (w.host.pixels(), NORMAL.0 as usize);
+        // Of the window between the panels, and of the glass of the library.
+        let at = |x: usize, y: usize| { let p = (y * wide + x) * 4; [px[p], px[p + 1], px[p + 2]] };
+        let now = [at(wide - 6, 500), at(24, 700)];
+        for (other, was) in &seen {
+            for (a, b) in now.iter().zip(was) {
+                let off: u32 = a.iter().zip(b).map(|(a, b)| a.abs_diff(*b) as u32).sum();
+                assert!(off > 5, "{id} looks like {other}: {now:?} {was:?}")
+            }
+        }
+        seen.push((id, now))
+    }
+}

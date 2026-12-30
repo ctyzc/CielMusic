@@ -189,6 +189,8 @@ pub(crate) struct Paint {
     pub reduce_transparency: bool,
     pub flat: Option<Color>,
     pub software: bool,
+    /// See [`Context::set_plain_glass`](crate::Context::set_plain_glass).
+    pub plain_glass: Option<Color>,
     pub increase_contrast: bool,
     /// See [`Context::set_negative`](crate::Context::set_negative).
     pub negative: bool,
@@ -863,10 +865,11 @@ impl Painter<'_> {
         // WARP executes the blur pyramid and refraction on CPU. Keep the
         // original geometry, clipping, theme and input with a single tint pass.
         if self.paint.software {
-            let base = Color::hex(0xf3f7ff).lerp(Color::hex(0x121e3a),g.darkness);
+            let dark = self.paint.plain_glass.unwrap_or(Color::hex(0x121e3a));
+            let base = Color::hex(0xf3f7ff).lerp(dark, g.darkness);
             for sh in &g.shapes {
                 let lens = m.glass_tint_response < 0.1 || m.blur <= 0.01;
-                let opacity = if lens { 0.10 } else if self.paint.reduce_transparency { 1.0 } else { 0.80 };
+                let opacity = if lens { 0.10 } else if self.paint.reduce_transparency { 1.0 } else { 0.90 };
                 let tint = sh.tint.or(m.tint).unwrap_or(base.alpha(opacity));
                 let there = g.presence * g.opacity;
                 self.fill(sh.rect, sh.corner, tint.fade(there));
