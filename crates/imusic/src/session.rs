@@ -576,7 +576,7 @@ impl Desk {
         if matches!(transition, Transition::Reveal) {
             self.v.entered = -1.;
         }
-        if let Some(index) = sidebar_index(&r) {
+        if let Some(index) = self.side_place(&r) {
             self.v.side_index = index;
         }
         if r == Route::Settings {
@@ -688,7 +688,7 @@ impl Desk {
             return;
         }
         let old = self.v.side_index;
-        let target = sidebar_index(&r);
+        let target = self.side_place(&r);
         if let Some(index) = target {
             self.v.side_index = index;
         }
@@ -724,7 +724,7 @@ impl Desk {
             return;
         }
         let old = self.v.side_index;
-        let target = sidebar_index(&r);
+        let target = self.side_place(&r);
         if let Some(index) = target {
             self.v.side_index = index;
         }

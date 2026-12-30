@@ -1053,5 +1053,6 @@
   "Menu": "Меню",
   "Choose": "Выбрать",
   "Customize panel": "Настроить панель",
-  "What the panel on the left shows, open and folded. A right click on the panel opens the same list.": "Что показывает панель слева, раскрытая и сложенная. Правая кнопка мыши на самой панели открывает тот же список."
+  "What the panel on the left shows, open and folded. A right click on the panel opens the same list. Drag the buttons there to change their order.": "Что показывает панель слева, раскрытая и сложенная. Правая кнопка мыши на самой панели открывает тот же список. Порядок кнопок меняется перетаскиванием.",
+  "Usual order": "Обычный порядок"
 }
