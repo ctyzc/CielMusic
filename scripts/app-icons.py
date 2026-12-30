@@ -17,7 +17,7 @@ from PIL.PngImagePlugin import PngInfo
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 # The body from top to bottom, and the letter from its arch to its tail.
 LOOKS = {
-    "glass": (("#4a48f0", "#8a1fb0"), "#ffffff", "#ffb08a"),
+    "ciel": (("#d2d2d6", "#a9a9ae"), "#0c0c0d", "#0c0c0d"),
     "dark": (("#343436", "#141416"), "#f4f2ff", "#ff8f6b"),
     "silver": (("#a3a3a8", "#77777c"), "#ffffff", "#ffffff"),
     "graphite": (("#4c4c4e", "#2a2a2c"), "#ffffff", "#b9b9bd"),
@@ -93,10 +93,10 @@ def ico(images):
 
 for look in LOOKS:
     # The usual one is where the packages take it from.
-    usual = look == "glass"
+    usual = look == "ciel"
     (ASSETS / ("cielmusic_logo_512.png" if usual else f"icons/{look}.png")).write_bytes(png(draw(look, 512)))
     (ASSETS / ("cielmusic.ico" if usual else f"icons/{look}.ico")).write_bytes(ico([draw(look, n) for n in SIZES]))
-(ASSETS / "logo.svg").write_text(svg("glass", 512))
+(ASSETS / "logo.svg").write_text(svg("ciel", 512))
 
 # The whole logo for the pages of the app, white, to be tinted there. Twice as large as it is shown.
 (width, height), _, _ = outline("ciel")
