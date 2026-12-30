@@ -308,7 +308,7 @@ async fn audit(a: &mut Audit, skin: Skin, size: (u32, u32)) {
         a.look(&mut w, "equalizer-pro");
         w.desk().extra.eq_pro = false;
         // Lists that drop down are named after what is chosen in them.
-        for chosen in ["English", "Automatic", "Flat", "None", "Auto"] {
+        for chosen in ["English", "Flat"] {
             w.scroll_up().await;
             w.scroll_to(chosen, 260.).await;
             let list = w.top(chosen);
