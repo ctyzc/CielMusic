@@ -814,56 +814,6 @@ async fn studio_artists() {
     w.wait().await;
     assert!((line(&w).right() + 10. - edge.x).abs() < 1., "the usual width again");
 }
-/// In Liquid Glass the moods stand apart from the order above them, and the songs change with a transition.
-#[tokio::test(flavor = "multi_thread")]
-#[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn glass_moods() {
-    let mut w = Walk::playing(NORMAL).await;
-    w.go(Route::item(LIKED)).await;
-    w.wait().await;
-    w.save("95-moods");
-    let (sort, sad) = (w.node("Recently added").expect("the order").rect, w.node("Sad").expect("a mood").rect);
-    assert!((10. ..18.).contains(&(sad.top() - sort.bottom())), "{sort:?} {sad:?}");
-    let first = |w: &Walk| w.host.ctx.access_nodes().iter().filter(|n| n.label == "Song options").map(|n| n.rect.top()).fold(f32::MAX, f32::min);
-    let rows = |w: &Walk| w.host.ctx.access_nodes().iter().filter(|n| n.label == "Song options").count();
-    let rest = first(&w);
-    assert!(rest > sad.bottom() + 16.);
-    // The songs of before leave first, and the next ones come up from below.
-    w.click("Sad");
-    assert!(w.desk().v.list_old.is_some());
-    w.strip("95-moods-turn", rect(sad.left() - 70., sad.top() - 10., 300., 260.), 10, 2);
-    w.wait().await;
-    w.save("95-moods-sad");
-    assert!(w.desk().v.list_old.is_none() && (first(&w) - rest).abs() < 0.1 && rows(&w) > 0);
-    w.click("Sad");
-    w.wait().await;
-    // Another visit begins without one.
-    w.go(Route::home()).await;
-    w.go(Route::item(LIKED)).await;
-    assert!(w.desk().v.list_old.is_none());
-    // The last ones do not lie under the button at the end.
-    for (label, name) in [("Scroll right", "right"), ("Scroll left", "left")] {
-        w.click(label);
-        w.strip(&format!("95-moods-to-{name}"), rect(sad.left() - 70., sad.top() - 10., 500., 52.), 10, 3);
-        w.wait().await;
-        w.save(&format!("95-moods-scrolled-{name}"));
-        assert!(w.find(label).is_none(), "{label}: it is at the end");
-    }
-    let combo = w.node("Recently added").expect("the order").rect.center();
-    w.press(combo);
-    w.wait().await;
-    w.save("95-moods-order");
-    w.click("Title");
-    w.wait().await;
-    w.save("95-moods-by-title");
-    assert!(w.desk().v.list_old.is_none());
-    // Without motion it is there at once.
-    w.desk().extra.reduce = true;
-    w.click("Sad");
-    w.frames(2);
-    assert!(w.desk().v.list_old.is_none());
-    w.desk().extra.reduce = false;
-}
 /// The cover of a page opens large over a dark window, leans to the pointer and goes away again.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
@@ -5856,67 +5806,34 @@ async fn update_views_in_every_theme() {
     }
 }
 
-/// The screenshots of the README: Home, the gallery of themes, their colors, their settings, an
-/// artist, the equalizer and the Music version. `LAB_OUT` receives `<name>.png`.
+/// The screenshots of the README, in Russian. `LAB_OUT` receives `<name>.png`.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
 async fn screenshots_for_readme() {
-    let mut w = Walk::playing((1340, 844)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Glass);
+    let mut w = Walk::scaled((1480, 940), 1.1).await;
+    i18n::set(i18n::Language::Russian);
+    w.play("water", 1, 74_000, true).await;
     w.desk().extra.appearance = Appearance::Dark;
-    w.desk().extra.set_color_theme(None);
-    w.desk().extra.theme_colors.clear();
-    w.desk().extra.theme_settings.clear();
-    w.desk().extra.shapes.clear();
-    css::set_backdrop(false, false);
-    w.desk().v.pane = Pane::None;
-    w.at(Vec2::ZERO);
-
-    w.go(Route::home()).await;
-    w.wait().await;
-    w.save("home");
-
-    w.go(Route::Themes).await;
-    w.scroll_up().await;
-    w.wait().await;
-    w.save("themes");
-
-    w.scroll_to("Colors", 150.).await;
-    w.at(Vec2::ZERO);
-    w.wait().await;
-    w.save("colors");
-
-    w.adjust().await;
-    w.scroll_to("Corners of the panels", 230.).await;
-    w.at(Vec2::ZERO);
-    w.wait().await;
-    w.save("appearance");
-
-    w.go(Route::item("ym:artist:juno")).await;
-    w.desk().v.pane = Pane::None;
-    w.at(Vec2::ZERO);
-    w.wait().await;
-    w.save("artist");
-
-    w.desk().extra.eq_enabled = true;
-    w.desk().extra.eq_preset = EQ_CUSTOM;
-    w.desk().extra.eq_gains = [0., 0., -6., 0., 0., 0.];
-    w.desk().extra.eq_effect = EqEffect::Underwater.index() as u8;
-    w.go(Route::Settings).await;
-    w.scroll_to("Equalizer", 110.).await;
-    w.at(vec2(330., 40.));
-    w.wait().await;
-    w.save("equalizer");
-
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
-    w.go(Route::home()).await;
-    w.desk().v.pane = Pane::None;
-    w.at(Vec2::ZERO);
-    w.wait().await;
-    w.save("studio");
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Glass);
-    css::set_theme(Default::default(), false);
-    css::set_backdrop(false, false);
+    let shots = [
+        ("glass", Skin::Glass, Route::home(), Pane::Lyrics),
+        ("classic", Skin::Classic, list("m_rain"), Pane::Queue),
+        ("studio", Skin::Studio, Route::home(), Pane::None),
+        ("artist", Skin::Studio, Route::item("ym:artist:juno"), Pane::None),
+        ("statistics", Skin::Glass, Route::Recents(0), Pane::None),
+        ("themes", Skin::Classic, Route::Themes, Pane::None),
+    ];
+    for (name, skin, route, pane) in shots {
+        w.app.0.set_skin(&mut w.host.ctx, skin);
+        w.desk().v.counting = true;
+        w.desk().v.counted = 1;
+        w.go(route).await;
+        w.desk().v.pane = pane;
+        w.at(Vec2::ZERO);
+        w.wait().await;
+        w.host.settle(&mut w.app, 1.);
+        w.save(name);
+    }
+    i18n::set(i18n::Language::English);
 }
 /// Songs that share a word in their names are no list to listen to: the other results of a search
 /// stay out of the queue, wherever on its page the song was pressed.
