@@ -37,9 +37,12 @@ pub enum Action {
     GlobalMute,
     GlobalSeekBack,
     GlobalSeekAhead,
+    GlobalLike,
+    GlobalDislike,
+    GlobalMini,
 }
 /// Every action with its name and its usual keys.
-const ACTIONS: [(Action, &str, &str); 28] = [
+const ACTIONS: [(Action, &str, &str); 31] = [
     (Action::Play, "Play or pause", "Space"),
     (Action::Previous, "Previous track", "Ctrl+Left"),
     (Action::Next, "Next track", "Ctrl+Right"),
@@ -68,6 +71,9 @@ const ACTIONS: [(Action, &str, &str); 28] = [
     (Action::GlobalMute, "Mute", ""),
     (Action::GlobalSeekBack, "5 seconds back", ""),
     (Action::GlobalSeekAhead, "5 seconds ahead", ""),
+    (Action::GlobalLike, "Like", "Ctrl+Alt+Shift+L"),
+    (Action::GlobalDislike, "Dislike", "Ctrl+Alt+Shift+D"),
+    (Action::GlobalMini, "Mini player", "Ctrl+Alt+Shift+M"),
 ];
 impl Action {
     /// Those for the window, or those for other windows.
@@ -315,6 +321,11 @@ impl Desk {
             Action::Louder | Action::GlobalLouder => self.set_volume_active((self.audio.volume + 0.05).min(1.)),
             Action::Quieter | Action::GlobalQuieter => self.set_volume_active((self.audio.volume - 0.05).max(0.)),
             Action::Mute | Action::GlobalMute => self.mute(),
+            Action::GlobalLike | Action::GlobalDislike => {
+                if let Some(t) = self.audio.now_playing.clone() {
+                    if action == Action::GlobalLike { self.like(ctx, &t) } else { self.dislike(ctx, &t) }
+                }
+            }
             Action::Shuffle => self.toggle_shuffle_active(),
             Action::Repeat => self.cycle_repeat_active(),
             Action::Lyrics if self.v.expanded => self.show_mode(if self.v.stage.mode == 1 { 0 } else { 1 }),
@@ -342,7 +353,7 @@ impl Desk {
                 ctx.close_popups();
                 self.full_screen()
             }
-            Action::MiniPlayer => self.v.mini_requested |= self.can_mini_player(),
+            Action::MiniPlayer | Action::GlobalMini => self.v.mini_requested |= self.can_mini_player(),
             Action::Larger => self.rescale(ctx, 1),
             Action::Smaller => self.rescale(ctx, -1),
             Action::UsualSize => self.rescale(ctx, 0),
@@ -551,7 +562,7 @@ mod tests {
     #[test]
     fn keys_for_other_windows_have_one_action_too() {
         let mut keys = Shortcuts::default();
-        assert_eq!(keys.global().len(), 5);
+        assert_eq!(keys.global().len(), 8);
         let s = Shortcut::parse("F11").unwrap();
         assert_eq!(keys.give(Action::GlobalMute, s), Some(Action::FullScreen), "they would not reach the window any more");
         assert_eq!((keys.action(s), keys.owner(s, true)), (None, Some(Action::GlobalMute)));
@@ -561,7 +572,7 @@ mod tests {
         let s = Shortcut::parse("Ctrl+Right").unwrap();
         assert_eq!(keys.give(Action::GlobalMute, s), Some(Action::Next));
         assert_eq!(keys.give(Action::GlobalPlay, s), Some(Action::GlobalMute));
-        assert!(keys.global().contains(&(Action::GlobalPlay, s)) && keys.global().len() == 5);
+        assert!(keys.global().contains(&(Action::GlobalPlay, s)) && keys.global().len() == 8);
         let first = Action::GlobalPlay.usual().unwrap();
         assert!(keys.action(first).is_none());
         assert!(keys.changed(true) && keys.changed(false));

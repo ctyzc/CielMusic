@@ -746,10 +746,6 @@
   "High-pass filter half out": "Срез НЧ со второй половины",
   "Noise out end": "Шум в конце",
   "Beatmatching": "Синхронизация битов",
-  "Beat matching not possible between these tracks": "Биты этих треков нельзя синхронизировать",
-  "New effects are here": "Появились новые эффекты",
-  "Try new effects to take your transitions further. Things might change as we refine the experience and add functionality.": "Попробуйте новые эффекты переходов. Мы продолжаем работать над ними, поэтому некоторые функции могут измениться.",
-  "Try out": "Попробовать",
   "Effects": "Эффекты",
   "Reverb out center": "Реверберация в середине",
   "Reverb cut end": "Реверберация с обрывом",
@@ -1047,5 +1043,7 @@
   "{count} plays": "{count} прослушиваний",
   "{count} plays|few": "{count} прослушивания",
   "Top artists": "Любимые артисты",
-  "Most played": "Чаще всего играло"
+  "Most played": "Чаще всего играло",
+  "Like": "Нравится",
+  "Dislike": "Не нравится"
 }

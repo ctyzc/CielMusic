@@ -3548,7 +3548,7 @@ mod blends {
                 q.set_shuffle(shuffle);
                 let mut tracks: Vec<Track> = ["a", "b", "c", "d", "e", "f"].map(track).into();
                 tracks[2].playable = false;
-                tracks[4].artists = vec![catalog::ArtistRef { uri: "ym:artist:x".into(), name: "X".into() }];
+                tracks[4].artists = vec![imusic_core::catalog::ArtistRef { uri: "ym:artist:x".into(), name: "X".into() }];
                 q.set_blocked_artists(vec!["ym:artist:x".into()]);
                 q.set_context("Mix".into(), CONTEXT.into(), tracks.clone(), 1);
                 q.add_to_queue(tracks[2].clone());
