@@ -1,7 +1,6 @@
 //! Network and blocking work live outside the render loop. Each signed-in
 //! session owns a separate channel, so a late reply cannot reach a new account.
 use super::*;
-use native::decode_canvas;
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -34,61 +33,29 @@ pub enum ExportOutcome {
 
 pub enum Event {
     Outputs(Vec<(String, String)>),
-    Account(String, String),
-    Saved(String, u64, bool),
     Page(Route, u64, Result<Arc<Page>, &'static str>),
     /// `Err(true)` if the server does not have the picture. The bool is true
     /// when the bytes came from a local/disk cache and should show without a fade.
     Art(String, Result<(u32, u32, Vec<u8>, u32, Vec<u8>), bool>, bool),
     SearchMore(Route, SearchGroup, u64, Result<SearchData, &'static str>),
-    Canvas(String, u64, Result<Option<canvas::CanvasInfo>, ()>),
-    Movie(String, u64, Vec<Arc<Vec<u8>>>),
-    History(Option<Vec<RecentItem>>),
-    /// The chips above the liked songs, and the tags of some of those songs.
-    Moods(Vec<imusic_core::moods::Mood>),
-    Tags(HashMap<String, Vec<String>>),
     Suggestions(imusic_core::catalog::Suggestions),
+    /// The songs that the listener does not want to hear.
+    Disliked(Vec<String>),
     Changed(Result<Option<String>, &'static str>),
     Picked(Option<String>),
     Scanned(bool),
     /// The songs of these folders and files are off the list.
     Forgotten(Vec<String>),
     Cache(Option<u64>),
-    ArtistYear(String, Option<u32>),
-    DjAccess(Option<bool>),
     /// Songs in the history, with their artists.
     Played(Vec<Track>),
-    /// What is said in this episode.
-    Transcript(String, Result<podcast::Transcript, &'static str>),
-    /// What it is made from, the number of the request, and the playlist.
-    Radio(String, u64, Result<String, &'static str>),
-    LibraryFolder(String, u64, Result<Vec<LibraryItem>, &'static str>),
-    Credits(String, Result<TrackCredits, &'static str>),
-    /// A feed of previews, from which song on, and those with the place of the next ones.
-    Feed(String, u64, Result<(Vec<imusic_core::feed::Preview>, Option<u64>), &'static str>),
-    /// The sound of a preview by its address.
-    Clip(String, Option<Vec<u8>>),
     Readings(String, Vec<imusic_core::readings::LineReading>),
-    ConnectTracks(Vec<String>, Vec<Track>),
     DownloadProgress(String, String, usize, usize),
     DownloadDone(String, DownloadOutcome),
     ExportProgress(u64, String, usize, usize),
     ExportDone(u64, ExportOutcome),
-    ProfileSaved(String, String, Result<(), ()>),
-    Person(String, Person),
-    /// The name to show, and whether it worked.
-    PersonChanged(String, String, PersonChange, bool),
-    /// The songs that recommendations are not made from.
-    Ignored(Option<Vec<String>>),
-    /// A song, whether it was to be ignored, and whether that was saved.
-    IgnoreChanged(String, bool, bool),
     PickedDownloadFolder(Option<String>),
     PickedCover(String, Option<String>),
-    /// The listening activity list, with the request number it answers.
-    Friends(
-        u64,
-        Result<Vec<imusic_core::friends::FriendActivity>, imusic_core::friends::FriendsError>,
-    ),
 }
 #[derive(Clone)]
 pub struct Jobs {
@@ -97,116 +64,14 @@ pub struct Jobs {
     pub tx: mpsc::Sender<Event>,
     pub limit: Arc<tokio::sync::Semaphore>,
     pub tracks: Arc<std::sync::Mutex<HashMap<String, Track>>>,
-    pub show_sort: Arc<std::sync::Mutex<HashMap<String, EpisodeSort>>>,
+ EpisodeSort>>>,
 }
 impl Jobs {
     pub fn send(&self, event: Event) {
         let _ = self.tx.send(event);
     }
-    /// Changes the display name of the signed-in listener.
-    pub fn set_profile_name(&self, username: String, name: String) {
-        let j = self.clone();
-        tokio::spawn(async move {
-            let sp = SpClient::new(j.api.clone());
-            let res = sp.edit_profile_name(&username, &name).await.map_err(|_| ());
-            j.send(Event::ProfileSaved(username, name, res));
-        });
-    }
-    pub fn person(&self, username: String) {
-        let j = self.clone();
-        tokio::spawn(async move {
-            let sp = SpClient::new(j.api.clone());
-            let (hidden, blocked) = tokio::join!(in_time(sp.activity_hidden(&username)), in_time(sp.is_blocking(&j.user, &username)));
-            let known = hidden.is_some() && blocked.is_some();
-            j.send(Event::Person(username, Person { hidden: hidden.flatten(), blocked: blocked.unwrap_or(false), known }));
-        });
-    }
-    /// Asks for the `chips` above the liked songs, and for the tags of these songs.
-    pub fn moods(&self, chips: bool, uris: Vec<String>) {
-        let j = self.clone();
-        tokio::spawn(async move {
-            #[cfg(feature = "lab")]
-            if lab::fixture::active() {
-                j.send(Event::Moods(lab::fixture::moods()));
-                return j.send(Event::Tags(lab::fixture::tags(&uris)));
-            }
-            let sp = SpClient::new(j.api.clone());
-            if chips {
-                match in_time(sp.liked_moods()).await {
-                    Some(chips) if !chips.is_empty() => j.send(Event::Moods(chips)),
-                    _ => return,
-                }
-            }
-            // What has arrived stays, and the rest is asked for on the next visit.
-            for batch in uris.chunks(imusic_core::moods::TAG_BATCH) {
-                match in_time(sp.tags(batch)).await {
-                    Some(tags) => j.send(Event::Tags(tags)),
-                    None => break,
-                }
-            }
-        });
-    }
-    pub fn ignored(&self) {
-        let j = self.clone();
-        tokio::spawn(async move {
-            let songs = in_time(SpClient::new(j.api.clone()).ignored_songs(&j.user)).await;
-            j.send(Event::Ignored(songs))
-        });
-    }
-    pub fn ignore(&self, uri: String, ignore: bool) {
-        let j = self.clone();
-        tokio::spawn(async move {
-            #[cfg(feature = "lab")]
-            if lab::fixture::active() {
-                return j.send(Event::IgnoreChanged(uri, ignore, true));
-            }
-            let done = in_time(SpClient::new(j.api.clone()).ignore_song(&j.user, &uri, ignore)).await;
-            j.send(Event::IgnoreChanged(uri, ignore, done.is_some()));
-        });
-    }
-    pub fn change_person(&self, username: String, name: String, change: PersonChange) {
-        let j = self.clone();
-        tokio::spawn(async move {
-            let sp = SpClient::new(j.api.clone());
-            let done = match change {
-                PersonChange::Hide(hide) => in_time(sp.hide_activity(&username, hide)).await,
-                PersonChange::Block(block) => in_time(sp.block_user(&j.user, &username, block)).await,
-            };
-            j.send(Event::PersonChanged(username, name, change, done.is_some()));
-        });
-    }
-    pub fn episode_sort(&self, uri: &str) -> EpisodeSort {
-        self.show_sort
-            .lock()
-            .ok()
-            .and_then(|sorts| sorts.get(uri).copied())
-            .unwrap_or_default()
-    }
-    pub fn dj_access(&self) {
-        let j = self.clone();
-        tokio::spawn(async move {
-            let available = imusic_core::dj::available(&j.api).await;
-            j.send(Event::DjAccess(available))
-        });
-    }
-    pub fn artist_year(&self, uri: String, total: u64) {
-        let j = self.clone();
-        tokio::spawn(async move {
-            let pf = Pathfinder::new(j.api.clone());
-            let year = imusic_core::catalog::load_artist_first_year(&pf, &uri, total).await;
-            j.send(Event::ArtistYear(uri, year));
-        });
-    }
     pub fn load(&self, r: Route, id: u64) {
         let j = self.clone();
-        if r == Route::Profile {
-            let profile = self.clone();
-            tokio::spawn(async move {
-                if let Ok((plan, market)) = actions::account_summary(&profile.api).await {
-                    profile.send(Event::Account(plan, market))
-                }
-            });
-        }
         tokio::spawn(async move {
             let data = tokio::time::timeout(Duration::from_secs(40), j.fetch(&r))
                 .await
@@ -218,10 +83,9 @@ impl Jobs {
     pub fn search_more(&self, r: Route, query: String, group: SearchGroup, offset: u64) {
         let j = self.clone();
         tokio::spawn(async move {
-            let pf = Pathfinder::new(j.api.clone());
             let data = tokio::time::timeout(
                 Duration::from_secs(40),
-                load_search_page(&pf, &query, group, offset),
+                load_search_page(&j.api, &query, group, offset),
             )
             .await
             .map_err(|_| tr("Request timed out. Try again."))
@@ -232,15 +96,7 @@ impl Jobs {
     pub(crate) async fn fetch(&self, r: &Route) -> Result<Page, ApiError> {
         #[cfg(feature = "lab")]
         if let Some(page) = lab::fixture::page(r).await {
-            return page.map(|mut page| {
-                if let Page::Show(show, tracks) = &mut page {
-                    if show.show.is_podcast && self.episode_sort(&show.show.uri) == EpisodeSort::Newest {
-                        show.episodes.reverse();
-                        tracks.reverse();
-                    }
-                }
-                page
-            });
+            return page;
         }
         match self.fetch_online(r).await {
             Ok(page) => Ok(page),
@@ -265,89 +121,39 @@ impl Jobs {
 
     async fn fetch_online(&self, r: &Route) -> Result<Page, ApiError> {
         let api = &self.api;
-        let pf = Pathfinder::new(api.clone());
-        let sp = SpClient::new(api.clone());
-        let user = (!self.user.is_empty()).then_some(self.user.as_str());
+        let local = |e: tokio::task::JoinError| ApiError::Io(std::io::Error::other(e));
         Ok(match r {
-            Route::Home(f) if f == WHATS_NEW => {
-                let cards = load_whats_new(&pf).await?.into_iter().map(|(c, stamp)| {
-                    let day = pages::day(&stamp, false);
-                    Card { subtitle: [c.subtitle.as_str(), &day].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · "), ..c }
-                });
-                let all = HomeSection { cards: cards.collect(), ..Default::default() };
-                Page::Home(HomeData { sections: vec![all], ..Default::default() })
-            }
-            Route::Home(f) => {
+            Route::Home(_) => {
                 #[cfg(feature = "lab")]
-                if f.is_empty() {
-                    self.write_reports()
-                }
-                Page::Home(load_home(&pf, f).await?)
+                self.write_reports();
+                Page::Home(load_home(api).await?)
             }
-            Route::Search(q) if q.is_empty() => Page::Browse(load_browse(&pf).await?),
-            Route::Genre(u) => Page::Genre(load_genre(&pf, u).await?),
-            Route::Search(q) => {
-                Page::Search(load_search(&pf, q).await?)
-            }
-            Route::Library(f) => Page::Library(if f.is_empty() {
-                load_library_v3(&pf, user).await?
-            } else {
-                load_library_folder(&pf, user, Some(f)).await?
-            }),
-            Route::Item(u, offset) => match u.split(':').nth(1) {
-                Some("album") => Page::Album(load_album(&pf, u).await?),
-                Some("artist") => Page::Artist(load_artist(&pf, u).await?),
-                Some("show") => {
-                    let p = match self.episode_sort(u) {
-                        EpisodeSort::Oldest => podcast::load_show_oldest(&pf, u, *offset, 40).await?,
-                        EpisodeSort::Newest => podcast::load_show(&pf, u, *offset, 40).await?,
-                    };
-                    let tracks = p.episodes.iter().map(|e| e.as_track()).collect();
-                    Page::Show(p, tracks)
-                }
-                Some("episode") => Page::Episode(podcast::load_episode(&pf, u).await?),
-                Some("track") => Page::Track(load_track(&pf, u).await?),
-                Some("collection") if u == LIKED => {
-                    Page::List(load_liked_songs_for(&sp, api, user).await?)
-                }
-                _ => Page::List(load_playlist_for(&sp, api, u, user).await?),
+            Route::Search(q) if q.is_empty() => Page::Search(SearchData::default()),
+            Route::Search(q) => Page::Search(load_search(api, q).await?),
+            Route::Library(_) => Page::Library(load_library(api).await?),
+            Route::Item(u, _) => match u.split(':').nth(1) {
+                Some("album") => Page::Album(load_album(api, u).await?),
+                Some("artist") => Page::Artist(load_artist(api, u).await?),
+                Some("track") => Page::Track(load_track(api, u).await?),
+                _ => Page::List(load_playlist(api, u).await?),
             },
-            Route::User(u) => {
-                let (profile, follow) = tokio::join!(
-                    load_user_profile(&sp, u),
-                    actions::is_following_users(api, std::slice::from_ref(u))
-                );
-                let mut profile = profile?;
-                if let Ok(f) = follow {
-                    if let Some((_, on)) = f.first() {
-                        profile.is_following = *on;
-                    }
-                }
-                if profile.is_current_user {
-                    if let Ok(top) = load_user_top_artists(&pf, 10).await {
-                        profile.top_artists = top;
-                    }
-                }
-                Page::User(profile)
+            Route::Recents(from) => {
+                let from = *from;
+                Page::Recent(tokio::task::spawn_blocking(move || recents(&imusic_core::history::load(), from as usize)).await.map_err(local)?)
             }
-            Route::Recents(n) => Page::Recent(load_recents(&pf, *n, 50).await?),
             Route::Profile | Route::Settings => Page::Profile(actions::load_profile(api).await?),
-            Route::Files => Page::Files(
-                tokio::task::spawn_blocking(local_files::all_tracks)
-                    .await
-                    .unwrap_or_default(),
-            ),
+            Route::Files => Page::Files(tokio::task::spawn_blocking(local_files::all_tracks).await.unwrap_or_default()),
             Route::Lyrics(u) => Page::Lyrics(lyrics::load_lyrics(api, u).await?),
-            Route::Records(u) => Page::Records(load_artist_records(&pf, u).await?),
-            Route::Genre(u) => Page::Genre(load_genre(&pf, u).await?),
-            Route::Author(u) => Page::Genre(load_author(&sp, &pf, u).await?),
-            Route::Section(u) => {
-                let s = load_home_section(&pf, u).await?;
-                Page::Cards(CardPage { title: s.title, subtitle: s.subtitle, cards: s.cards, cut: s.cut, from: None })
-            }
+            Route::Records(u) => Page::Records(load_artist(api, u).await?),
             Route::Shelf(u, shelf) => {
-                let (name, cards) = load_artist_shelf(&pf, u, *shelf).await?;
-                Page::Cards(CardPage { title: pages::shelf_title(*shelf, &name), cards, ..Default::default() })
+                let a = load_artist(api, u).await?;
+                let title = pages::shelf_title(*shelf, &a.name);
+                let cards = match shelf {
+                    ArtistShelf::AppearsOn => a.appears_on,
+                    ArtistShelf::Related => a.related,
+                    ArtistShelf::Featuring => a.featuring,
+                };
+                Page::Cards(CardPage { title, cards, ..Default::default() })
             }
             Route::Cards(_) | Route::Themes | Route::Theme(_) => {
                 return Err(ApiError::Status {
@@ -356,6 +162,18 @@ impl Jobs {
                 });
             }
         })
+    }
+    pub fn disliked(&self) {
+        let j = self.clone();
+        tokio::spawn(async move {
+            #[cfg(feature = "lab")]
+            if lab::fixture::active() {
+                return;
+            }
+            if let Some(uris) = in_time(actions::load_disliked(&j.api)).await {
+                j.send(Event::Disliked(uris))
+            }
+        });
     }
     /// `full` keeps up to 1280 pixels instead of [`COVER_PX`].
     pub fn image(&self, url: String, avatar: bool, full: bool) {
@@ -395,7 +213,7 @@ impl Jobs {
                 let data = tokio::time::timeout(
                     Duration::from_secs(14),
                     j.api
-                        .get_public_bytes(&url, &[("User-Agent", "Spotify/1.3.14.3042")]),
+                        .get_public_bytes(&url, &[]),
                 )
                 .await;
                 let gone = matches!(&data, Ok(Err(ApiError::Status { status: 404, .. })));
@@ -444,51 +262,6 @@ impl Jobs {
             j.send(Event::Art(url, img.ok_or(gone), cached));
         });
     }
-    pub fn tempos(&self, uris: Vec<String>, tx: mpsc::Sender<mixer::Loaded>) {
-        let sp = SpClient::new(self.api.clone());
-        tokio::spawn(async move {
-            #[cfg(feature = "lab")]
-            if lab::fixture::active() {
-                let _ = tx.send(mixer::Loaded::Tempos(Some(lab::fixture::tempos(&uris))));
-                return;
-            }
-            // What has arrived stays, also when a later request of a long list fails.
-            for batch in uris.chunks(imusic_core::mix::TEMPO_BATCH) {
-                let tempos = sp.tempos(batch).await.ok();
-                let failed = tempos.is_none();
-                let _ = tx.send(mixer::Loaded::Tempos(tempos));
-                if failed {
-                    break;
-                }
-            }
-        });
-    }
-    pub fn grid(&self, uri: String, tx: mpsc::Sender<mixer::Loaded>) {
-        let sp = SpClient::new(self.api.clone());
-        tokio::spawn(async move {
-            #[cfg(feature = "lab")]
-            if lab::fixture::active() {
-                let grid = lab::fixture::grid(&uri);
-                let _ = tx.send(mixer::Loaded::Grid(uri, Some(grid)));
-                return;
-            }
-            let grid = sp.grid(&uri).await.ok();
-            let _ = tx.send(mixer::Loaded::Grid(uri, grid));
-        });
-    }
-    /// Reads what friends are listening to, off the render loop.
-    pub fn friends(&self, request: u64, cache: Arc<imusic_core::friends::FriendsCache>) {
-        let j = self.clone();
-        tokio::spawn(async move {
-            let result = tokio::time::timeout(
-                Duration::from_secs(40),
-                imusic_core::friends::load(&j.api, &cache),
-            )
-            .await
-            .unwrap_or(Err(imusic_core::friends::FriendsError::Network));
-            j.send(Event::Friends(request, result));
-        });
-    }
     pub fn outputs(&self) {
         let j = self.clone();
         tokio::task::spawn_blocking(move || j.send(Event::Outputs(Player::outputs())));
@@ -519,11 +292,10 @@ impl Jobs {
         tracks: Vec<Track>,
         folder: String,
         cancel: Arc<AtomicBool>,
-        quality: AudioQuality,
     ) {
         let j = self.clone();
         tokio::spawn(async move {
-            let result = export_tracks_job(&j, id, tracks, &folder, &cancel, quality).await;
+            let result = export_tracks_job(&j, id, tracks, &folder, &cancel).await;
             j.send(Event::ExportDone(id, result));
         });
     }
@@ -538,7 +310,7 @@ impl Jobs {
                         let entry = entry?;
                         let p = entry.path();
                         if !entry.file_type()?.is_file()
-                            || p.extension().and_then(|x| x.to_str()) != Some("ogg")
+                            || p.extension().and_then(|x| x.to_str()) == Some("fmt")
                             || !p.with_extension("fmt").is_file()
                         {
                             continue;
@@ -561,18 +333,7 @@ impl Jobs {
             j.send(Event::Cache(res.ok()))
         });
     }
-    pub fn history(&self) {
-        let j = self.clone();
-        tokio::spawn(async move {
-            let pf = Pathfinder::new(j.api.clone());
-            let searches = tokio::time::timeout(Duration::from_secs(40), load_recent_searches(&pf))
-                .await
-                .ok()
-                .and_then(Result::ok);
-            j.send(Event::History(searches));
-        });
-    }
-    /// What Spotify offers for a search that is being typed.
+    /// What Yandex offers for a search that is being typed.
     pub fn suggest(&self, query: String) {
         let j = self.clone();
         tokio::spawn(async move {
@@ -580,117 +341,13 @@ impl Jobs {
             if let Some(found) = lab::fixture::suggestions(&query) {
                 return j.send(Event::Suggestions(found));
             }
-            let pf = Pathfinder::new(j.api.clone());
-            let found = tokio::time::timeout(Duration::from_secs(15), imusic_core::catalog::load_suggestions(&pf, &query)).await;
+            let found = tokio::time::timeout(Duration::from_secs(15), imusic_core::catalog::load_suggestions(&j.api, &query)).await;
             j.send(Event::Suggestions(found.ok().and_then(Result::ok).unwrap_or_else(|| imusic_core::catalog::Suggestions { query, ..Default::default() })))
-        });
-    }
-    pub fn remove_recent_searches(&self, uris: Vec<String>) {
-        let j = self.clone();
-        tokio::spawn(async move {
-            let pf = Pathfinder::new(j.api.clone());
-            let _ = remove_recent_searches(&pf, &uris).await;
-        });
-    }
-    pub fn save_recent_search(&self, uri: String) {
-        let j = self.clone();
-        tokio::spawn(async move {
-            let pf = Pathfinder::new(j.api.clone());
-            let _ = save_recent_searches(&pf, &[uri]).await;
-        });
-    }
-    pub fn radio(&self, seed: String, request: u64) {
-        let j = self.clone();
-        tokio::spawn(async move {
-            #[cfg(feature = "lab")]
-            if lab::fixture::active() {
-                return j.send(Event::Radio(seed, request, Ok(lab::fixture::RADIO.into())));
-            }
-            let list = in_time(SpClient::new(j.api.clone()).radio_playlist(&seed)).await;
-            j.send(Event::Radio(seed, request, list.ok_or(tr("Couldn't start radio. Try again."))));
-        });
-    }
-    pub fn library_folder(&self, folder: String, request: u64) {
-        let j = self.clone();
-        tokio::spawn(async move {
-            let pf = Pathfinder::new(j.api.clone());
-            let user = (!j.user.is_empty()).then_some(j.user.as_str());
-            let result = tokio::time::timeout(
-                Duration::from_secs(40),
-                load_library_folder(&pf, user, Some(&folder)),
-            )
-            .await
-            .map_err(|_| tr("Request timed out. Try again."))
-            .and_then(|x| {
-                x.map(|library| library.items)
-                    .map_err(|_| tr("Couldn't load this folder."))
-            });
-            j.send(Event::LibraryFolder(folder, request, result));
         });
     }
     pub fn readings(&self, uri: String, lines: Vec<String>) {
         let j = self.clone();
         tokio::task::spawn_blocking(move || j.send(Event::Readings(uri, imusic_core::readings::read(&lines))));
-    }
-    pub fn transcript(&self, uri: String, url: String) {
-        let j = self.clone();
-        tokio::spawn(async move {
-            #[cfg(feature = "lab")]
-            if lab::fixture::active() {
-                return j.send(Event::Transcript(uri, Ok(lab::fixture::transcript())));
-            }
-            let result = tokio::time::timeout(Duration::from_secs(40), podcast::load_transcript(&j.api, &url))
-                .await
-                .map_err(|_| tr("Request timed out. Try again."))
-                .and_then(|x| x.map_err(|_| tr("Couldn't load the transcript.")));
-            j.send(Event::Transcript(uri, result));
-        });
-    }
-    /// `seen` are the songs that came before `offset`.
-    pub fn feed(&self, uri: String, offset: u64, seen: Vec<String>) {
-        let j = self.clone();
-        tokio::spawn(async move {
-            #[cfg(feature = "lab")]
-            if lab::fixture::active() {
-                return j.send(Event::Feed(uri, offset, Ok(lab::fixture::previews(offset))));
-            }
-            let pf = Pathfinder::new(j.api.clone());
-            let result = tokio::time::timeout(Duration::from_secs(40), imusic_core::feed::load_feed(&pf, &uri, offset, &seen))
-                .await
-                .map_err(|_| tr("Request timed out. Try again."))
-                .and_then(|x| x.map_err(|e| friendly(&e.to_string())));
-            j.send(Event::Feed(uri, offset, result));
-        });
-    }
-    /// The sound of a preview.
-    pub fn clip(&self, url: String) {
-        let j = self.clone();
-        tokio::spawn(async move {
-            #[cfg(feature = "lab")]
-            if lab::fixture::active() {
-                return j.send(Event::Clip(url, lab::fixture::sound()));
-            }
-            let data = tokio::time::timeout(Duration::from_secs(40), imusic_core::feed::load_preview(&j.api, &url)).await;
-            j.send(Event::Clip(url, data.ok().and_then(Result::ok)));
-        });
-    }
-    pub fn credits(&self, uri: String) {
-        let j = self.clone();
-        tokio::spawn(async move {
-            #[cfg(feature = "lab")]
-            if lab::fixture::active() {
-                return j.send(Event::Credits(uri.clone(), Ok(lab::fixture::credits(&uri))));
-            }
-            let pf = Pathfinder::new(j.api.clone());
-            let result = tokio::time::timeout(
-                Duration::from_secs(40),
-                load_track_credits(&pf, &uri),
-            )
-            .await
-            .map_err(|_| tr("Request timed out. Try again."))
-            .and_then(|x| x.map_err(|_| tr("Couldn't load credits.")));
-            j.send(Event::Credits(uri, result));
-        });
     }
     pub fn played(&self, uris: Vec<String>) {
         let j = self.clone();
@@ -701,78 +358,16 @@ impl Jobs {
             }
         });
     }
-    pub fn connect_tracks(&self, uris: Vec<String>) {
-        let j = self.clone();
-        tokio::spawn(async move {
-            let mut out = Vec::new();
-            let tracks: Vec<String> = uris
-                .iter()
-                .filter(|u| u.starts_with("ym:track:"))
-                .cloned()
-                .collect();
-            if !tracks.is_empty() {
-                out.extend(
-                    load_tracks(&j.api, &tracks)
-                        .await
-                        .into_iter()
-                        .filter(|t| t.playable && t.title != "Unavailable track"),
-                );
-            }
-            let pf = Pathfinder::new(j.api.clone());
-            for uri in uris.iter().filter(|u| u.starts_with("ym:episode:")) {
-                if let Ok(ep) = podcast::load_episode(&pf, uri).await {
-                    out.push(ep.as_track());
-                }
-            }
-            if let Ok(mut cache) = j.tracks.lock() {
-                for track in &out {
-                    cache.insert(track.uri.clone(), track.clone());
-                }
-            }
-            j.send(Event::ConnectTracks(uris, out));
-        });
-    }
-    pub fn canvas_meta(&self, u: String, token: u64) -> tokio::task::JoinHandle<()> {
-        let j = self.clone();
-        tokio::spawn(async move {
-            let pf = Pathfinder::new(j.api.clone());
-            let result = canvas::load_canvas(&pf, &u).await.map_err(|_| ());
-            j.send(Event::Canvas(u, token, result));
-        })
-    }
-    pub fn movie(
-        &self,
-        u: String,
-        info: canvas::CanvasInfo,
-        token: u64,
-    ) -> tokio::task::JoinHandle<()> {
-        let j = self.clone();
-        tokio::spawn(async move {
-            let frames = async {
-                let bytes = canvas::download_canvas(&j.api, &info).await.ok()?;
-                if bytes.len() > 24 * 1024 * 1024 {
-                    return None;
-                }
-                tokio::task::spawn_blocking(move || decode_canvas(bytes))
-                    .await
-                    .ok()?
-            }
-            .await
-            .unwrap_or_default();
-            j.send(Event::Movie(u, token, frames));
-        })
-    }
     pub fn download_playlist(
         &self,
         uri: String,
         snapshot: Option<OfflinePlaylist>,
         cancel: Arc<AtomicBool>,
-        quality: AudioQuality,
     ) {
         let j = self.clone();
         tokio::spawn(async move {
             let cache = AudioCache::default_dir();
-            let result = download_playlist_job(&j, &uri, snapshot, &cache, &cancel, quality).await;
+            let result = download_playlist_job(&j, &uri, snapshot, &cache, &cancel).await;
             if matches!(result, DownloadOutcome::Cancelled | DownloadOutcome::Failed(_)) {
                 OfflineManifest::cleanup_unsaved(&OfflineManifest::default_path(), &cache);
             }
@@ -803,22 +398,16 @@ async fn download_playlist_job(
     snapshot: Option<OfflinePlaylist>,
     cache: &AudioCache,
     cancel: &AtomicBool,
-    quality: AudioQuality,
 ) -> DownloadOutcome {
     let playlist = match snapshot {
         Some(p) => p,
         None => {
-            let sp = SpClient::new(j.api.clone()).with_quality(quality);
-            let viewer = (!j.user.is_empty()).then_some(j.user.as_str());
             let loaded = wait_or_cancel(
                 async {
                     if uri.starts_with("ym:album:") {
-                        let pf = Pathfinder::new(j.api.clone());
-                        load_album(&pf, uri).await.map(|a| OfflinePlaylist::from_album(&a))
-                    } else if uri == LIKED {
-                        load_liked_songs_for(&sp, &j.api, viewer).await.map(|p| OfflinePlaylist::from(&p))
+                        load_album(&j.api, uri).await.map(|a| OfflinePlaylist::from_album(&a))
                     } else {
-                        load_playlist_for(&sp, &j.api, uri, viewer).await.map(|p| OfflinePlaylist::from(&p))
+                        load_playlist(&j.api, uri).await.map(|p| OfflinePlaylist::from(&p))
                     }
                 },
                 cancel,
@@ -845,13 +434,13 @@ async fn download_playlist_job(
         0,
         total,
     ));
-    let sp = SpClient::new(j.api.clone()).with_quality(quality);
+    let streams = Streams::new(j.api.clone());
     for (idx, track_uri) in uris.iter().enumerate() {
         if cancel.load(Ordering::Relaxed) {
             return DownloadOutcome::Cancelled;
         }
         if !cache.is_pinned(track_uri) {
-            let result = wait_or_cancel(download_track(&sp, cache, track_uri), cancel).await;
+            let result = wait_or_cancel(download_track(&streams, cache, track_uri), cancel).await;
             match result {
                 None => return DownloadOutcome::Cancelled,
                 Some(Err(e)) => {
@@ -882,7 +471,6 @@ async fn export_tracks_job(
     tracks: Vec<Track>,
     folder: &str,
     cancel: &AtomicBool,
-    quality: AudioQuality,
 ) -> ExportOutcome {
     let dir = PathBuf::from(folder);
     if let Err(e) = std::fs::create_dir_all(&dir) {
@@ -891,7 +479,7 @@ async fn export_tracks_job(
             &[("error", &e.to_string())],
         ));
     }
-    let sp = SpClient::new(j.api.clone()).with_quality(quality);
+    let streams = Streams::new(j.api.clone());
     let cache = AudioCache::default_dir();
     let total = tracks.len();
     let mut saved = 0usize;
@@ -908,7 +496,7 @@ async fn export_tracks_job(
         if idx > 0 {
             j.send(Event::ExportProgress(id, title.clone(), idx, total));
         }
-        match wait_or_cancel(export_track(&sp, &cache, &track, &dir), cancel).await {
+        match wait_or_cancel(export_track(&streams, &cache, &track, &dir), cancel).await {
             None => return ExportOutcome::Cancelled,
             Some(Ok(_)) => {
                 saved += 1;
@@ -937,7 +525,7 @@ async fn export_tracks_job(
 }
 
 async fn export_track(
-    sp: &SpClient,
+    streams: &Streams,
     cache: &AudioCache,
     track: &Track,
     dir: &std::path::Path,
@@ -952,18 +540,7 @@ async fn export_track(
             "track is not downloadable",
         )));
     }
-    let resolved = sp
-        .resolved_track_uri(&track.uri)
-        .await
-        .unwrap_or_else(|| track.uri.clone());
-    let cached = cache
-        .get(&track.uri)
-        .or_else(|| (resolved != track.uri).then(|| cache.get(&resolved)).flatten());
-    let (format, data) = match cached {
-        Some(v) => v,
-        None => sp.fetch_decrypted_ogg(&resolved).await?,
-    };
-    let data = imusic_core::downloads::playable_ogg(&data);
+    let (format, data) = streams.whole(&track.uri, cache).await?;
     let path = imusic_core::downloads::export_file_path(dir, track, format);
     let ext = imusic_core::downloads::audio_extension(format);
     let tmp = path.with_extension(format!("{ext}.part"));
@@ -978,7 +555,7 @@ async fn export_track(
 fn export_error(e: &ApiError) -> String {
     let s = e.to_string();
     if s.contains("http status 429") || s.contains("rate-limited") {
-        tr("Spotify rate limit reached. Wait a minute and try again.").into()
+        tr("Too many requests. Wait a minute and try again.").into()
     } else if s.contains("http status 403") {
         tr("Some tracks can't be downloaded on your account.").into()
     } else {
@@ -987,30 +564,18 @@ fn export_error(e: &ApiError) -> String {
 }
 
 async fn download_track(
-    sp: &SpClient,
+    streams: &Streams,
     cache: &AudioCache,
     track_uri: &str,
 ) -> Result<(), ApiError> {
-    let resolved = sp
-        .resolved_track_uri(track_uri)
-        .await
-        .unwrap_or_else(|| track_uri.to_string());
-    if let Some((format, data)) = cache.get(track_uri) {
-        return cache.put_pinned(track_uri, format, imusic_core::downloads::playable_ogg(&data));
-    }
-    if resolved != track_uri {
-        if let Some((format, data)) = cache.get(&resolved) {
-            return cache.put_pinned(track_uri, format, imusic_core::downloads::playable_ogg(&data));
-        }
-    }
-    let (format, data) = sp.fetch_decrypted_ogg(&resolved).await?;
-    cache.put_pinned(track_uri, format, imusic_core::downloads::playable_ogg(&data))
+    let (format, data) = streams.whole(track_uri, cache).await?;
+    cache.put_pinned(track_uri, format, &data)
 }
 
 fn download_error(e: &ApiError) -> String {
     let s = e.to_string();
     if s.contains("http status 429") || s.contains("rate-limited") {
-        tr("Spotify rate limit reached. Wait a minute and try again.").into()
+        tr("Too many requests. Wait a minute and try again.").into()
     } else if s.contains("http status 403") {
         tr("Some tracks can’t be downloaded on your account.").into()
     } else {
@@ -1018,15 +583,28 @@ fn download_error(e: &ApiError) -> String {
     }
 }
 
-// Only short public Canvas clips. No audio, network protocols or persistent files.
-// Native NV12 uploads reuse one GPU texture for the whole loop.
-pub const VW: u32 = 288;
-pub const VH: u32 = 512;
-pub const FPS: f64 = 20.;
+/// Fifty songs from the list of what was played, `from` that place on.
+fn recents(all: &[imusic_core::history::Played], from: usize) -> RecentsPage {
+    const PAGE: usize = 50;
+    let items = all.iter().skip(from).take(PAGE).map(|p| RecentItem { added_at: session::iso(p.at), ..recent_item_from_track(&p.track) });
+    RecentsPage { items: items.collect(), total_count: all.len() as u64, next_offset: (from + PAGE < all.len()).then_some((from + PAGE) as u64) }
+}
 
 #[cfg(test)]
 mod tests {
-    /// Spotify sends covers of some playlists as WebP.
+    use super::*;
+    #[test]
+    fn what_was_played_comes_in_pages() {
+        let all: Vec<_> = (0..70)
+            .map(|n| imusic_core::history::Played { track: Track { uri: format!("ym:track:{n}"), ..Default::default() }, context: String::new(), label: String::new(), at: 0, played_ms: 1 })
+            .collect();
+        let first = recents(&all, 0);
+        assert_eq!((first.items.len(), first.total_count, first.next_offset), (50, 70, Some(50)));
+        assert_eq!(first.items[0].added_at, "1970-01-01T00:00:00Z");
+        let last = recents(&all, 50);
+        assert_eq!((last.items.len(), last.next_offset, last.items[0].uri.as_str()), (20, None, "ym:track:50"));
+    }
+    /// Covers come as JPEG mostly, and pictures of the listener in any of these.
     #[test]
     fn covers_come_in_three_formats() {
         let webp = [

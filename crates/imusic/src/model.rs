@@ -1,6 +1,5 @@
 use super::*;
 pub use crate::i18n::Language;
-pub use imusic_core::spclient::AudioQuality;
 pub use imusic_core::VolumeLevel;
 
 pub const LIKED: &str = COLLECTION_TRACKS_URI;
@@ -19,22 +18,13 @@ pub enum Route {
     Settings,
     Profile,
     Lyrics(String),
-    User(String),
     /// A grid of cards opened from a shelf's "Show all" button.
     Cards(String),
     /// All records of this artist with their songs.
     Records(String),
-    /// The page of a genre, a mood or a topic, or one whole section of such a page.
-    Genre(String),
-    /// The books of an author.
-    Author(String),
-    /// A whole shelf of Home.
-    Section(String),
     /// A whole shelf of an artist.
     Shelf(String, ArtistShelf),
 }
-/// Stands for the new releases of followed artists, in the place of a category of Home.
-pub const WHATS_NEW: &str = "whats-new";
 impl Route {
     pub fn home() -> Self {
         Self::Home(String::new())
@@ -45,120 +35,59 @@ impl Route {
     pub fn item(u: &str) -> Self {
         Self::Item(if u == LIKED_SONGS_URI { LIKED } else { u }.into(), 0)
     }
-    /// Whether it needs nothing from Spotify, so that there is no page to load.
+    /// Whether it needs nothing from Yandex, so that there is no page to load.
     pub fn is_local(&self) -> bool {
         matches!(self, Self::Settings | Self::Themes | Self::Theme(_))
     }
     pub fn uri(&self) -> &str {
         match self {
-            Self::Item(u, _) | Self::Library(u) | Self::Genre(u) => u,
+            Self::Item(u, _) | Self::Library(u) => u,
             Self::Files => LOCAL,
             _ => "",
         }
     }
-    /// The page of a genre. Its address has two forms, and which of them Spotify answers is told by the id.
-    pub fn genre(id: &str) -> Self {
-        let plain = |id: &str| id.len() == 22 && id.chars().all(|c| c.is_ascii_alphanumeric() || "-_".contains(c));
-        Self::Genre(match id.strip_prefix("section") {
-            Some(id) if plain(id) => format!("ym:section:{id}"),
-            _ if plain(id) => format!("ym:page:{id}"),
-            _ => format!("ym:genre:{id}"),
-        })
-    }
     /// Where a shelf of Home leads that shows only the first of its cards.
     pub fn whole(s: &HomeSection) -> Option<Self> {
-        if s.recent {
-            return Some(Self::Recents(0));
-        }
-        if s.cards.len() == 1 {
-            // Spotify has nothing more behind a single recommendation.
-            return None;
-        }
-        Self::link(&s.uri).filter(|r| matches!(r, Self::Genre(_) | Self::Section(_)))
+        s.recent.then_some(Self::Recents(0))
     }
+    /// What an address of ours or a link to the site of Yandex Music opens.
     pub fn link(raw: &str) -> Option<Self> {
-        const KINDS: [&str; 14] = ["author", "track", "playlist", "artist", "album", "episode", "show", "collection", "audiobook", "chapter", "user", "genre", "page", "section"];
         let raw = raw.trim();
-        let uri = if let Some(link) = raw.strip_prefix("https://open.spotify.com/") {
-            // A language or the word "embed" may come first.
-            let parts: Vec<&str> = link.split(['?', '#']).next()?.trim_matches('/').split('/').collect();
-            let at = parts.iter().position(|p| KINDS.contains(p))?;
-            format!("ym:{}", parts[at..].join(":"))
-        } else {
-            raw.to_owned()
+        let site = raw.trim_start_matches("https://").trim_start_matches("http://").trim_start_matches("www.");
+        let site = site.strip_prefix("music.yandex.").and_then(|s| s.split_once('/')).map(|(_, path)| path);
+        let uri = match site {
+            Some(path) => {
+                let parts: Vec<&str> = path.split(['?', '#']).next()?.trim_matches('/').split('/').collect();
+                match parts[..] {
+                    [.., "track", id] => format!("ym:track:{id}"),
+                    ["album", id, ..] => format!("ym:album:{id}"),
+                    ["artist", id, ..] => format!("ym:artist:{id}"),
+                    ["users", owner, "playlists", kind] => format!("ym:playlist:{owner}_{kind}"),
+                    _ => return None,
+                }
+            }
+            None => raw.to_owned(),
         };
-        if imusic_core::dj::is_uri(&uri) {
-            return Some(Self::item(imusic_core::dj::URI));
-        }
-        let mut parts = uri.split(':');
-        if parts.next() != Some("spotify") {
-            return None;
-        }
-        let k = parts.next()?;
-        let id = parts.next()?;
-        if k == "user" && parts.clone().next().is_none() {
-            return Some(Self::User(format!("ym:user:{}", person(id)?)));
-        }
-        let plain = |id: &str| !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c));
-        if !plain(id) {
-            return None;
-        }
-        let artist = || format!("ym:artist:{id}");
-        Some(match (k, parts.next()) {
-            ("user", Some("folder")) => Self::Library(uri),
-            // The lists of a listener used to have their name in the address.
-            ("user", Some("playlist")) => Self::item(&format!("ym:playlist:{}", parts.next().filter(|id| plain(id))?)),
-            ("user", Some("collection")) => Self::item(LIKED),
-            ("user", _) => Self::User(format!("ym:user:{id}")),
-            ("genre" | "page", _) => Self::genre(id),
-            ("author", _) => Self::Author(format!("ym:author:{id}")),
-            ("section", _) => Self::Section(format!("ym:section:{id}")),
-            ("artist", Some("related")) => Self::Shelf(artist(), ArtistShelf::Related),
-            ("artist", Some("appears-on")) => Self::Shelf(artist(), ArtistShelf::AppearsOn),
-            ("artist", Some("featuring")) => Self::Shelf(artist(), ArtistShelf::Featuring),
-            ("artist", Some("discography")) => Self::Records(artist()),
-            ("audiobook", _) => Self::item(&format!("ym:show:{id}")),
-            ("chapter", _) => Self::item(&format!("ym:episode:{id}")),
-            ("track" | "playlist" | "artist" | "album" | "episode" | "show" | "collection", _) => Self::item(&format!("ym:{k}:{id}")),
-            _ => return None,
-        })
+        let mut parts = uri.splitn(3, ':');
+        let (Some("ym"), Some(kind), Some(id)) = (parts.next(), parts.next(), parts.next()) else { return None };
+        let plain = !id.is_empty() && id.chars().all(|c| c.is_alphanumeric() || "-_.@".contains(c));
+        (plain && matches!(kind, "track" | "album" | "artist" | "playlist" | "collection" | "wave")).then(|| Self::item(&uri))
     }
-}
-
-/// The name in a link to a profile. It may hold any letter, which links write as `%C3%A9`.
-fn person(id: &str) -> Option<String> {
-    let mut out = Vec::new();
-    let mut rest = id.bytes();
-    while let Some(b) = rest.next() {
-        out.push(if b == b'%' {
-            let hex = [rest.next()?, rest.next()?];
-            u8::from_str_radix(std::str::from_utf8(&hex).ok()?, 16).ok()?
-        } else {
-            b
-        });
-    }
-    let name = String::from_utf8(out).ok()?;
-    (!name.is_empty() && !name.contains(|c: char| c.is_control() || c.is_whitespace() || "/:?#%".contains(c))).then_some(name)
 }
 
 #[derive(Clone)]
 pub enum Page {
     Home(HomeData),
-    Browse(Vec<BrowseCard>),
-    Genre(GenrePage),
     Search(SearchData),
     Library(LibraryV3),
     List(PlaylistPage),
     Album(AlbumPage),
     Artist(ArtistPage),
-    Show(ShowPage, Vec<Track>),
-    Episode(podcast::Episode),
     Track(Track),
     Recent(RecentsPage),
     Files(Vec<Track>),
     Profile(actions::UserProfile),
     Lyrics(lyrics::Lyrics),
-    User(UserProfileView),
     Cards(CardPage),
     Records(ArtistPage),
 }
@@ -194,7 +123,6 @@ impl Page {
     pub fn is_cut(&self) -> bool {
         match self {
             Self::Records(a) => a.cut,
-            Self::Genre(g) => g.cut,
             Self::Cards(c) => c.cut,
             _ => false,
         }
@@ -204,7 +132,6 @@ impl Page {
             Self::List(p) => (item_title(&p.uri, &p.title), &p.uri, &p.tracks),
             Self::Album(p) => (&p.title, &p.uri, &p.tracks),
             Self::Artist(p) => (&p.name, &p.uri, &p.top_tracks),
-            Self::Show(p, ts) => (&p.show.name, &p.show.uri, ts),
             Self::Track(t) => (&t.title, &t.uri, std::slice::from_ref(t)),
             Self::Files(ts) => (tr("Local Files"), LOCAL, ts),
             // The results of a search are no list to listen to.
@@ -216,18 +143,9 @@ impl Page {
             Self::List(p) => p.color,
             Self::Album(p) => p.color,
             Self::Artist(p) => p.color,
-            Self::Show(p, _) => p.show.color,
-            Self::Episode(e) => e.color,
             Self::Track(t) => t.color,
-            Self::Genre(g) => g.color,
             _ => None,
         }
-    }
-    /// What the play button of a genre starts: the first list on its page.
-    pub fn first_list(&self) -> Option<&str> {
-        let Self::Genre(g) = self else { return None };
-        let mut cards = g.sections.iter().flat_map(|s| &s.shelf.cards);
-        cards.find(|c| matches!(Route::link(&c.uri), Some(Route::Item(..)))).map(|c| c.uri.as_str())
     }
 }
 
@@ -261,13 +179,6 @@ pub fn apply_playlist_covers(page: &mut Page, covers: &HashMap<String, String>) 
                     if let Some(path) = covers.get(&item.uri) {
                         item.art = playlist_cover_art(path);
                     }
-                }
-            }
-        }
-        Page::Genre(g) => {
-            for section in &mut g.sections {
-                for c in &mut section.shelf.cards {
-                    card(c);
                 }
             }
         }
@@ -351,11 +262,8 @@ pub enum Pane {
     None,
     Queue,
     Lyrics,
-    Connect,
     AudioOutput,
     Details,
-    /// What the people the listener follows are playing.
-    Friends,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub enum Transition {
@@ -463,7 +371,7 @@ pub enum Skin {
     Apple,
 }
 impl Skin {
-    pub const ALL: [(Self, &'static str); 3] = [(Self::Apple, "Apple Music"), (Self::Spotify, "Spotify"), (Self::Glass, "Liquid Glass")];
+    pub const ALL: [(Self, &'static str); 3] = [(Self::Apple, "Studio"), (Self::Spotify, "Classic"), (Self::Glass, "Liquid Glass")];
 }
 /// How the line that is being sung lights up.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -481,15 +389,6 @@ pub enum CloseBehavior {
     #[default]
     MinimizeToTray,
     Quit,
-}
-/// Whose activity Discord shows.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub enum DiscordSource {
-    /// IMusic's own, sent to the Discord app on this computer.
-    #[default]
-    IMusic,
-    /// The one Discord gets from the Spotify account. Services like Lanyard read it too.
-    Spotify,
 }
 /// How the library column shows what is saved.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
@@ -542,21 +441,8 @@ impl CardOrder {
         Self { key, by_year: false, desc: matches!(key, LibrarySort::Recents | LibrarySort::Added | LibrarySort::Year) }
     }
 }
-/// The chips with moods and genres above the liked songs.
-#[derive(Default)]
-pub struct Moods {
-    pub chips: Vec<imusic_core::moods::Mood>,
-    /// The tags of the songs that Spotify was asked about.
-    pub tags: HashMap<String, Vec<String>>,
-    /// For how many songs that was, on this visit of the page.
-    pub asked: Option<usize>,
-    /// When the chips arrived.
-    pub since: Option<Instant>,
-    /// What the chip that is pressed looks for.
-    pub on: Option<String>,
-}
-/// The order of a list, and the mood its songs have.
-pub type ListLook = (PlaylistSortSetting, Option<String>);
+/// The order of a list.
+pub type ListLook = PlaylistSortSetting;
 /// What the button with three lines puts in order: the songs of a list, or the covers of a page.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Sorted {
@@ -565,8 +451,6 @@ pub enum Sorted {
     Cards(apple::Place),
     /// The discography of an artist.
     Records,
-    /// The episodes of this podcast.
-    Episodes(String),
 }
 /// Sizes of the interface, the same steps as in Spotify. The usual one is in the middle.
 const ZOOM: [f32; 7] = [0.7, 0.8, 0.9, 1., 1.1, 1.2, 1.3];
@@ -637,23 +521,6 @@ pub struct SideHidden {
     pub group: String,
     pub key: String,
     pub label: String,
-}
-/// Order of a podcast's episodes. Oldest first unless the listener picks otherwise.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum EpisodeSort {
-    #[default]
-    Oldest,
-    Newest,
-}
-impl EpisodeSort {
-    pub const ALL: [Self; 2] = [Self::Oldest, Self::Newest];
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Oldest => tr("Oldest first"),
-            Self::Newest => tr("Newest first"),
-        }
-    }
 }
 pub const LIKED_SORTS: [PlaylistSort; 5] = [
     PlaylistSort::Added,
@@ -750,10 +617,6 @@ pub struct Extras {
     pub history: Vec<String>,
     /// Songs played here, the latest first.
     pub played: Vec<RecentItem>,
-    pub discord: bool,
-    pub discord_migrated: bool,
-    pub discord_source: DiscordSource,
-    pub canvas: bool,
     pub reduce: bool,
     /// The library is folded to covers.
     pub compact: bool,
@@ -794,17 +657,12 @@ pub struct Extras {
     pub zoom: i8,
     pub eco: bool,
     pub fps_limit: FpsLimit,
-    /// The listener's own names of Connect devices, by their IDs.
-    pub device_names: std::collections::BTreeMap<String, String>,
     /// Draws every frame in full, however busy the graphics card is.
     pub no_tune: bool,
     pub close_behavior: CloseBehavior,
     #[serde(skip_serializing)]
     pub plain: bool,
     pub output: Option<String>,
-    pub audio_quality: AudioQuality,
-    pub download_quality: AudioQuality,
-    pub quality_split: bool,
     /// Change it with [`Desk::set_artwork`].
     pub artwork: ArtworkQuality,
     #[serde(default)]
@@ -815,7 +673,6 @@ pub struct Extras {
     /// Shortcuts that work in other windows too.
     #[serde(default)]
     pub hotkeys: bool,
-    pub no_connect: bool,
     /// The shuffle button only shuffles.
     pub no_smart_shuffle: bool,
     pub custom_css: bool,
@@ -847,15 +704,6 @@ pub struct Extras {
     pub glass: Option<glass::GlassStyle>,
     /// The glass of each theme. [`Extras::glass`] is that of the one in use.
     pub glasses: std::collections::BTreeMap<String, glass::GlassStyle>,
-    pub skip_dj_speech: bool,
-    /// How fast podcasts are played, where that is not the usual speed.
-    pub pace: Option<f32>,
-    /// How far podcasts were played here, by the address of the episode.
-    #[serde(default)]
-    pub heard: HashMap<String, shows::Heard>,
-    #[serde(default)]
-    pub dj_access: Option<bool>,
-    pub connect_id: String,
     #[serde(default = "normal_size")]
     pub lyric_size: usize,
     pub offset: i32,
@@ -872,8 +720,6 @@ pub struct Extras {
     /// Offline cache of search-history entities; listening history is separate.
     #[serde(default)]
     pub local_recent: Vec<RecentItem>,
-    #[serde(default)]
-    pub search_history_v2: bool,
     #[serde(default)]
     pub hidden_recent: Vec<String>,
     #[serde(default)]
@@ -897,9 +743,6 @@ pub struct Extras {
     pub eq_name: Option<String>,
     #[serde(default)]
     pub playlist_sort: HashMap<String, PlaylistSortSetting>,
-    /// Episode order picked per podcast. Missing means oldest first.
-    #[serde(default)]
-    pub show_sort: HashMap<String, EpisodeSort>,
     /// Playlists whose songs go over into each other, by URI.
     pub mixes: HashMap<String, mixer::Mix>,
     /// Mix for every song, whichever list it plays from.
@@ -953,25 +796,6 @@ pub const EQ_PRESETS: &[(&str, [f32; EQ_BANDS])] = &[
     ("Vocal Booster", [-1.0, -2.0, 0.0, 3.0, 3.0, 2.0]),
 ];
 impl Extras {
-    /// Rich Presence is on by default now that IMusic ships a built-in Discord
-    /// application. Existing configs predate the marker and migrate once;
-    /// turning the toggle off afterwards is preserved.
-    /// Whether IMusic sends its own activity to Discord.
-    pub fn own_presence(&self) -> bool {
-        self.discord && self.discord_source == DiscordSource::IMusic
-    }
-    /// Spotify passes on what plays to Discord unless the session is private.
-    pub fn private_session(&self) -> bool {
-        !self.discord || self.discord_source == DiscordSource::IMusic
-    }
-    pub fn migrate_discord_default(&mut self) -> bool {
-        if self.discord_migrated {
-            return false;
-        }
-        self.discord_migrated = true;
-        self.discord = true;
-        true
-    }
     /// Keeps what was removed from the history out of it. The last 500 are remembered.
     pub fn hide_recent(&mut self, uris: Vec<String>) {
         self.hidden_recent.retain(|u| !uris.contains(u));
@@ -1007,20 +831,9 @@ pub struct View {
     pub apple: apple::State,
     pub card_seq: u64,
     pub eq: equalizer::Editor,
-    pub plan: String,
-    pub market: String,
     pub edit_when_ready: Option<String>,
     pub membership: HashMap<String, bool>,
-    /// What Spotify says of the listeners whose pages were open, by their names there.
-    pub people: HashMap<String, Person>,
-    /// Songs that recommendations are not made from. `None` until a menu asked for them.
-    pub ignored: Option<HashSet<String>>,
-    pub moods: Moods,
     pub revision: u64,
-    pub radio_seq: u64,
-    /// The radio of an artist or a song that was asked for: the playlist by what it is made from.
-    pub radios: HashMap<String, String>,
-    pub remote_ab: connect::RemoteAbRepeat,
     pub mini_requested: bool,
     pub mini_artwork: mini::MiniArtwork,
     pub mini_lyrics: mini::MiniLyricsCache,
@@ -1114,13 +927,6 @@ pub struct View {
     pub pane_back: Option<Pane>,
     pub pane_away: bool,
     pub queue_tab_at: f64,
-    /// Credits of the song in the sidebar, once they are there.
-    pub side_credits: (String, Option<TrackCredits>),
-    pub words: shows::Words,
-    /// How far episodes were played by what Spotify said last, and whether to the end.
-    pub told: HashMap<String, (u64, bool)>,
-    /// What was playing when that was looked at last, see [`Desk::remember_heard`].
-    pub hears: String,
     /// The artists of songs that were played before their pages were kept were asked for.
     pub played_known: bool,
     /// By song. `None` while they are worked out.
@@ -1167,7 +973,6 @@ pub struct View {
     pub page_targets: usize,
     pub create_add_track: Option<Arc<[Track]>>,
     pub sleep: Option<SleepTimer>,
-    pub credits: Option<credits::Modal>,
     pub cover_view: Option<cover_view::CoverView>,
     pub logout: bool,
     pub proxy: proxy::Form,
@@ -1185,12 +990,6 @@ pub struct View {
     pub finished: u64,
     pub saved_at: f64,
     pub snapshot_ready: bool,
-    pub last_presence: Option<(String, i64)>,
-    /// Whether Discord gets IMusic's own activity. The settings can be ahead of it, see
-    /// `Desk::discord_changed`.
-    pub own_presence: bool,
-    pub discord_changed: Option<std::time::Instant>,
-    pub discord_due: Option<std::time::Instant>,
     pub pending_play: Option<Route>,
     /// What was asked to play a moment ago, see [`session::Starts`].
     pub starts: Option<session::Starts>,
@@ -1239,9 +1038,6 @@ pub struct View {
     pub suggest_pick: Option<usize>,
     pub search_rect: Rect,
     pub search_id: Option<Id>,
-    pub history_searches: Vec<RecentItem>,
-    pub history_loading: bool,
-    pub history_at: f64,
     /// Kind of results the search page is narrowed to.
     pub search_kind: &'static str,
     pub search_filter: usize,
@@ -1263,36 +1059,12 @@ pub struct View {
     pub prev_route: Option<Route>,
     pub prev_page: Option<Arc<Page>>,
     pub artist_modal: Option<ArtistModal>,
-    /// The window with previews of the songs of a page.
-    pub feed: Option<feed::Feed>,
-    pub artist_years: HashMap<String, Option<u32>>,
     pub bar_old: Option<Track>,
     /// The format label of the song sliding out in the player bar.
     pub bar_old_format: String,
     pub bar_since: f64,
     pub bar_sign: f32,
-    /// Note under "Streaming quality": the current one, the one fading out, and when that swap began.
-    pub stream_note: Option<(String, Option<&'static str>)>,
-    pub stream_note_prev: Option<(String, Option<&'static str>)>,
-    pub stream_note_at: f64,
     pub player_more: Option<Rect>,
-    pub connect: connect::ConnectState,
-    pub remote_tracks: HashMap<String, Track>,
-    pub connect_fetching: HashSet<String>,
-    pub connect_skipped: HashSet<String>,
-    pub connect_fetch_at: f64,
-    pub connect_remote: String,
-    pub connect_prefetched: String,
-    pub connect_pending: Option<(String, f64)>,
-    pub connect_volume: Option<RemoteVolume>,
-    /// The last message about Spotify Connect, and when it was shown.
-    pub connect_said: Option<(String, f64)>,
-    pub connect_active: Option<connect::DeviceView>,
-    pub renaming: Option<crate::device_names::Renaming>,
-    pub connect_prev_active: Option<connect::DeviceView>,
-    /// The devices that do not play, as they were seen last.
-    pub connect_others: Vec<connect::DeviceView>,
-    pub connect_switch_at: f64,
     /// Track export to a folder the listener can open in any player.
     pub export: Option<offline::ActiveExport>,
     pub export_queue: Vec<offline::ExportRequest>,
@@ -1385,14 +1157,6 @@ impl Place {
         self.laid_out(self.list, width)
     }
 }
-#[derive(Clone)]
-pub struct RemoteVolume {
-    pub target: String,
-    pub value: f32,
-    pub changed_at: f64,
-    /// What was sent last. The same value is not sent again.
-    pub sent: Option<f32>,
-}
 pub enum SleepTimer {
     Minutes {
         until: std::time::Instant,
@@ -1407,16 +1171,16 @@ pub fn friendly(e: &str) -> &'static str {
     if e.starts_with("Transition preview") {
         tr("Transition preview unavailable")
     } else if e.contains("http status 429") {
-        tr("Spotify rate limit reached. Wait a minute and try again.")
+        tr("Too many requests. Wait a minute and try again.")
     } else if e.contains("http status 403") {
-        tr("This track can’t be played on your account. It may be restricted by explicit-content settings, unavailable in your region, or require Premium.")
+        tr("This track can’t be played on your account. It may be restricted by explicit-content settings, unavailable in your region, or require Yandex Plus.")
     } else if e.contains("http status 401")
         || e.contains("token refresh failed")
         || e.contains("no access token")
     {
         tr("Session expired. Sign in again from Settings.")
     } else if e.contains("http status 5") {
-        tr("Spotify’s server has a problem right now. Try again later. Songs saved on this computer still play.")
+        tr("The server of Yandex Music has a problem right now. Try again later. Songs saved on this computer still play.")
     } else if e.contains("output") {
         tr("Check your audio output device and try again.")
     } else if e.contains("local file") {
@@ -1512,7 +1276,7 @@ pub fn format_added_at(iso: &str) -> String {
 pub fn sidebar_index(route: &Route) -> Option<usize> {
     match route {
         Route::Home(_) => Some(0),
-        Route::Search(_) | Route::Genre(_) => Some(1),
+        Route::Search(_) => Some(1),
         Route::Recents(_) => Some(2),
         Route::Files => Some(3),
         Route::Themes | Route::Theme(_) => Some(4),
@@ -1524,7 +1288,7 @@ pub fn sidebar_index(route: &Route) -> Option<usize> {
 pub fn item_title<'a>(uri: &str, title: &'a str) -> &'a str {
     if matches!(uri, COLLECTION_TRACKS_URI | LIKED_SONGS_URI) {
         tr("Liked Songs")
-    } else if matches!(title, "Your Episodes" | "Unavailable track" | "Unknown track") {
+    } else if matches!(title, "Unavailable track" | "Unknown track") {
         tr(title)
     } else {
         title
@@ -1557,11 +1321,7 @@ pub fn recent_item_from_card(c: &Card) -> RecentItem {
 pub fn recent_item_from_track(t: &Track) -> RecentItem {
     RecentItem {
         uri: t.uri.clone(),
-        kind: if t.uri.starts_with("ym:episode:") {
-            EntityKind::Other
-        } else {
-            EntityKind::Track
-        },
+        kind: EntityKind::Track,
         title: t.title.clone(),
         subtitle: t.artist_names.clone(),
         art: t.art.clone(),
@@ -1639,81 +1399,19 @@ mod tests {
         }
     }
     #[test]
-    fn discord_defaults_on_with_one_time_opt_out() {
-        let mut fresh = Extras::default();
-        assert!(!fresh.discord_migrated);
-        assert!(fresh.migrate_discord_default());
-        assert!(fresh.discord);
-        assert!(!fresh.migrate_discord_default());
-        fresh.discord = false;
-        let mut restored: Extras =
-            serde_json::from_slice(&serde_json::to_vec(&fresh).unwrap()).unwrap();
-        assert!(!restored.migrate_discord_default());
-        assert!(!restored.discord);
-        let mut legacy: Extras = serde_json::from_str("{\"discord\":false}").unwrap();
-        assert!(legacy.migrate_discord_default());
-        assert!(legacy.discord);
-    }
-    #[test]
-    fn discord_shows_one_activity_at_a_time() {
-        let mut e: Extras = serde_json::from_str("{\"discord\":true}").unwrap();
-        assert_eq!(e.discord_source, DiscordSource::IMusic);
-        assert!(e.own_presence() && e.private_session());
-        e.discord_source = DiscordSource::Spotify;
-        let mut e: Extras = serde_json::from_slice(&serde_json::to_vec(&e).unwrap()).unwrap();
-        assert!(!e.own_presence() && !e.private_session());
-        e.discord = false;
-        assert!(!e.own_presence() && e.private_session());
-    }
-    #[test]
     fn links() {
-        assert_eq!(
-            Route::link("https://open.spotify.com/intl-de/album/abcdef?si=x"),
-            Some(Route::item("ym:album:abcdef"))
-        );
-        assert_eq!(
-            Route::link("ym:playlist:37i9dQZF1F5p3rmiWPIYgZ"),
-            Some(Route::item(LIKED))
-        );
-        assert_eq!(Route::link("other:track:abc"), None);
-        // Search and Browse name one page in two ways.
-        let genre = Some(Route::Genre("ym:page:0JQ5DAqbMKFC7do0jUgBzi".into()));
-        for link in ["ym:genre:0JQ5DAqbMKFC7do0jUgBzi", "ym:page:0JQ5DAqbMKFC7do0jUgBzi", "https://open.spotify.com/genre/0JQ5DAqbMKFC7do0jUgBzi?si=x"] {
-            assert_eq!(Route::link(link), genre, "{link}");
-        }
-        let person = |name: &str| Some(Route::User(format!("ym:user:{name}")));
-        assert_eq!(Route::link("https://open.spotify.com/user/electropos%C3%A9?si=x"), person("electroposé"));
-        assert_eq!(Route::link("ym:user:electroposé"), person("electroposé"));
-        assert_eq!(Route::link("ym:user:some.one_1"), person("some.one_1"));
-        for bad in ["ym:user:", "ym:user:a%2Fb", "ym:user:a%4", "ym:user:a%FF"] {
+        let item = |uri: &str| Some(Route::item(uri));
+        assert_eq!(Route::link("https://music.yandex.ru/album/12/track/34?utm_source=x"), item("ym:track:34"));
+        assert_eq!(Route::link(" https://music.yandex.com/track/34 "), item("ym:track:34"));
+        assert_eq!(Route::link("music.yandex.ru/album/12"), item("ym:album:12"));
+        assert_eq!(Route::link("https://music.yandex.ru/artist/5/albums"), item("ym:artist:5"));
+        assert_eq!(Route::link("https://music.yandex.ru/users/some.one/playlists/3"), item("ym:playlist:some.one_3"));
+        assert_eq!(Route::link("ym:collection:tracks"), item(LIKED));
+        for bad in ["other:track:abc", "https://example.com/album/1", "ym:album:", "ym:album:a/b", "ym:show:1", "https://music.yandex.ru/home"] {
             assert_eq!(Route::link(bad), None, "{bad}");
         }
-        assert_eq!(
-            Route::link("ym:user:a:folder:b"),
-            Some(Route::Library("ym:user:a:folder:b".into()))
-        );
-        assert_eq!(Route::link("ym:user:a:playlist:b"), Some(Route::item("ym:playlist:b")));
-        assert_eq!(Route::link("https://open.spotify.com/user/a/playlist/b"), Some(Route::item("ym:playlist:b")));
-        assert_eq!(Route::link("ym:user:a:collection"), Some(Route::item(LIKED)));
-        assert_eq!(Route::link("https://open.spotify.com/collection/tracks"), Some(Route::item(LIKED)));
-        assert_eq!(Route::link("https://open.spotify.com/user/a"), Some(Route::User("ym:user:a".into())));
-        assert_eq!(Route::link("https://open.spotify.com/embed/track/b"), Some(Route::item("ym:track:b")));
-        assert_eq!(Route::link("https://open.spotify.com/artist/a/related"), Some(Route::Shelf("ym:artist:a".into(), ArtistShelf::Related)));
-    }
-    #[test]
-    fn genres_have_two_addresses() {
-        let page = Some(Route::Genre("ym:page:0JQ5DAqbMKFEC4WFtoNRpw".into()));
-        for link in ["ym:page:0JQ5DAqbMKFEC4WFtoNRpw", "ym:genre:0JQ5DAqbMKFEC4WFtoNRpw", "https://open.spotify.com/genre/0JQ5DAqbMKFEC4WFtoNRpw"] {
-            assert_eq!(Route::link(link), page, "{link}")
-        }
-        assert_eq!(Route::link("ym:genre:rock"), Some(Route::Genre("ym:genre:rock".into())));
-        assert_eq!(Route::link("https://open.spotify.com/genre/section0JQ5DAqbMKFEC4WFtoNRpw"), Some(Route::Genre("ym:section:0JQ5DAqbMKFEC4WFtoNRpw".into())));
-        assert_eq!(Route::link("https://open.spotify.com/section/0JQ5"), Some(Route::Section("ym:section:0JQ5".into())));
-        let shelf = |uri: &str, recent| HomeSection { uri: uri.into(), recent, ..Default::default() };
-        assert_eq!(Route::whole(&shelf("ym:section:a", true)), Some(Route::Recents(0)));
-        assert_eq!(Route::whole(&shelf("ym:section:a", false)), Some(Route::Section("ym:section:a".into())));
-        assert_eq!(Route::whole(&shelf("", false)), None);
-        assert_eq!(Route::link("https://open.spotify.com/author/a"), Some(Route::Author("ym:author:a".into())));
+        assert_eq!(Route::whole(&HomeSection { recent: true, ..Default::default() }), Some(Route::Recents(0)));
+        assert_eq!(Route::whole(&HomeSection::default()), None);
     }
     #[test]
     fn what_was_removed_last_stays_out_of_the_history() {
@@ -1729,7 +1427,6 @@ mod tests {
         let extras: Extras = serde_json::from_str("{}").unwrap();
         assert_eq!(extras.fps_limit, FpsLimit::Adaptive);
         assert_eq!(extras.close_behavior, CloseBehavior::MinimizeToTray);
-        assert_eq!(extras.audio_quality, AudioQuality::Auto);
         assert_eq!(extras.artwork, ArtworkQuality::Default);
         assert_eq!(extras.language, None);
         assert!(!extras.custom_css);
@@ -1744,14 +1441,6 @@ mod tests {
         assert_eq!(FpsLimit::Adaptive.interval(), None);
     }
     #[test]
-    fn podcast_order_defaults_to_oldest_and_persists_per_show() {
-        let extras: Extras = serde_json::from_str(r#"{"show_sort":{"ym:show:x":"newest"}}"#).unwrap();
-        assert_eq!(extras.show_sort.get("ym:show:x"), Some(&EpisodeSort::Newest));
-        let None = extras.show_sort.get("ym:show:other") else { panic!("unexpected order") };
-        assert_eq!(EpisodeSort::default(), EpisodeSort::Oldest);
-        assert_eq!(EpisodeSort::ALL.map(EpisodeSort::label), ["Oldest first", "Newest first"]);
-    }
-    #[test]
     fn history() {
         let mut x = Extras::default();
         for n in 0..15 {
@@ -1761,18 +1450,4 @@ mod tests {
         assert_eq!(x.history.len(), 10);
         assert_eq!(x.history[0], "12");
     }
-}
-/// What can be done with another listener.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Person {
-    /// Whether what they play is hidden, where that can be changed.
-    pub hidden: Option<bool>,
-    pub blocked: bool,
-    /// Spotify answered both. If not, it is asked again on the next visit.
-    pub known: bool,
-}
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum PersonChange {
-    Hide(bool),
-    Block(bool),
 }

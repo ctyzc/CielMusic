@@ -1,24 +1,44 @@
 //! Serialize dependent writes. Keep just the affected page Arcs for rollback.
 use super::*;
-use actions::{PlaylistPosition as Position, RootlistPosition as Root};
+
+/// Where a song of a playlist goes.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Position {
+    Top,
+    Bottom,
+    BeforeUid(String),
+    AfterUid(String),
+}
+impl Position {
+    /// The line that comes behind it among `uids`, or `None` for the end of the list.
+    fn next(&self, uids: &[String], moved: &str) -> Option<String> {
+        let mut rest = uids.iter().filter(|u| *u != moved);
+        match self {
+            Self::Top => rest.next().cloned(),
+            Self::Bottom => None,
+            Self::BeforeUid(k) => rest.find(|u| *u == k).cloned(),
+            Self::AfterUid(k) => {
+                rest.find(|u| *u == k)?;
+                rest.next().cloned()
+            }
+        }
+    }
+}
+
 #[derive(Clone)]
 pub enum Change {
     Like(Track, bool),
+    /// The waves no longer play it.
+    Dislike(Track, bool),
     Save(LibraryItem, bool),
-    Follow(String, bool),
-    Pin(String, bool),
-    Create(String, bool),
-    Edit(String, String, String),
-    Public(String, bool),
+    Create(String),
+    Edit(String, String),
     Delete(String),
     Add(String, Arc<[Track]>),
     Remove(String, String),
     Move(String, String, Position),
-    Place(String, Root),
 }
 use Change::*;
-/// Spotify takes no more songs for a playlist in one request.
-const ADD_AT_ONCE: usize = 100;
 pub struct Undo {
     pages: Pages,
     keys: Vec<Route>,
@@ -26,148 +46,74 @@ pub struct Undo {
     message: &'static str,
     membership: Option<(String, bool)>,
     liked: Option<(String, bool)>,
+    disliked: Option<(String, bool)>,
 }
 impl Change {
     fn message(&self) -> &'static str {
         match self {
             Like(_, true) => tr("Added to Liked Songs"),
             Like(_, false) => tr("Removed from Liked Songs"),
+            Dislike(_, true) => tr("Won’t be recommended again"),
+            Dislike(_, false) => tr("Can be recommended again"),
             Save(i, true) if i.kind == LibraryKind::Artist => tr("Following|done"),
             Save(i, false) if i.kind == LibraryKind::Artist => tr("Unfollowed"),
             Save(_, true) => tr("Saved to Your Library"),
             Save(_, false) => tr("Removed from Your Library"),
-            Follow(_, true) => tr("Following|done"),
-            Follow(_, false) => tr("Unfollowed"),
-            Pin(_, true) => tr("Pinned"),
-            Pin(_, false) => tr("Unpinned"),
-            Create(_, true) => tr("Folder created"),
-            Create(_, false) => tr("Playlist created"),
+            Create(_) => tr("Playlist created"),
             Edit(..) => tr("Changes saved"),
-            Public(_, true) => tr("Made public"),
-            Public(_, false) => tr("Made private"),
             Delete(_) => tr("Removed from library"),
             Add(..) => tr("Added to playlist"),
             Remove(..) => tr("Removed from playlist"),
             Move(..) => tr("Track moved"),
-            Place(..) => tr("Playlist moved"),
         }
     }
-    async fn apply(self, j: &Jobs) -> Result<Option<String>, ApiError> {
-        let a = &j.api;
-        let user = &j.user;
+    /// `before` is the line that a moved song goes in front of.
+    async fn apply(self, a: &ApiClient, before: Option<String>) -> Result<Option<String>, ApiError> {
         match self {
-            Like(t, true) => actions::like_tracks(a, &[t.uri]).await?,
-            Like(t, false) => actions::unlike_tracks(a, &[t.uri]).await?,
-            Save(i, on) => match (i.kind, on) {
-                (LibraryKind::Playlist, true) => {
-                    actions::add_to_rootlist(a, user, &[i.uri], Root::Top).await?
-                }
-                (LibraryKind::Playlist, false) => {
-                    actions::remove_from_rootlist(a, user, &[i.uri]).await?
-                }
-                (_, true) => actions::add_to_library(a, &[i.uri], None).await?,
-                (_, false) => actions::remove_from_library(a, &[i.uri]).await?,
-            },
-            Follow(u, true) => actions::follow_users(a, &[u]).await?,
-            Follow(u, false) => actions::unfollow_users(a, &[u]).await?,
-            Pin(u, true) => actions::pin_library_item(a, &u).await?,
-            Pin(u, false) => actions::unpin_library_item(a, &u).await?,
-            Create(name, true) => {
-                actions::create_folder(a, user, &name, Root::Top).await?;
-            }
-            Create(name, false) => {
-                return Ok(Some(
-                    actions::create_playlist(a, user, &name, Root::Top).await?,
-                ))
-            }
-            Edit(u, n, _) if u.contains(":folder:") => {
-                actions::rename_folder(a, user, &u, &n).await?
-            }
-            Edit(u, n, d) => {
-                actions::update_playlist_metadata(
-                    a,
-                    &u,
-                    actions::PlaylistMetadataUpdate {
-                        name: Some(&n),
-                        description: (!d.is_empty()).then_some(d.as_str()),
-                        clear_description: d.is_empty(),
-                    },
-                )
-                .await?
-            }
-            Public(u, on) => actions::set_playlist_public(a, user, &u, on).await?,
-            Delete(u) if u.contains(":folder:") => actions::delete_folder(a, user, &u).await?,
-            Delete(u) => actions::delete_playlist(a, user, &u).await?,
+            Like(t, on) => actions::like(a, &t.uri, on).await?,
+            Dislike(t, on) => actions::dislike(a, &t.uri, on).await?,
+            Save(i, on) => actions::like(a, &i.uri, on).await?,
+            Create(name) => return actions::create_playlist(a, &name).await.map(Some),
+            Edit(u, n) => actions::rename_playlist(a, &u, &n).await?,
+            Delete(u) => actions::delete_playlist(a, &u).await?,
             Add(u, ts) => {
                 let uris: Vec<String> = ts.iter().map(|t| t.uri.clone()).collect();
-                for part in uris.chunks(ADD_AT_ONCE) {
-                    actions::add_to_playlist(a, &u, part, Position::Bottom, None).await?
-                }
+                actions::add_to_playlist(a, &u, &uris).await?;
             }
-            Remove(u, id) => actions::remove_from_playlist(a, &u, &[id]).await?,
-            Move(u, id, pos) => actions::move_playlist_items(a, &u, &[id], pos).await?,
-            Place(u, pos) => actions::move_in_rootlist(a, user, &[u], pos).await?,
+            Remove(u, id) => actions::remove_from_playlist(a, &u, &id).await?,
+            Move(u, id, _) => actions::move_in_playlist(a, &u, &id, before.as_deref()).await?,
         }
         Ok(None)
     }
     fn keys(&self) -> Vec<Route> {
         match self {
-            Follow(u, _) => vec![Route::User(u.clone())],
-            Like(..) => vec![Route::item(LIKED), Route::library()],
-            Add(u, _) | Remove(u, _) | Move(u, ..) | Edit(u, ..) | Public(u, _)
-                if !u.contains(":folder:") =>
-            {
-                vec![Route::item(u), Route::library()]
-            }
+            Like(..) | Dislike(_, true) => vec![Route::item(LIKED), Route::library()],
+            Dislike(_, false) => vec![],
+            Add(u, _) | Remove(u, _) | Move(u, ..) | Edit(u, _) => vec![Route::item(u), Route::library()],
             _ => vec![Route::library()],
         }
     }
-    fn preview(&self, p: &mut Page, root: bool) {
+    fn preview(&self, p: &mut Page) {
         match p {
-            Page::User(p) => {
-                if let Follow(_, value) = self {
-                    p.is_following = *value
-                }
-            }
             Page::Library(lib) => {
                 let items = &mut lib.items;
                 match self {
-                    Save(i, true) if root => items.insert(0, LibraryItem { added_at: session::iso(session::now_ms()), ..i.clone() }),
+                    Save(i, true) => items.insert(0, LibraryItem { added_at: session::iso(session::now_ms()), ..i.clone() }),
                     Save(i, false) => items.retain(|x| x.uri != i.uri),
                     Delete(u) => items.retain(|x| x.uri != *u),
-                    Create(n, f) if root => items.insert(
+                    Create(n) => items.insert(
                         0,
                         LibraryItem {
                             name: n.clone(),
-                            kind: if *f {
-                                LibraryKind::Folder
-                            } else {
-                                LibraryKind::Playlist
-                            },
+                            kind: LibraryKind::Playlist,
                             subtitle: tr("Saving…").into(),
                             added_at: session::iso(session::now_ms()),
                             ..Default::default()
                         },
                     ),
-                    Edit(u, n, _) => {
+                    Edit(u, n) => {
                         if let Some(i) = items.iter_mut().find(|x| x.uri == *u) {
                             i.name = n.clone()
-                        }
-                    }
-                    Pin(u, val) => {
-                        if let Some(i) = items.iter_mut().find(|x| x.uri == *u) {
-                            i.pinned = *val
-                        }
-                        items.sort_by_key(|x| !x.pinned)
-                    }
-                    Place(u, pos) => {
-                        if let Some(i) = items.iter().position(|x| x.uri == *u) {
-                            let x = items.remove(i);
-                            match pos {
-                                Root::Top if root => items.insert(0, x),
-                                Root::Bottom if root => items.push(x),
-                                _ => (),
-                            }
                         }
                     }
                     _ => (),
@@ -179,7 +125,7 @@ impl Change {
                         l.tracks.insert(0, t.clone());
                         l.uids.insert(0, String::new())
                     }
-                    Like(t, false) => {
+                    Like(t, false) | Dislike(t, true) => {
                         if let Some(i) = l.tracks.iter().position(|x| x.uri == t.uri) {
                             l.tracks.remove(i);
                             if i < l.uids.len() {
@@ -187,33 +133,20 @@ impl Change {
                             }
                         }
                     }
-                    Edit(_, n, d) => {
-                        l.title = n.clone();
-                        l.description = d.clone()
-                    }
+                    Edit(_, n) => l.title = n.clone(),
                     Add(_, ts) => {
                         for t in ts.iter() {
                             l.tracks.push(t.clone());
                             l.uids.push(String::new())
                         }
                     }
-                    Remove(_, id) | Move(_, id, _)
-                        if !id.is_empty() && l.uids.len() == l.tracks.len() =>
-                    {
+                    Remove(_, id) | Move(_, id, _) if !id.is_empty() && l.uids.len() == l.tracks.len() => {
                         if let Some(i) = l.uids.iter().position(|x| x == id) {
                             let t = l.tracks.remove(i);
                             let uid = l.uids.remove(i);
                             if let Move(_, _, pos) = self {
-                                let dest = match pos {
-                                    Position::Top => 0,
-                                    Position::Bottom => l.uids.len(),
-                                    Position::BeforeUid(k) => {
-                                        l.uids.iter().position(|x| x == k).unwrap_or(i)
-                                    }
-                                    Position::AfterUid(k) => {
-                                        l.uids.iter().position(|x| x == k).map_or(i, |j| j + 1)
-                                    }
-                                };
+                                let next = pos.next(&l.uids, id);
+                                let dest = next.and_then(|n| l.uids.iter().position(|x| *x == n)).unwrap_or(l.uids.len());
                                 l.tracks.insert(dest, t);
                                 l.uids.insert(dest, uid)
                             }
@@ -228,70 +161,67 @@ impl Change {
         }
     }
 }
+/// Puts `uri` into the set or takes it out, and tells whether it was there.
+fn mark(set: &mut HashSet<String>, uri: &str, on: bool) -> bool {
+    if on { !set.insert(uri.to_owned()) } else { set.remove(uri) }
+}
 impl Desk {
     pub fn change(&mut self, ctx: &mut Context, c: Change) {
         if self.pending.is_some() {
             ctx.toast(Some(Icon::Clock), tr("Wait for the current edit to finish"));
             return;
         }
-        let mut keys = c.keys();
-        if !matches!(c, Like(..) | Follow(..) | Add(..) | Remove(..) | Move(..)) {
-            keys.extend(
-                self.pages
-                    .keys()
-                    .filter(|r| matches!(r,Route::Library(u) if !u.is_empty()))
-                    .cloned(),
-            );
-        }
+        let keys = c.keys();
+        let before = match &c {
+            Move(u, id, pos) => match self.pages.get(&Route::item(u)).map(AsRef::as_ref) {
+                Some(Page::List(l)) => pos.next(&l.uids, id),
+                _ => return,
+            },
+            _ => None,
+        };
         let mut old = Pages::new();
         for r in &keys {
             self.loading.remove(r);
             if let Some(p) = self.pages.get_mut(r) {
                 old.insert(r.clone(), p.clone());
-                c.preview(Arc::make_mut(p), r == &Route::library())
+                c.preview(Arc::make_mut(p))
             }
         }
-        let liked = if let Like(t, _) = &c {
-            Some((t.uri.clone(), self.likes.contains(&t.uri)))
-        } else {
-            None
-        };
-        if let Like(t, val) = &c {
-            if *val {
-                self.likes.insert(t.uri.clone());
-            } else {
-                self.likes.remove(&t.uri);
+        // Yandex keeps a song either among the liked ones or among the others, never in both.
+        let (mut liked, mut disliked) = (None, None);
+        if let Like(t, on) | Dislike(t, on) = &c {
+            let (yes, no) = (matches!(c, Like(..)) && *on, matches!(c, Dislike(..)) && *on);
+            if matches!(c, Like(..)) || no {
+                liked = Some((t.uri.clone(), mark(&mut self.likes, &t.uri, yes)))
+            }
+            if matches!(c, Dislike(..)) || yes {
+                disliked = Some((t.uri.clone(), mark(&mut self.dislikes, &t.uri, no)))
             }
         }
-        self.v.revision += 1;
         let membership = if let Save(i, value) = &c {
-            Some((
-                i.uri.clone(),
-                self.v
-                    .membership
-                    .insert(i.uri.clone(), *value)
-                    .unwrap_or(!value),
-            ))
+            Some((i.uri.clone(), self.v.membership.insert(i.uri.clone(), *value).unwrap_or(!value)))
         } else {
             None
         };
+        self.v.found = Default::default();
         self.pending = Some(Undo {
             pages: old,
             keys,
-            delete: if let Delete(u) = &c {
-                Some(u.clone())
-            } else {
-                None
-            },
+            delete: if let Delete(u) = &c { Some(u.clone()) } else { None },
             message: c.message(),
             membership,
             liked,
+            disliked,
         });
         let j = self.jobs.clone();
         tokio::spawn(async move {
-            let result = match tokio::time::timeout(Duration::from_secs(40), c.apply(&j)).await {
+            #[cfg(feature = "lab")]
+            if lab::fixture::active() {
+                return j.send(Event::Changed(Ok(None)));
+            }
+            let result = match tokio::time::timeout(Duration::from_secs(40), c.apply(&j.api, before)).await {
                 Ok(Ok(new)) => Ok(new),
-                _ => Err(tr("Couldn’t save changes. Refreshing from Spotify.")),
+                _ => Err(tr("Couldn’t save changes. Try again.")),
             };
             j.send(Event::Changed(result));
         });
@@ -308,24 +238,19 @@ impl Desk {
                     self.v.membership.insert(u, value);
                 }
                 if let Some((u, was)) = undo.liked {
-                    if was {
-                        self.likes.insert(u);
-                    } else {
-                        self.likes.remove(&u);
-                    }
+                    mark(&mut self.likes, &u, was);
+                }
+                if let Some((u, was)) = undo.disliked {
+                    mark(&mut self.dislikes, &u, was);
                 }
                 self.pages.extend(undo.pages);
-                if let Some(Page::List(l)) = self.pages.get(&Route::item(LIKED)).map(AsRef::as_ref)
-                {
-                    self.likes = l.tracks.iter().map(|t| t.uri.clone()).collect()
-                }
+                self.v.found = Default::default();
                 ctx.toast(Some(Icon::Warning), msg)
             }
             Ok(new) => {
                 ctx.toast(Some(Icon::Check), undo.message);
                 if let Some(u) = undo.delete {
                     self.pages.remove(&Route::item(&u));
-                    self.pages.remove(&Route::Library(u.clone()));
                     if self.route.uri() == u {
                         self.go(Route::library())
                     }
@@ -349,26 +274,25 @@ impl Desk {
         }
     }
     pub fn like(&mut self, ctx: &mut Context, t: &Track) {
-        if t.uri.starts_with("ym:episode:") {
-            self.change(
-                ctx,
-                Save(
-                    LibraryItem {
-                        uri: t.uri.clone(),
-                        name: t.title.clone(),
-                        art: t.art.clone(),
-                        ..Default::default()
-                    },
-                    !self.saved(&t.uri),
-                ),
-            )
-        } else if t.uri.starts_with("ym:track:") {
+        if t.uri.starts_with("ym:track:") {
             if !self.pages.contains_key(&Route::item(LIKED)) {
                 self.reload(Route::item(LIKED));
                 ctx.toast(Some(Icon::Clock), tr("Refreshing Liked Songs"));
                 return;
             }
             self.change(ctx, Like(t.clone(), !self.saved(&t.uri)))
+        }
+    }
+    /// Keeps the song out of the waves from now on, or lets it in again. If it plays, the next one follows.
+    pub fn dislike(&mut self, ctx: &mut Context, t: &Track) {
+        if !t.uri.starts_with("ym:track:") {
+            return;
+        }
+        let on = !self.dislikes.contains(&t.uri);
+        let waits = self.pending.is_some();
+        self.change(ctx, Dislike(t.clone(), on));
+        if on && !waits && self.audio.now_playing.as_ref().is_some_and(|n| n.uri == t.uri) {
+            self.skip(1)
         }
     }
 }
@@ -381,15 +305,29 @@ mod tests {
             uri: "same".into(),
             ..Default::default()
         };
-        let mut p = Page::List(PlaylistPage {
-            tracks: vec![t.clone(), t.clone(), t],
-            uids: vec!["a".into(), "b".into(), "c".into()],
-            ..Default::default()
-        });
-        Move("p".into(), "a".into(), Position::AfterUid("b".into())).preview(&mut p, false);
-        Remove("p".into(), "c".into()).preview(&mut p, false);
+        let page = |uids: [&str; 3]| Page::List(PlaylistPage { tracks: vec![t.clone(); 3], uids: uids.map(String::from).to_vec(), ..Default::default() });
+        for (pos, after) in [
+            (Position::AfterUid("b".into()), ["b", "a", "c"]),
+            (Position::AfterUid("c".into()), ["b", "c", "a"]),
+            (Position::BeforeUid("c".into()), ["b", "a", "c"]),
+            (Position::Bottom, ["b", "c", "a"]),
+            (Position::Top, ["a", "b", "c"]),
+        ] {
+            let mut p = page(["a", "b", "c"]);
+            Move("p".into(), "a".into(), pos.clone()).preview(&mut p);
+            let Page::List(l) = &p else { panic!() };
+            assert_eq!(l.uids, after, "{pos:?}");
+        }
+        let mut p = page(["a", "b", "c"]);
+        Remove("p".into(), "c".into()).preview(&mut p);
         let Page::List(l) = p else { panic!() };
-        assert_eq!(l.uids, ["b", "a"]);
-        assert_eq!(l.total_tracks, 2);
+        assert_eq!((l.uids, l.total_tracks), (vec!["a".to_string(), "b".to_string()], 2));
+    }
+    #[test]
+    fn a_song_is_liked_or_not_wanted() {
+        let mut set = HashSet::new();
+        assert!(!mark(&mut set, "a", true));
+        assert!(mark(&mut set, "a", true));
+        assert!(mark(&mut set, "a", false) && set.is_empty());
     }
 }

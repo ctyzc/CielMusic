@@ -366,9 +366,8 @@ impl Desk {
             let (sent, editor) = (&m.sent, &m.editor);
             m.grids.retain(|u, _| sent.as_ref().is_some_and(|s| s.1.contains(u)) || editor.as_ref().is_some_and(|e| e.songs.iter().any(|t| t.uri == *u)))
         }
-        m.grids.insert(uri.into(), None);
-        self.jobs.grid(uri.into(), m.tx.clone());
-        None
+        m.grids.insert(uri.into(), Some(Arc::default()));
+        Some(Arc::default())
     }
     pub(crate) fn blend(&mut self, list: &str, [a, b]: [&Track; 2]) -> Option<Blend> {
         let own = if self.editing_pair(list, &a.uri, &b.uri) {
@@ -569,13 +568,6 @@ impl Desk {
             tooltip(ui.ctx, r.id, b, label);
         }
         if r.clicked() && available {
-            if self.remote_target().is_some() {
-                ui.ctx.toast(Some(Icon::Info), tr("Not available while connected to this device"));
-            } else if editing {
-                self.request_mix_action(MixAction::Close, ui.ctx);
-            } else {
-                self.request_mix_action(MixAction::Switch(list.into(), Box::new([from.clone(), to.clone()])), ui.ctx);
-            }
             ui.ctx.request_repaint();
         }
     }
@@ -629,7 +621,7 @@ fn next_in_mix(audio: &PlayerState) -> Option<(&Track, &Track)> {
     audio.now_playing.as_ref().zip(follows.then_some(&next.track))
 }
 pub(crate) fn mixable(track: &Track) -> bool {
-    track.is_playable() && track.narration.is_none() && track.duration_ms >= 1250
+    track.is_playable() && track.duration_ms >= 1250
         && (track.uri.starts_with("ym:track:") || track.uri.starts_with("ym:local:"))
 }
 #[test]

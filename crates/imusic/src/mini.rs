@@ -455,19 +455,6 @@ fn layout(a: Rect) -> Layout {
 
 #[derive(Clone, Copy, Debug, Default)]
 struct Caps { toggle: bool, previous: bool, next: bool, seek: bool, volume: bool }
-fn remote_caps(device: &connect::DeviceView, restrictions: connect::RemoteRestrictions,
-               playing: bool, has_track: bool, duration: u64) -> Caps {
-    if device.is_offline || !device.can_be_controlled || restrictions.remote_control {
-        return Caps::default();
-    }
-    Caps {
-        toggle: has_track && if playing { !restrictions.pause } else { !restrictions.resume },
-        previous: has_track && !restrictions.skip_prev,
-        next: has_track && !restrictions.skip_next,
-        seek: has_track && duration > 0 && !restrictions.seek,
-        volume: !device.disable_volume,
-    }
-}
 
 #[derive(Clone,Default)]
 pub struct LyricsPanel {
@@ -825,7 +812,7 @@ fn mini_lyrics_panel(ui:&mut Ui,a:Rect,snapshot:&Snapshot)->Option<MiniAction>{
     seek
 }
 
-fn remote_lyrics_route(uri: &str) -> Option<Route> {
+fn track_lyrics_route(uri: &str) -> Option<Route> {
     uri.starts_with("ym:track:").then(|| Route::Lyrics(uri.to_owned()))
 }
 
@@ -1045,22 +1032,15 @@ impl Desk {
     }
     fn mini_caps(&self)->Caps {
         let has_track=self.audio.now_playing.is_some();
-        if let Some(id)=self.remote_target() {
-            let Some(cluster)=self.v.connect.cluster.as_ref().filter(|_|self.v.connect.connected) else {return Caps::default()};
-            let Some(device)=cluster.active().filter(|d|d.id==id) else {return Caps::default()};
-            remote_caps(device,cluster.player.restrictions,self.audio.is_on(),has_track,self.audio.duration_ms)
-        } else {
-            Caps {toggle:has_track,previous:has_track,next:has_track,
-                seek:has_track&&self.audio.duration_ms>0,volume:true}
-        }
+        Caps {toggle:has_track,previous:has_track,next:has_track,
+            seek:has_track&&self.audio.duration_ms>0,volume:true}
     }
 
     pub fn mini_ui(&mut self,ctx:&mut Context,glow:ImageId,lyrics_open:bool)->Option<MiniAction>{
         let song=self.audio.now_playing.clone();
         let has_track=song.is_some();
         let caps=self.mini_caps();
-        let volume=self.remote_target().and_then(|id|self.v.connect_volume.as_ref()
-            .filter(|v|v.target==id).map(|v|v.value)).unwrap_or(self.audio.volume);
+        let volume=self.audio.volume;
         let lyric_panel=if !lyrics_open { LyricsPanel::default() }
             else if let Some(t)=song.as_ref() {
                 if local_files::is_local_uri(&t.uri){
@@ -1069,7 +1049,7 @@ impl Desk {
                     self.v.mini_lyrics.clear();
                     let key=Route::Lyrics(t.uri.clone());
                     let mut panel=LyricsPanel{open:true,page:self.pages.get(&key).cloned(),..Default::default()};
-                    if remote_lyrics_route(&t.uri).is_some() {
+                    if track_lyrics_route(&t.uri).is_some() {
                         if self.errors.contains_key(&key) {
                             panel.can_load=true;
                         } else {
@@ -1109,10 +1089,10 @@ impl Desk {
         if let Some(t)=self.audio.now_playing.as_ref(){
             let uri=t.uri.clone();
             if local_files::is_local_uri(&uri){self.v.mini_lyrics.request_uri(Some(&uri));}
-            else if let Some(route)=remote_lyrics_route(&uri){self.reload(route);}
+            else if let Some(route)=track_lyrics_route(&uri){self.reload(route);}
         }
     }
-    pub fn mini_action(&mut self,action:MiniAction,now:f64){
+    pub fn mini_action(&mut self,action:MiniAction){
         if !self.can_mini_player(){return;}
         let caps=self.mini_caps();
         match action {
@@ -1124,7 +1104,7 @@ impl Desk {
             MiniAction::Seek(ms) if caps.seek=>self.seek_active(ms.min(self.audio.duration_ms)),
             MiniAction::Mute if caps.volume=>self.mute(),
             MiniAction::Volume(v) if caps.volume&&v.is_finite()=>
-                self.change_volume(self.remote_target().map(str::to_owned),v.clamp(0.,1.),now),
+                self.player.set_volume(v.clamp(0.,1.)),
             MiniAction::Ab(action) if self.ab_available()=>self.ab_action(action),
             _=>{},
         }
@@ -1231,21 +1211,6 @@ mod tests {
         assert_eq!(window.reveal(true,3.,true),0.);
         assert_eq!(window.reveal(true,3.01,false),0.);
     }
-    #[test]
-    fn disabled_remote_controls_follow_actual_capabilities() {
-        let mut d=connect::DeviceView{can_be_controlled:true,..Default::default()};
-        let mut restrictions=connect::RemoteRestrictions::default();
-        let c=remote_caps(&d,restrictions,true,true,60000);
-        assert!(c.toggle&&c.previous&&c.next&&c.seek&&c.volume);
-        restrictions.pause=true;restrictions.skip_next=true;restrictions.seek=true;
-        d.disable_volume=true;
-        let c=remote_caps(&d,restrictions,true,true,60000);
-        assert!(!c.toggle&&c.previous&&!c.next&&!c.seek&&!c.volume);
-        assert!(remote_caps(&d,restrictions,false,true,60000).toggle);
-        d.is_offline=true;
-        let c=remote_caps(&d,restrictions,false,true,60000);
-        assert!(!c.toggle&&!c.previous&&!c.next&&!c.seek&&!c.volume);
-    }
 
     #[test]
     fn oversized_and_negative_monitor_placement_clamps_without_overflow() {
@@ -1299,11 +1264,11 @@ mod tests {
     }
 
     #[test]
-    fn remote_lyrics_use_the_same_track_route_as_the_main_player() {
+    fn track_lyrics_use_the_same_track_route_as_the_main_player() {
         let uri = "ym:track:4UgQtwlW2Kd6fyv3y6DQ3e";
-        assert!(matches!(remote_lyrics_route(uri), Some(Route::Lyrics(u)) if u == uri));
-        assert!(remote_lyrics_route("ym:episode:123").is_none());
-        assert!(remote_lyrics_route("ym:local:a:b:c").is_none());
+        assert!(matches!(track_lyrics_route(uri), Some(Route::Lyrics(u)) if u == uri));
+        assert!(track_lyrics_route("ym:episode:123").is_none());
+        assert!(track_lyrics_route("ym:local:a:b:c").is_none());
     }
 
     /// Zero credentials and zero Desk construction. Actual Rust Glass GPU

@@ -350,7 +350,7 @@ impl Desk {
         if let Some(pending) = &e.pending {
             if ctx.time >= pending.deadline {
                 let pending = e.pending.take().expect("just checked");
-                if e.closing.is_none() && self.remote_target().is_none() {
+                if e.closing.is_none() {
                     e.audition = Some(pending.request);
                 }
             } else {
@@ -360,7 +360,7 @@ impl Desk {
         let Some(request) = e.audition.take() else {
             return;
         };
-        if e.closing.is_some() || self.remote_target().is_some() {
+        if e.closing.is_some() {
             self.player.send(PlayerCommand::StopMixPreview);
             return;
         }

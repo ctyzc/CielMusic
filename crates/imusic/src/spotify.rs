@@ -132,7 +132,6 @@ impl Desk {
         let over = if covers && pane_mode && !mix_editor { side } else { Rect::default() };
         self.v.floating = [Rect { min: vec2(0., bottom), max: s.max }, over, Rect::default(), Rect::default(), if mix_editor { place.now } else { Rect::default() }];
 
-        self.dj.anchor = dj::NOWHERE;
         if expand < 0.999 {
             self.top_bar(ctx, rect(0., line, s.width(), TOP), 1. - expand);
             if !full_page {
@@ -238,55 +237,6 @@ impl Desk {
         let (hue, sat, value) = Color::hex(hex).to_hsv();
         Color::from_hsv(hue, sat, value.clamp(0.25, 0.62))
     }
-    /// Compact sticky title bar that fades in over the page as a profile scrolls.
-    fn profile_sticky(&mut self, ctx: &mut Context, main: Rect, shown: f32) {
-        if shown < 0.5 {
-            return;
-        }
-        let name = match self.pages.get(&self.route).map(AsRef::as_ref) {
-            Some(Page::User(p)) if !p.display_name.is_empty() => p.display_name.clone(),
-            Some(Page::User(p)) if !p.username.is_empty() => p.username.clone(),
-            Some(Page::User(_)) => tr("Listener").to_string(),
-            _ => return,
-        };
-        let header = profile_edge(main.width());
-        let start = header - 10.;
-        let end = header + 70.;
-        let scroll = self.v.page_scroll;
-        let title_t = ((scroll - start) / (end - start)).clamp(0., 1.);
-        // The darkening comes in from the first scroll and is already solid by the
-        // halfway point to where the name starts to appear.
-        let shade_t = (scroll / (start * 0.5).max(1.)).clamp(0., 1.);
-        if title_t <= 0.001 && shade_t <= 0.001 {
-            return;
-        }
-        if title_t < 1. || shade_t < 1. {
-            ctx.request_repaint();
-        }
-        let ease = |x: f32| x * x * (3. - 2. * x);
-        let shade = ease(shade_t);
-        let title_t = ease(title_t);
-        let height = 58.;
-        let bar = Rect { min: vec2(main.left(), main.top()), max: vec2(main.right(), main.top() + height) };
-        let layer = ctx.layer(Id::new("profile-sticky"), Order::Bar);
-        {
-            // Square corners over the rounded page top, so no gaps show around it.
-            ctx.painter(layer, ctx.screen)
-                .fill(bar, 0., Color::hex(0x202020).fade(shown * shade));
-        }
-        if title_t <= 0.001 {
-            return;
-        }
-        let mut ui = Ui::new(ctx, layer, Id::new("profile-sticky-ui"), bar);
-        ui.clip = bar;
-        ui.opacity = shown * title_t;
-        ui.spacing = 0.;
-        let title = Rect {
-            min: vec2(main.left() + SIDE + 24., main.top()),
-            max: vec2(main.right() - SIDE - 24., main.top() + height),
-        };
-        text(&mut ui, title, &name, 21.5, Weight::Bold, WHITE);
-    }
     /// The panel under the page, tinted by the page down to where its songs begin.
     fn page_panel(&mut self, ctx: &mut Context, a: Rect, shown: f32) {
         if css::see_through() {
@@ -300,9 +250,6 @@ impl Desk {
             Some(Page::Album(p)) => Some(&p.art),
             Some(Page::Artist(p)) => Some(&p.art),
             Some(Page::Track(t)) => Some(&t.art),
-            Some(Page::Show(p, _)) => Some(&p.show.art),
-            Some(Page::Episode(e)) => Some(&e.art),
-            Some(Page::User(p)) => Some(&p.image),
             _ => None,
         };
         let home = matches!(self.route, Route::Home(_));
@@ -330,13 +277,7 @@ impl Desk {
                 }
             };
             let half = tint.lerp(BLACK, 0.5);
-            if matches!(page.as_deref(), Some(Page::User(_))) && head > 0. {
-                // Spotify's profile header is a grey gradient that ends in a sharp edge,
-                // with the dark page colour fading in below it.
-                let header = profile_edge(a.width());
-                shade(0., header, Color::hex(0x565656), Color::hex(0x2b2b2b));
-                shade(header, 230., Color::hex(0x202020), panel);
-            } else if head > 0. {
+            if head > 0. {
                 shade(0., head + 1., tint, half);
                 shade(head, 233., half, panel)
             } else {
@@ -352,8 +293,7 @@ impl Desk {
             // The picture of the listener stands before the buttons of the window.
             let me = w - chrome::buttons(ui.ctx, self.v.fullscreen).width() - 8. - PLACE;
             let names = [0, 1, 2].map(|n| n as f32 * (PLACE + APART) + Self::named_place(ui, n)).into_iter().fold(0., f32::max);
-            // Listening activity sits left of the picture, and the places stop before it.
-            let edge = me - 8. - 36. - 8.;
+            let edge = me - 8.;
             // In the middle, and shorter where that leaves no room for the names on its other side. In a
             // small window it goes to the left, and in the smallest there is room for the pictures alone.
             let usual = (w * 0.36).clamp(220., 474.);
@@ -378,7 +318,6 @@ impl Desk {
             let round = sub(a, me, 8., PLACE, PLACE);
             ui.painter().fill(round, Corner::Capsule, card_color());
             self.me(ui, round.shrink(8.));
-            self.friends_button(ui, sub(a, me - 44., 14., 36., 36.));
             let x = x + 56. + field + 8.;
             self.top_places(ui, sub(a, x, 8., (edge - x).max(PLACE), PLACE))
         })
@@ -582,10 +521,6 @@ impl Desk {
     }
     fn spotify_bar(&mut self, ui: &mut Ui, a: Rect) {
         let w = a.width();
-        let speaking = self.audio.now_playing.as_ref().is_some_and(|t| t.narration.is_some());
-        if speaking {
-            self.v.seek = None;
-        }
         let side = w * 0.3;
         let art = sub(a, 12., 12., 56., 56.);
         self.now_cover(ui, art);
@@ -596,7 +531,7 @@ impl Desk {
             self.song_menu(ui.ctx)
         }
         let song = self.audio.now_playing.clone();
-        let tempo = song.as_ref().filter(|t| t.narration.is_none() && t.uri.starts_with("ym:track:")).and_then(|t| {
+        let tempo = song.as_ref().filter(|t| t.uri.starts_with("ym:track:")).and_then(|t| {
             if let Some(tempo) = self.tempo(&t.uri).cloned() {
                 return Some(tempo);
             }
@@ -608,12 +543,9 @@ impl Desk {
         self.track_line_tempo(ui, sub(a, 80., 20., side - 88., 48.), 14., tempo.as_ref());
         let mid = (w * 0.4).min(722.);
         self.transport(ui, vec2(a.center().x, a.top() + 27.), 0.78);
-        if !speaking {
-            self.progress(ui, sub(a, (w - mid) * 0.5, 45., mid, 32.));
-        }
+        self.progress(ui, sub(a, (w - mid) * 0.5, 45., mid, 32.));
         // What the other tools leave next to the timeline. The slider gets shorter before it goes.
-        let dj = if self.dj_access == Some(true) { 42. } else { 0. };
-        let room = (w - 146. - dj - (w + mid) * 0.5 - 8.).min(134.);
+        let room = (w - 188. - (w + mid) * 0.5 - 8.).min(134.);
         let loud = room >= 90.;
         let mut x = w - 44.;
         self.more_button(ui, sub(a, x, 23., 34., 34.), loud);
@@ -621,13 +553,13 @@ impl Desk {
             x -= room;
             self.volume(ui, sub(a, x, 23., room - 6., 34.))
         }
-        for (i, label, pane) in [(Icon::Connect, "Devices", Pane::Connect), (Icon::MusicQueue, "Queue", Pane::Queue), (Icon::Lyrics, "Lyrics", Pane::Lyrics)] {
+        for (i, label, pane) in [(Icon::Speaker, "Audio output", Pane::AudioOutput), (Icon::MusicQueue, "Queue", Pane::Queue), (Icon::Lyrics, "Lyrics", Pane::Lyrics)] {
             x -= 34.;
             if icon(ui, label, sub(a, x, 23., 34., 34.), i, tr(label), self.v.pane == pane) {
                 self.flip(pane)
             }
         }
-        self.dj_button(ui, sub(a, x - 40., 22., 36., 36.))
+        self.wave_button(ui, sub(a, x - 40., 22., 36., 36.))
     }
     // ----- page heads -----
 
@@ -692,7 +624,7 @@ impl Desk {
                 let left = 28. + intro;
                 let width = ui.ctx.measure(name, 12.5, Weight::Bold).x.min((w - left) * 0.6);
                 if link_text_ex(ui, "mixer", sub(line, left, 0., width + 1., 24.), name, 12.5, Weight::Bold, WHITE).0 {
-                    self.go(Route::User(format!("ym:user:{}", user.username)));
+                    self.go(Route::Settings);
                 }
                 x = left + width;
             }

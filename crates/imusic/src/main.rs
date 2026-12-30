@@ -6,18 +6,12 @@ mod artist_modal;
 #[cfg(windows)]
 mod autostart;
 mod chrome;
-mod connect;
 mod cover_cache;
 mod cover_view;
-mod credits;
 mod css;
 mod debug_info;
-mod device_names;
 mod devices;
-mod dj;
 mod equalizer;
-mod feed;
-mod friends;
 mod glass;
 mod hotkeys;
 mod i18n;
@@ -35,8 +29,6 @@ mod stage;
 mod sung;
 mod verse;
 use rust_glass::winit::window::{Fullscreen, Window};
-#[cfg(any(not(windows), test))]
-mod canvas_codec;
 mod changes;
 mod library;
 mod memory;
@@ -50,7 +42,6 @@ mod picture;
 mod playback;
 mod proxy;
 mod session;
-mod shows;
 #[cfg(windows)]
 mod setup;
 mod shell;
@@ -68,6 +59,7 @@ mod transpose;
 mod tray;
 mod ui_kit;
 mod updater;
+mod wave;
 mod worker;
 
 use motion::Move;
@@ -75,14 +67,12 @@ use i18n::{format_count, format_duration_long, label, subtitle, tf, tr};
 use model::*;
 use rust_glass::{context::HostCommand, input::Key, prelude::*, widgets::press::PressEffect};
 use imusic_core::{
-    actions, canvas,
+    actions,
     catalog::*,
-    discord,
     downloads::{canonical_uri, OfflineKind, OfflineManifest, OfflinePlaylist},
     local_files, login, lyrics,
-    podcast::{self, ShowPage},
     user_data::{self, Preferences},
-    ApiClient, AudioCache, AuthSession, Pathfinder, SpClient, ApiError,
+    ApiClient, AudioCache, AuthSession, ApiError,
 };
 use imusic_player::{Player, PlayerCommand, PlayerState, RepeatMode, EQ_BANDS, EQ_MAX_DB};
 use std::{
@@ -225,9 +215,6 @@ impl IMusic {
         if let Some(d) = self.desk.as_mut() {
             d.save();
             d.player.stop();
-            if let Some(r) = &d.presence {
-                r.clear()
-            }
             d.media = None;
             d.hotkeys = None;
         }
@@ -527,7 +514,7 @@ impl App for IMusic {
         }
     }
     fn minimized_interval(&self) -> Option<Duration> {
-        Some(Duration::from_millis(if self.desk.as_ref().is_some_and(Desk::remote_ab_active) { 125 } else { 400 }))
+        Some(Duration::from_millis(400))
     }
     fn minimized_update(&mut self) {
         self.poll_auth();
@@ -535,17 +522,13 @@ impl App for IMusic {
         let window = self.window.clone();
         if let Some(d) = &mut self.desk {
             let a = d.player.snapshot();
-            d.poll_remote_ab_minimized(&a);
             d.local = a.clone();
             d.mix_tick();
             if let Some(media) = &mut d.media {
                 d.v.media_error = media.sync(&a).is_err();
             }
-            if d.v.connect_remote.is_empty() {
-                d.audio = a;
-            }
+            d.audio = a;
             d.sleep_poll(None);
-            d.sync_discord();
             d.sync_tray();
             if let Some(w) = window.as_deref() {
                 d.sync_window_title(w)
@@ -555,7 +538,6 @@ impl App for IMusic {
     }
     fn rest(&mut self, ctx: &mut Context) {
         if let Some(d) = &mut self.desk {
-            d.movie.release_video(ctx);
             d.art.rest(ctx);
         }
     }
@@ -563,7 +545,6 @@ impl App for IMusic {
         self.glow = None;
         if let Some(d) = &mut self.desk {
             d.v.app_icons = None;
-            d.movie.release_video(ctx);
             d.v.mini_artwork.clear(ctx);
             d.art.sleep();
         }
@@ -608,11 +589,6 @@ impl App for IMusic {
             if let Some(w) = self.window.as_deref() {
                 d.sync_window_title(w)
             }
-        }
-    }
-    fn closed(&mut self) {
-        if let Some(d) = &self.desk {
-            d.connect.close()
         }
     }
 
@@ -711,7 +687,7 @@ impl App for IMusic {
                         if let Some(w) = self.window.as_deref() { self.mini.toggle_lyrics(w); }
                         ctx.request_repaint();
                     } else {
-                        d.mini_action(action, ctx.time);
+                        d.mini_action(action);
                     }
                 }
             } else {
@@ -948,9 +924,6 @@ struct Desk {
     startup: Option<(Instant, autostart::Mode)>,
     #[cfg(windows)]
     setup_child: Option<std::process::Child>,
-    dj: dj::PanelState,
-    dj_access: Option<bool>,
-    connect: connect::Receiver,
     media: Option<media::Media>,
     /// What the window title last said, so it only changes when the song does.
     window_title: String,
@@ -967,18 +940,17 @@ struct Desk {
     extra: Extras,
     downloads: OfflineManifest,
     download: Option<offline::ActiveDownload>,
-    presence: Option<discord::DiscordPresence>,
     route: Route,
     pages: Pages,
     loading: HashMap<Route, u64>,
     errors: HashMap<Route, &'static str>,
     serial: u64,
     likes: HashSet<String>,
+    /// Songs that the listener does not want to hear.
+    dislikes: HashSet<String>,
     pending: Option<changes::Undo>,
     art: Art,
-    movie: playback::Movie,
     mixer: mixer::Mixer,
-    friends: friends::FriendsState,
     themes: themes::Themes,
     picture: picture::Picture,
     updater: updater::Updater,

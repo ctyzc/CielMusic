@@ -77,24 +77,13 @@ impl Desk {
         } else if self.v.cover_view.is_some() {
             self.close_cover(ctx.time);
             ctx.set_focus(None)
-        } else if self.v.credits.is_some() {
-            if let Some(m) = self.v.credits.as_mut() {
-                if m.closing.is_none() {
-                    m.closing = Some(ctx.time);
-                }
-            }
-            ctx.set_focus(None)
         } else if self.v.artist_modal.is_some() {
             if self.v.artist_modal.as_ref().is_some_and(|m| m.closing_at.is_none()) {
                 let now = ctx.time;
                 self.close_artist_modal(now);
             }
             ctx.set_focus(None)
-        } else if self.dj.open {
-            self.dj_escape(ctx);
         } else if ctx.close_popups() {
-        } else if self.v.menu.is_none() && self.v.feed.is_some() {
-            self.close_feed(ctx.time)
         } else if self.v.search_history_open || self.v.suggest_open {
             (self.v.search_history_open, self.v.suggest_open) = (false, false);
             ctx.set_focus(None)
@@ -153,11 +142,8 @@ impl Desk {
             return;
         }
         if self.updater.visible()
-            || self.dj.editing
             || self.v.artist_modal.is_some()
-            || self.v.credits.is_some()
             || self.v.cover_view.is_some()
-            || self.v.feed.is_some()
         {
             return;
         }
@@ -203,7 +189,6 @@ impl Desk {
                     && self.pages.contains_key(&self.route)
                     && !self.v.expanded
                     && !self.v.editing
-                    && !self.dj.open
                     && self.v.menu.is_none()
                     && !self.updater.visible()
                     && !ctx.any_active())
@@ -247,7 +232,6 @@ impl Desk {
                 Some(Page::Artist(a)) => Some(&a.art),
                 Some(Page::Album(a)) => Some(&a.art),
                 Some(Page::List(a)) => Some(&a.art),
-                Some(Page::User(p)) => Some(&p.image),
                 _ => None,
             })
             // Without a picture there is nothing to wait for, so the last one must not stay.
@@ -394,7 +378,6 @@ impl Desk {
             self.content(ctx, body, chrome, insets, insets, (28., 72.), lang_alpha, lang_slide);
         }
         self.v.page_targets = self.v.right_targets.len();
-        self.dj.anchor = dj::NOWHERE;
         if expand < 0.999 {
             // Denser than other glass: bright covers scroll right below the times.
             let dense = Material { dark_range: (0.05, 0.2), ..ctx.theme.thick };
@@ -594,16 +577,12 @@ impl Desk {
         }
         ui.focusable(r.id)
     }
-    /// Menus, dialogs and the DJ, above whatever the layout has drawn.
+    /// Menus and dialogs, above whatever the layout has drawn.
     fn overlays(&mut self, ctx: &mut Context, show_news: bool) {
         let light = ctx.set_negative(false);
-        self.dj_panel(ctx);
         ctx.set_negative(light);
-        // Its menus open above it.
-        self.feed_window(ctx);
         self.menu(ctx);
         self.cover_view(ctx);
-        self.credits_modal(ctx);
         self.artist_modal(ctx);
         self.mix_dialog(ctx);
         if show_news {
@@ -614,7 +593,6 @@ impl Desk {
         } else {
             self.updater.show(ctx, self.extra.reduce);
         }
-        self.dj_dismiss(ctx);
         self.drag_preview(ctx);
     }
     /// The page of the current route with its transitions. `insets` keep room for bars that
@@ -898,7 +876,7 @@ impl Desk {
     }
     /// The search field: debounced, opens pasted links, Enter keeps the query.
     pub fn search_box(&mut self, ui: &mut Ui, w: f32, hint: &str) {
-        let submit = ui.ctx.input.key(Key::Enter) && !self.dj.editing && self.v.menu.is_none();
+        let submit = ui.ctx.input.key(Key::Enter) && self.v.menu.is_none();
         // The icon and the margins of the field take 50 points.
         // The field makes a long one a little smaller before it has to be cut.
         let short = fitted(ui, hint, &TextStyle::new(ui.ctx.theme.body_size * 0.84), w - 50.);
@@ -916,10 +894,6 @@ impl Desk {
         // Enter takes the focus from the field, so look at the frame before as well.
         let had = std::mem::replace(&mut self.v.searching, r.focused);
         self.v.editing |= r.focused;
-        if r.focused && !had {
-            // The keys can bring one here while the DJ is open, which would lie above the results.
-            self.dj_close()
-        }
         // Where the field got the keyboard with its page, the list of what was searched would only
         // cover that page. It comes with a click.
         let asked = if css::apple() { r.focused && ui.ctx.input.pressed && ui.ctx.input.pointer.is_some_and(|p| r.rect.contains(p)) } else { r.focused && !had };

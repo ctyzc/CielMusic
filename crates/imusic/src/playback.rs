@@ -17,8 +17,6 @@ impl Hash for QueueEntry {
         self.key.hash(state);
     }
 }
-use worker::{FPS, VH, VW};
-const CANVAS_RETRY_DELAYS: [f64; 3] = [1.5, 4., 10.];
 pub fn localized_format(label: &str) -> String {
     let (base, rate) = match label.split_once(" · ") {
         Some((base, rate)) => (base, Some(rate)),
@@ -44,8 +42,8 @@ pub fn stream_badge(format_label: &str) -> Option<&'static str> {
     }
 }
 /// Short quality line for the player bar. The boolean marks lossless playback,
-/// which Spotify shows in green instead of naming the codec. Lossy streams
-/// carry no line, as in Spotify.
+/// which is shown in green instead of naming the codec. Lossy streams
+/// carry no line.
 pub fn quality_line(format_label: &str) -> Option<(String, bool)> {
     if format_label.starts_with("FLAC ") {
         Some((tr("Lossless").to_string(), true))
@@ -55,143 +53,20 @@ pub fn quality_line(format_label: &str) -> Option<(String, bool)> {
         None
     }
 }
-/// What is playing, named under the streaming quality setting.
-pub fn stream_name(format_label: &str) -> Option<&'static str> {
+/// What is playing, named in the settings.
+pub fn stream_name(format_label: &str) -> Option<&str> {
     if format_label.starts_with("FLAC 24-bit") {
         Some(tr("FLAC 24-bit"))
     } else if format_label.starts_with("FLAC 16-bit") {
         Some(tr("FLAC 16-bit"))
     } else if format_label.starts_with("FLAC ") {
         Some(tr("Lossless"))
-    } else if format_label.starts_with("Ogg Vorbis") {
-        Some("Ogg Vorbis")
+    } else if format_label.starts_with("MP3") {
+        format_label.split(" · ").next()
     } else if format_label.starts_with("Local file") {
         Some(tr("Local file"))
     } else {
         None
-    }
-}
-fn canvas_retry_delay(failures: u32) -> f64 {
-    CANVAS_RETRY_DELAYS[(failures.saturating_sub(1) as usize).min(CANVAS_RETRY_DELAYS.len() - 1)]
-}
-#[derive(Default)]
-pub struct Movie {
-    pub uri: String,
-    pub available: Option<bool>,
-    pub info: Option<canvas::CanvasInfo>,
-    pub meta_task: Option<tokio::task::JoinHandle<()>>,
-    pub task: Option<tokio::task::JoinHandle<()>>,
-    pub frames: Vec<Arc<Vec<u8>>>,
-    pub start: f64,
-    pub last_visible: f64,
-    pub token: u64,
-    pub meta_retry_at: f64,
-    pub meta_failures: u32,
-    pub video_retry_at: f64,
-    pub video_failures: u32,
-    tex: Option<ImageId>,
-    last: usize,
-}
-impl Movie {
-    pub fn busy(&self) -> bool {
-        self.meta_task.is_some() || self.task.is_some()
-    }
-    pub fn clear(&mut self, ctx: &mut Context) {
-        if let Some(t) = self.meta_task.take() {
-            t.abort()
-        }
-        self.release_video(ctx);
-        let token = self.token;
-        *self = Self::default();
-        self.token = token;
-    }
-    pub fn release_video(&mut self, ctx: &mut Context) {
-        if let Some(t) = self.task.take() {
-            t.abort()
-        }
-        if let Some(id) = self.tex.take() {
-            ctx.remove_image(id)
-        }
-        self.frames.clear();
-        self.last = 0;
-        self.video_retry_at = 0.;
-        self.video_failures = 0;
-    }
-    pub fn next_token(&mut self) -> u64 {
-        self.token = self.token.wrapping_add(1).max(1);
-        self.token
-    }
-    pub fn meta_due(&self, now: f64) -> bool {
-        now >= self.meta_retry_at
-    }
-    pub fn video_due(&self, now: f64) -> bool {
-        now >= self.video_retry_at
-    }
-    pub fn meta_loaded(&mut self, info: canvas::CanvasInfo) {
-        self.info = Some(info);
-        self.available = Some(true);
-        self.meta_failures = 0;
-        self.meta_retry_at = 0.;
-    }
-    pub fn meta_missing(&mut self) {
-        self.info = None;
-        self.available = Some(false);
-        self.meta_failures = 0;
-        self.meta_retry_at = 0.;
-    }
-    pub fn meta_failed(&mut self, now: f64) {
-        self.info = None;
-        self.available = None;
-        self.meta_failures = self.meta_failures.saturating_add(1);
-        self.meta_retry_at = now + canvas_retry_delay(self.meta_failures);
-    }
-    pub fn video_loaded(&mut self, now: f64, frames: Vec<Arc<Vec<u8>>>) {
-        self.frames = frames;
-        self.available = Some(true);
-        self.video_failures = 0;
-        self.video_retry_at = 0.;
-        self.start = now;
-        self.last = 0;
-    }
-    pub fn video_failed(&mut self, now: f64) {
-        self.frames.clear();
-        self.last = 0;
-        self.video_failures = self.video_failures.saturating_add(1);
-        if self.video_failures >= 3 {
-            self.available = Some(false);
-            self.video_retry_at = f64::INFINITY;
-        } else {
-            self.video_retry_at = now + canvas_retry_delay(self.video_failures);
-        }
-    }
-    pub fn draw(&mut self, ui: &mut Ui, a: Rect, corner: f32, playing: bool) {
-        if self.frames.is_empty() {
-            return;
-        }
-        if playing {
-            let dt = (ui.ctx.time - self.start) * FPS;
-            ui.ctx.request_repaint_after(Duration::from_secs_f64(
-                ((1. - dt.fract()) / FPS).max(0.005),
-            ))
-        } else {
-            self.start = ui.ctx.time - self.last as f64 / FPS
-        }
-        let idx = if playing {
-            ((ui.ctx.time - self.start) * FPS) as usize % self.frames.len()
-        } else {
-            self.last
-        };
-        if idx != self.last || self.tex.is_none() {
-            self.tex = ui
-                .ctx
-                .upload_nv12(self.tex, VW, VH, self.frames[idx].clone());
-            self.last = idx
-        }
-        if let Some(id) = self.tex {
-            let mut p = ui.painter();
-            let mask = p.add_mask(a, corner, false, Default::default());
-            p.with_mask(mask, |p| p.video_nv12(a, id, VW, VH))
-        }
     }
 }
 fn displayed_progress(position_ms: u64, duration_ms: u64, seek: Option<f32>) -> f32 {
@@ -355,23 +230,23 @@ enum Tool {
     Devices,
     Queue,
     Lyrics,
-    Dj,
+    Wave,
 }
 impl Tool {
-    const FROM_THE_RIGHT: [Self; 7] = [Self::More, Self::Volume, Self::Details, Self::Devices, Self::Queue, Self::Lyrics, Self::Dj];
+    const FROM_THE_RIGHT: [Self; 7] = [Self::More, Self::Volume, Self::Details, Self::Devices, Self::Queue, Self::Lyrics, Self::Wave];
     fn width(self) -> f32 {
         match self {
             Self::Volume => 104.,
-            Self::Dj => 42.,
+            Self::Wave => 42.,
             _ => 36.,
         }
     }
     /// What fits into `room`, and what is left of that then. The rest is in the menu behind More.
-    fn fitting(room: f32, dj: bool) -> (Vec<Self>, f32) {
+    fn fitting(room: f32) -> (Vec<Self>, f32) {
         let mut left = room;
         let mut out = Vec::new();
-        for tool in [Self::More, Self::Queue, Self::Lyrics, Self::Dj, Self::Volume, Self::Devices, Self::Details] {
-            if tool.width() <= left && (dj || tool != Self::Dj) {
+        for tool in [Self::More, Self::Queue, Self::Lyrics, Self::Wave, Self::Volume, Self::Devices, Self::Details] {
+            if tool.width() <= left {
                 left -= tool.width();
                 out.push(tool)
             }
@@ -422,45 +297,17 @@ impl Desk {
             MUTED,
         )
     }
-    fn remote_volume_locked(&self) -> bool {
-        self.remote_target().is_some_and(|id| {
-            self.v
-                .connect
-                .cluster
-                .as_ref()
-                .and_then(|c| c.active())
-                .is_some_and(|d| d.id == id && d.disable_volume)
-        })
-    }
     pub fn mute(&mut self) {
-        if self.remote_volume_locked() {
-            return;
-        }
         let volume = self.extra.toggle_mute(self.audio.volume);
         self.set_volume_active(volume);
     }
     pub fn ab_available(&self) -> bool {
         self.audio.ab_repeat_available && !self.audio.audio_loading
             && (self.audio.playing || self.audio.paused)
-            && (self.remote_target().is_none() || self.v.connect_pending.is_none())
     }
 
     pub fn ab_action(&mut self, action: imusic_player::AbRepeatAction) {
-        if let Some(id) = self.remote_target().map(str::to_owned) {
-            if self.v.connect_pending.is_some() {
-                self.v.remote_ab.clear();
-                return;
-            }
-            if let Some(cluster) = self.v.connect.cluster.as_ref() {
-                let key = connect::AbKey::current(&self.v.connect, &id);
-                if let Some((key, ms)) = self.v.remote_ab.action(key, action, &cluster.player, connect::ab_clock_ms()) {
-                    let receipt = self.connect.seek_ab(key, ms);
-                    self.v.remote_ab.requested(receipt, Instant::now(), ms);
-                }
-            } else {
-                self.v.remote_ab.clear();
-            }
-        } else if self.ab_available() {
+        if self.ab_available() {
             self.player.send(PlayerCommand::SetAbRepeat {
                 generation: self.audio.playback_generation,
                 action,
@@ -468,36 +315,8 @@ impl Desk {
         }
     }
 
-    pub(crate) fn change_volume(&mut self, remote: Option<String>, v: f32, now: f64) {
-        if self.remote_volume_locked() {
-            return;
-        }
-        if let Some(target) = remote {
-            if let Some(rv) = self.v.connect_volume.as_mut().filter(|rv| rv.target == target) {
-                rv.value = v;
-                rv.changed_at = now;
-            } else {
-                self.v.connect_volume = Some(RemoteVolume {
-                    target, value: v, changed_at: now, sent: None,
-                });
-            }
-        } else {
-            self.player.set_volume(v)
-        }
-    }
-    pub fn volume(&mut self, ui: &mut Ui, a: Rect) {
-        let remote = self.remote_target().map(str::to_owned);
-        let locked = self.remote_volume_locked();
-        let mut v = remote
-            .as_deref()
-            .and_then(|id| {
-                self.v
-                    .connect_volume
-                    .as_ref()
-                    .filter(|rv| rv.target == id)
-                    .map(|rv| rv.value)
-            })
-            .unwrap_or(self.audio.volume);
+        pub fn volume(&mut self, ui: &mut Ui, a: Rect) {
+        let mut v = self.audio.volume;
         let (speaker, label) = if v == 0.0 {
             (Icon::VolumeX, tr("Unmute  ·  M"))
         } else if v < 0.5 {
@@ -505,9 +324,7 @@ impl Desk {
         } else {
             (Icon::Volume, tr("Mute  ·  M"))
         };
-        let mute = ui.add_enabled(!locked, |ui| {
-            icon(ui, "mute", sub(a, 0., 0., 34., 34.), speaker, label, false)
-        });
+        let mute = icon(ui, "mute", sub(a, 0., 0., 34., 34.), speaker, label, false);
         if mute {
             self.mute()
         }
@@ -517,31 +334,27 @@ impl Desk {
         let b = sub(a, 36., 1., a.width() - 36., 32.);
         let changed = ui
             .in_rect("volume", b, |ui| {
-                let r = ui.add_enabled(!locked, |ui| {
-                    ui.add(
+                let r = ui.add(
                         Slider::new(&mut v, 0.0..=1.0)
                             .scale(0.59)
                             .width(b.width())
                             .tint(WHITE)
                             .track_color(Color::white(0.18)),
-                    )
-                });
+                    );
                 ui.ctx.access_label(r.id, tr("Volume"));
                 let mut changed = r.changed();
-                if !locked {
-                    let wheel = ui.scroll_wheel(ui.make_id("volume-wheel"), b, false, true);
-                    if wheel.y != 0.0 {
-                        let next = (v + wheel.y / 56.0 * 0.05).clamp(0.0, 1.0);
-                        if next != v {
-                            v = next;
-                            changed = true;
-                        }
+                let wheel = ui.scroll_wheel(ui.make_id("volume-wheel"), b, false, true);
+                if wheel.y != 0.0 {
+                    let next = (v + wheel.y / 56.0 * 0.05).clamp(0.0, 1.0);
+                    if next != v {
+                        v = next;
+                        changed = true;
                     }
                 }
                 changed
             });
         if changed {
-            self.change_volume(remote, v, ui.ctx.time);
+            self.player.set_volume(v);
         }
     }
     /// Opens the big player, or closes it.
@@ -573,7 +386,7 @@ impl Desk {
         let x = self.track_change(ui);
         let old = self.v.bar_old.clone().filter(|_| x < 0.5);
         if x >= 1. {
-            if t.narration.is_some() { dj::artwork(ui, a, &self.audio) } else { self.cover(ui, a, &t.art, false, Icon::Music) }
+            self.cover(ui, a, &t.art, false, Icon::Music);
             if self.audio.is_suggested(&t.uri) {
                 suggested_badge(ui, a)
             }
@@ -615,7 +428,6 @@ impl Desk {
         let x = self.track_change(ui);
         let old_format = (x < 1.).then(|| quality_line(&self.v.bar_old_format)).flatten();
         let format_line = (self.audio.stream_format.is_some()
-            && t.narration.is_none()
             && self.audio.now_playing.as_ref().is_some_and(|n| n.uri == t.uri))
         .then(|| quality_line(&self.audio.format_label))
         .flatten();
@@ -645,7 +457,7 @@ impl Desk {
             };
             title.max(artists + if t.explicit { 24. } else { 0. }).ceil()
         };
-        let can_like = !local_files::is_local_uri(&t.uri) && t.narration.is_none();
+        let can_like = !local_files::is_local_uri(&t.uri);
         let show_heart;
         if let Some(b) = show_tempo {
             // Tempo sits right after the text, with the heart after it as on Spotify's bar.
@@ -772,11 +584,7 @@ impl Desk {
         if play_in(ui, "play", Rect::from_center_size(mid, Vec2::splat(44. * k)), a.is_playing(), a.audio_loading || self.v.pending_play.is_some(), true) {
             self.toggle()
         }
-        // The DJ decides the order of its set, and its speech can be skipped.
-        let dj = a.context_uri == imusic_core::dj::URI;
-        let speaks = a.now_playing.as_ref().is_some_and(|t| t.narration.is_some());
         let (repeat, repeats) = match a.repeat {
-            _ if dj => (Icon::Music, tr("Skip speech")),
             RepeatMode::Off => (Icon::Repeat, tr("Repeat is off")),
             RepeatMode::Context => (Icon::Repeat, tr("Repeating all")),
             RepeatMode::Track => (Icon::RepeatOne, tr("Repeating this song")),
@@ -784,12 +592,12 @@ impl Desk {
         let flat = css::spotify();
         let (shuffle, shuffles) = self.shuffle_look(true);
         let mix_on = self.extra.global_mix.on;
-        for (dx, i, label, on, shown) in [
-            (-104f32, shuffle, shuffles, a.shuffle, !dj),
-            (-54., Icon::Backward, tr("Previous"), false, true),
-            (54., Icon::Forward, tr("Next"), false, true),
-            (104., repeat, repeats, !dj && a.repeat != RepeatMode::Off, !dj || speaks),
-            (154., Icon::Crossfade, tr("Mix all songs"), mix_on, !dj),
+        for (dx, i, label, on) in [
+            (-104f32, shuffle, shuffles, a.shuffle),
+            (-54., Icon::Backward, tr("Previous"), false),
+            (54., Icon::Forward, tr("Next"), false),
+            (104., repeat, repeats, a.repeat != RepeatMode::Off),
+            (154., Icon::Crossfade, tr("Mix all songs"), mix_on),
         ] {
             let drawn = match i {
                 Icon::Backward if flat && !css::see_through() => Icon::SkipBack,
@@ -800,12 +608,11 @@ impl Desk {
             if i == Icon::Crossfade {
                 self.v.mix_button = b;
             }
-            if shown && icon(ui, dx as i32, b, drawn, label, on) {
+            if icon(ui, dx as i32, b, drawn, label, on) {
                 match i {
                     Icon::Shuffle | Icon::SmartShuffle => self.toggle_shuffle_active(),
                     Icon::Backward => self.skip(-1),
                     Icon::Forward => self.skip(1),
-                    Icon::Music => self.dj_skip_speech(ui.ctx),
                     Icon::Crossfade => ui.ctx.toggle_popup(Self::mix_menu_id()),
                     _ => self.cycle_repeat_active(),
                 }
@@ -815,12 +622,8 @@ impl Desk {
     /// The player under the page. `small` puts the seek line on a row of its own.
     pub fn player_bar(&mut self, ui: &mut Ui, a: Rect, small: bool) {
         let w = a.width();
-        let speaking = self.audio.now_playing.as_ref().is_some_and(|t| t.narration.is_some());
-        if speaking {
-            self.v.seek = None;
-        }
         let song = self.audio.now_playing.clone();
-        let tempo = song.as_ref().filter(|t| t.narration.is_none() && t.uri.starts_with("ym:track:")).and_then(|t| {
+        let tempo = song.as_ref().filter(|t| t.uri.starts_with("ym:track:")).and_then(|t| {
             if let Some(tempo) = self.tempo(&t.uri).cloned() {
                 return Some(tempo);
             }
@@ -839,21 +642,18 @@ impl Desk {
         } else if r.secondary_clicked {
             self.song_menu(ui.ctx)
         }
-        let dj = self.dj_access == Some(true);
         if small {
             let right = w - 44.;
             let mut mid = right - 62.;
-            if dj && w >= 420. {
-                self.dj_button(ui, sub(a, right - 38., 17., 34., 34.));
+            if w >= 420. {
+                self.wave_button(ui, sub(a, right - 38., 17., 34., 34.));
                 mid -= 40.
             }
             let room = mid - 57. - 8. - 74.;
             self.track_line_tempo(ui, sub(a, 74., 14., room, 48.), 14.5, tempo.as_ref());
             self.steps(ui, vec2(a.left() + mid, a.top() + 34.));
             self.more_button(ui, sub(a, right, 17., 34., 34.), false);
-            if !speaking {
-                self.progress(ui, sub(a, 10., 64., w - 20., 32.));
-            }
+            self.progress(ui, sub(a, 10., 64., w - 20., 32.));
             return;
         }
         let mid_w = (w * 0.28).clamp(220., 560.);
@@ -862,10 +662,8 @@ impl Desk {
         let mid = (w * 0.5).max(track + 150. + 12. + mid_w * 0.5);
         self.track_line_tempo(ui, sub(a, track, 20., mid - mid_w * 0.5 - 12. - track, 48.), 14.5, tempo.as_ref());
         self.transport(ui, vec2(a.left() + mid, a.top() + 30.), 0.86);
-        if !speaking {
-            self.progress(ui, sub(a, mid - mid_w * 0.5, 47., mid_w, 32.));
-        }
-        let (tools, spare) = Tool::fitting(w - 10. - mid - mid_w * 0.5 - 12., dj);
+        self.progress(ui, sub(a, mid - mid_w * 0.5, 47., mid_w, 32.));
+        let (tools, spare) = Tool::fitting(w - 10. - mid - mid_w * 0.5 - 12.);
         let loud = tools.contains(&Tool::Volume);
         let mut x = w - 10.;
         for tool in Tool::FROM_THE_RIGHT.into_iter().filter(|t| tools.contains(t)) {
@@ -881,10 +679,9 @@ impl Desk {
                 Tool::More => self.more_button(ui, b, loud),
                 Tool::Volume => self.volume(ui, sub(a, x, 25., size - 10., 34.)),
                 Tool::Details => pane(ui, self, Icon::TrackDetails, "Song details", Pane::Details),
-                Tool::Devices => pane(ui, self, Icon::Connect, "Devices", Pane::Connect),
                 Tool::Queue => pane(ui, self, Icon::MusicQueue, "Queue", Pane::Queue),
                 Tool::Lyrics => pane(ui, self, Icon::Lyrics, "Lyrics", Pane::Lyrics),
-                Tool::Dj => self.dj_button(ui, sub(a, x, 24., 36., 36.)),
+                Tool::Wave => self.wave_button(ui, sub(a, x, 24., 36., 36.)),
             }
         }
     }
@@ -919,7 +716,6 @@ impl Desk {
         }
         self.v.pane = if self.v.pane == pane { Pane::None } else { pane };
         match self.v.pane {
-            Pane::Connect => self.connect.refresh(),
             // The Apple Music version has no button to look for new ones, and does so each time.
             Pane::AudioOutput if css::apple() || self.v.outputs.is_none() => self.jobs.outputs(),
             // This version has no button to ask for lyrics once more, so opening them does.
@@ -928,7 +724,6 @@ impl Desk {
                     self.errors.remove(&Route::Lyrics(t.uri.clone()));
                 }
             }
-            Pane::Friends => self.retry_friends(),
             _ => (),
         }
     }
@@ -983,7 +778,7 @@ impl Desk {
                 self.volume(ui, sub(a, 6., 3., a.width() - 16., 34.))
             }
             let audio = self.audio.clone();
-            if width < SMALL_BAR && audio.context_uri != imusic_core::dj::URI {
+            if width < SMALL_BAR {
                 let (i, label) = self.shuffle_look(true);
                 if ui.add(MenuItem::new(label).icon(i).checked(audio.shuffle)).clicked() {
                     self.toggle_shuffle_active()
@@ -996,12 +791,12 @@ impl Desk {
                     (close, mix) = (true, true)
                 }
             }
-            if let Some(t) = audio.now_playing.as_ref().filter(|t| width < SMALL_BAR && t.narration.is_none() && !local_files::is_local_uri(&t.uri)) {
+            if let Some(t) = audio.now_playing.as_ref().filter(|t| width < SMALL_BAR && !local_files::is_local_uri(&t.uri)) {
                 if ui.add(MenuItem::new(tr("Liked")).icon(Icon::Heart).checked(self.saved(&t.uri))).clicked() {
                     self.like(ui.ctx, t)
                 }
             }
-            if audio.now_playing.as_ref().is_some_and(|t| t.narration.is_none()) && ui.add(MenuItem::new(tr("Song options")).icon(Icon::Music)).clicked() {
+            if audio.now_playing.as_ref().is_some() && ui.add(MenuItem::new(tr("Song options")).icon(Icon::Music)).clicked() {
                 (close, song) = (true, true)
             }
             if let Some(t) = self.movable() {
@@ -1024,7 +819,7 @@ impl Desk {
                     }
                 }
             }
-            for (i, label, pane) in [(Icon::TrackDetails, "Song details", Pane::Details), (Icon::Connect, "Devices", Pane::Connect), (Icon::Speaker, "Audio output", Pane::AudioOutput)] {
+            for (i, label, pane) in [(Icon::TrackDetails, "Song details", Pane::Details), (Icon::Speaker, "Audio output", Pane::AudioOutput)] {
                 // In the Spotify version the edge of the window opens the song.
                 if pane == Pane::Details && css::spotify() {
                     continue;
@@ -1033,10 +828,6 @@ impl Desk {
                     self.flip(pane);
                     close = true
                 }
-            }
-            if self.movie.available == Some(true) && ui.add(MenuItem::new(tr("Canvas video")).icon(Icon::Video).checked(self.extra.canvas)).clicked() {
-                self.extra.canvas ^= true;
-                self.save()
             }
             if self.can_mini_player()
                 && ui.add(MenuItem::new(tr("Mini player")).icon(Icon::MiniPlayer).shortcut(&mini)).clicked()
@@ -1076,8 +867,6 @@ impl Desk {
         if self.v.fullscreen {
             self.v.searching = false;
             self.v.search_history_open = false;
-            self.dj.open = false;
-            self.dj.editing = false;
             if self.v.pane == Pane::Lyrics {
                 self.show_mode(1)
             }
@@ -1105,20 +894,15 @@ impl Desk {
             if n != at && self.v.pane != Pane::None {
                 self.v.pane = tabs[n]
             }
-        } else if pane != Pane::Friends {
-            text(ui, sub(a, 4., 0., w, 36.), if pane == Pane::Connect { tr("Devices") } else { tr("Audio output") }, 17., Weight::Bold, WHITE)
+        } else {
+            text(ui, sub(a, 4., 0., w, 36.), tr("Audio output"), 17., Weight::Bold, WHITE)
         }
-        if pane != Pane::Friends && icon(ui, "close", sub(a, a.width() - 34., 1., 34., 34.), Icon::Close, tr("Close panel"), false) {
+        if icon(ui, "close", sub(a, a.width() - 34., 1., 34., 34.), Icon::Close, tr("Close panel"), false) {
             self.v.pane = Pane::None
-        }
-        if pane == Pane::Friends {
-            let body = ui.available();
-            return self.friends_panel(ui, a, body);
         }
         match pane {
             Pane::Queue => self.queue(ui),
             Pane::Details => self.details(ui),
-            Pane::Connect => self.connect_pane(ui),
             Pane::AudioOutput => self.devices(ui),
             _ => match self.audio.now_playing.clone() {
                 Some(t) => self.verse(ui, ui.available(), &t, self.audio.position_ms, false),
@@ -1170,7 +954,6 @@ impl Desk {
             let more = tr("Clear");
             let w = ui.ctx.measure(more, 12.6, Weight::Bold).x + 1.;
             if clear
-                && self.remote_target().is_none()
                 && link_text_ex(ui, "clear", sub(b, b.width() - w, 0., w, b.height()), more, 12.6, Weight::Bold, MUTED).0
             {
                 self.player.send(PlayerCommand::ClearQueue)
@@ -1189,7 +972,6 @@ impl Desk {
                 MUTED,
             );
             if clear
-                && self.remote_target().is_none()
                 && pill(
                     ui,
                     "clear",
@@ -1260,12 +1042,7 @@ impl Desk {
                 }
             }
             if best > 0 {
-                if self.remote_target().is_some() {
-                    ui.ctx.toast(
-                        Some(Icon::Info),
-                        tr("Queue is controlled on the active device."),
-                    );
-                } else if let (Some(from), Some(to)) = (
+                if let (Some(from), Some(to)) = (
                     before.get(from_local).copied(),
                     before.get(to_local).copied(),
                 ) {
@@ -1299,14 +1076,7 @@ impl Desk {
             if picks && clicked && !r.double_clicked && !on_cover {
                 self.v.apple.line = Some((id.into(), entry.key.clone(), entry.snapshot))
             } else if (clicked || picks && r.double_clicked) && !menu {
-                if self.remote_target().is_some() {
-                    ui.ctx.toast(
-                        Some(Icon::Info),
-                        tr("Queue is controlled on the active device."),
-                    );
-                } else {
-                    self.player.play_upcoming(entry.snapshot)
-                }
+                self.player.play_upcoming(entry.snapshot)
             }
             if r.secondary_clicked || menu {
                 self.popup(ui.ctx, Menu::track(t.clone(), None))
@@ -1383,14 +1153,8 @@ impl Desk {
             self.queue_group(ui, "queue-autoplay", label, &mut autoplay, false);
         }
     }
-    pub fn play_next_up(&mut self, ctx: &mut Context, n: usize) {
-        if self.remote_target().is_none() {
-            self.player.play_upcoming(n)
-        } else if n == 0 {
-            self.skip(1)
-        } else {
-            ctx.toast(Some(Icon::Info), tr("The active device controls the queue."))
-        }
+    pub fn play_next_up(&mut self, n: usize) {
+        self.player.play_upcoming(n)
     }
 }
 #[cfg(test)]
@@ -1421,45 +1185,6 @@ mod tests {
         assert_eq!(displayed_progress(125, 1000, None), 0.125);
         assert_eq!(displayed_progress(999, 1000, None), 0.875);
         assert_eq!(displayed_progress(999, 1000, Some(0.42)), 0.42);
-    }
-    #[test]
-    fn canvas_metadata_errors_are_retried_not_cached_missing() {
-        let mut m = Movie::default();
-        m.meta_failed(10.);
-        assert_eq!(m.available, None);
-        assert!(!m.meta_due(11.4));
-        assert!(m.meta_due(12.));
-        m.meta_failed(12.);
-        assert!(!m.meta_due(15.9));
-        assert!(m.meta_due(16.));
-        m.meta_loaded(canvas::CanvasInfo::default());
-        assert_eq!(m.available, Some(true));
-        assert!(m.info.is_some());
-        assert!(m.meta_due(0.));
-        m.meta_missing();
-        assert_eq!(m.available, Some(false));
-        assert!(m.info.is_none());
-    }
-    #[test]
-    fn canvas_tokens_and_video_failures_keep_canvas_known() {
-        let mut m = Movie::default();
-        let first = m.next_token();
-        let second = m.next_token();
-        assert!(second > first);
-        m.meta_loaded(canvas::CanvasInfo::default());
-        m.video_failed(5.);
-        assert_eq!(m.available, Some(true));
-        assert!(!m.video_due(6.4));
-        assert!(m.video_due(6.5));
-        m.video_failed(7.);
-        assert_eq!(m.available, Some(true));
-        m.video_failed(12.);
-        assert_eq!(m.available, Some(false));
-        assert!(!m.video_due(100.));
-        m.video_loaded(20., vec![Arc::new(vec![0; 16])]);
-        assert_eq!(m.available, Some(true));
-        assert_eq!(m.frames.len(), 1);
-        assert!(m.video_due(20.));
     }
     #[test]
     fn tempo_label_is_rounded_bpm() {
@@ -1518,11 +1243,11 @@ mod tests {
     #[test]
     fn the_bar_names_only_lossless_or_local_streams() {
         assert_eq!(quality_line("FLAC 16-bit · 44.1 kHz"), Some((tr("Lossless").to_string(), true)));
-        assert_eq!(quality_line("Ogg Vorbis 320 kbps · 44.1 kHz"), None);
+        assert_eq!(quality_line("MP3 320 kbps · 44.1 kHz"), None);
         assert_eq!(quality_line("Local file · 48.0 kHz"), Some((tr("Local file").to_string(), false)));
         assert_eq!(stream_name("FLAC 16-bit · 44.1 kHz"), Some(tr("FLAC 16-bit")));
         assert_eq!(stream_name("FLAC 24-bit · 96.0 kHz"), Some(tr("FLAC 24-bit")));
-        assert_eq!(stream_name("Ogg Vorbis 96 kbps · 44.1 kHz"), Some("Ogg Vorbis"));
+        assert_eq!(stream_name("MP3 192 kbps · 44.1 kHz"), Some("MP3 192 kbps"));
         assert_eq!(stream_name("Local file · 48.0 kHz"), Some(tr("Local file")));
     }
 }

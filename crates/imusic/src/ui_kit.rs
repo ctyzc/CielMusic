@@ -1602,10 +1602,6 @@ fn placeholder(fallback: Icon) -> (u32, u32) {
         _ => (0x50496d, 0x211e32),
     }
 }
-pub fn folder_art(ui: &mut Ui, a: Rect) {
-    ui.painter().fill(a, cover_radius(a.width()), Color::white(0.1));
-    ui.painter().icon(a.center(), a.width() * 0.44, Icon::Folder, accent_color())
-}
 pub fn spinner(ui: &mut Ui, mid: Vec2, alpha: f32) {
     let tick = (ui.ctx.time * 12.) as usize;
     let mut p = ui.painter();

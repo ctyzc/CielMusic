@@ -44,10 +44,7 @@ pub(crate) fn phase(time: f64, start: f64, duration: f64) -> f32 {
 impl Desk {
     pub fn skip(&mut self, step: i8) {
         self.v.stage.requested = step;
-        if let Some(id) = self.remote_target().map(str::to_owned) {
-            self.v.remote_ab.clear();
-            self.connect.skip(&id, step);
-        } else if step < 0 {
+        if step < 0 {
             self.player.previous()
         } else {
             self.player.next()
@@ -111,7 +108,7 @@ impl Desk {
             }
             // The bar that has it otherwise is gone by now.
             if t > 0.5 && !css::spotify() && !self.v.fullscreen {
-                self.dj_button(ui, sub(a, a.width() - 40., 0., 40., 40.))
+                self.wave_button(ui, sub(a, a.width() - 40., 0., 40., 40.))
             }
             let (label, uri) = (self.audio.context_label.clone(), self.audio.context_uri.clone());
             if !label.is_empty() && link_text_ex(ui, "from", sub(a, 48., 0., a.width() - 96., 40.), &self.source_line(), 14., Weight::Medium, MUTED).0 && !uri.is_empty() {
@@ -186,20 +183,9 @@ impl Desk {
             }
         })
     }
-    /// The Canvas of the current track when it has one and it is wanted, otherwise its cover.
-    pub fn now_art(&mut self, ui: &mut Ui, a: Rect) {
-        let video = self.extra.canvas && !self.movie.frames.is_empty() && self.audio.now_playing.as_ref().is_some_and(|t| t.uri == self.movie.uri);
-        if video {
-            let clip = Rect::from_center_size(a.center(), vec2(a.height() * worker::VW as f32 / worker::VH as f32, a.height()));
-            ui.painter().shadow(clip, 30., 25., Color::black(0.48));
-            self.movie.draw(ui, clip, 30., self.audio.is_playing())
-        } else {
-            self.now_cover(ui, a)
-        }
-    }
     /// The artwork of the big player: a press plays or pauses.
     fn stage_art(&mut self, ui: &mut Ui, a: Rect) {
-        self.now_art(ui, a);
+        self.now_cover(ui, a);
         let r = hit(ui, "art", a, if self.audio.is_on() { tr("Pause") } else { tr("Play") }).0;
         if r.clicked() {
             self.toggle()
@@ -238,8 +224,6 @@ impl Desk {
                 && ui.ctx.input.pointer.is_some_and(|p| about.contains(p))
                 && !self.updater.visible()
                 && self.v.artist_modal.is_none()
-                && self.v.credits.is_none()
-                && !self.dj.open
                 && self.v.menu.is_none()
             {
                 self.song_menu(ui.ctx)
@@ -248,11 +232,7 @@ impl Desk {
         } else {
             text(ui, low, tr("Press play for Liked Songs"), 16., Weight::Regular, MUTED)
         }
-        if song.as_ref().is_some_and(|t| t.narration.is_some()) {
-            self.v.seek = None;
-        } else {
-            self.progress(ui, sub(a, -4., 112., w + 8., 32.));
-        }
+        self.progress(ui, sub(a, -4., 112., w + 8., 32.));
         self.transport(ui, vec2(a.center().x, a.top() + 176.), if w < 300. { 0.9 } else { 1.1 });
         let y = 220.;
         self.volume(ui, sub(a, -6., y + 1., (w - 128.).min(170.), 34.));
@@ -279,7 +259,7 @@ impl Desk {
             ui.spacing = 0.;
             let w = ui.available_width();
             let a = row(ui, w);
-            self.now_art(ui, a);
+            self.now_cover(ui, a);
             if hit(ui, "show", a, tr("Expand player")).0.clicked() {
                 self.expand_player()
             }
@@ -384,12 +364,6 @@ impl Desk {
                 }
             }
             text(ui, sub(b, 0., 24., b.width(), 18.), if n == 0 { tr("Main artist") } else { tr("Featured artist") }, 12.5, Weight::Regular, MUTED)
-        }
-        if song.uri.starts_with("ym:track:") {
-            let a = row(ui, 26.);
-            if link_text_ex(ui, "all-credits", a, tr("All credits"), 13., Weight::Semibold, WHITE).0 {
-                self.open_credits(ui.ctx, song.clone())
-            }
         }
     }
 }

@@ -17,7 +17,7 @@ fn build_id() {
             println!("cargo:rerun-if-changed={path}");
         }
     }
-    // Nix builds without a repository and passes the commit.
+    // A build without a repository can pass the commit.
     let commit = std::env::var("IMUSIC_COMMIT").ok().filter(|c| !c.is_empty()).or_else(|| git(&["rev-parse", "HEAD"]));
     let commit = commit.map(|c| format!("({})", c.chars().take(7).collect::<String>()));
     // CI checks a release tag out without a branch. The tag would only repeat the version.
@@ -29,13 +29,6 @@ fn build_id() {
 
 fn main() {
     build_id();
-    println!("cargo:rerun-if-changed=src/connect/wire.proto");
-    protobuf_codegen::Codegen::new()
-        .pure()
-        .include("src/connect")
-        .input("src/connect/wire.proto")
-        .cargo_out_dir("connect")
-        .run_from_script();
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
@@ -55,6 +48,6 @@ fn main() {
     res.set("InternalName", "I'Music");
     res.set("CompanyName", "I'Music");
     res.set("LegalCopyright", "Copyright (c) 2026 I'Music");
-    res.set("Comments", "I'Music - independent Spotify client");
+    res.set("Comments", "I'Music - unofficial client for Yandex Music");
     res.compile().expect("compile Windows resources");
 }

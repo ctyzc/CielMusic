@@ -315,8 +315,6 @@ impl Desk {
             Action::Louder | Action::GlobalLouder => self.set_volume_active((self.audio.volume + 0.05).min(1.)),
             Action::Quieter | Action::GlobalQuieter => self.set_volume_active((self.audio.volume - 0.05).max(0.)),
             Action::Mute | Action::GlobalMute => self.mute(),
-            // The DJ decides the order of its set.
-            Action::Shuffle | Action::Repeat if self.audio.context_uri == imusic_core::dj::URI => (),
             Action::Shuffle => self.toggle_shuffle_active(),
             Action::Repeat => self.cycle_repeat_active(),
             Action::Lyrics if self.v.expanded => self.show_mode(if self.v.stage.mode == 1 { 0 } else { 1 }),

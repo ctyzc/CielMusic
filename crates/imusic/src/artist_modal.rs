@@ -383,10 +383,6 @@ impl Desk {
             if photos.is_empty() {
                 photos.extend([&p.header_art, &p.art].into_iter().find(|a| !a.sources.is_empty()))
             }
-            if p.release_count > 8 && !self.v.artist_years.contains_key(&p.uri) {
-                self.v.artist_years.insert(p.uri.clone(), None);
-                self.jobs.artist_year(p.uri.clone(), p.release_count)
-            }
         }
         let count = photos.len();
         m.gallery = m.gallery.min(count.saturating_sub(1));
@@ -560,7 +556,7 @@ impl Desk {
             }
             ui.space(26.)
         }
-        let year = self.v.artist_years.get(&p.uri).and_then(|y| *y).or(p.early_year);
+        let year = p.early_year;
         let known = Self::modal_beta_lines(p, year);
         if !known.is_empty() {
             heading(ui, tr("Artist information"));
@@ -701,10 +697,6 @@ impl Desk {
                 ui.painter().stroke(img_area, 22., 1., Color::white(0.07));
                 ui.clip = img_area;
                 if let Some(p) = artist {
-                    if p.release_count > 8 && !self.v.artist_years.contains_key(&p.uri) {
-                        self.v.artist_years.insert(p.uri.clone(), None);
-                        self.jobs.artist_year(p.uri.clone(), p.release_count);
-                    }
                     let mut images: Vec<ImageSet> = p.gallery.clone();
                     if images.is_empty() {
                         if !p.header_art.sources.is_empty() {
@@ -846,12 +838,7 @@ impl Desk {
                             let w = ui.available_width();
                             ui.spacing = 0.;
                             if let Some(p) = artist {
-                                let year = self
-                                    .v
-                                    .artist_years
-                                    .get(&p.uri)
-                                    .and_then(|y| *y)
-                                    .or(p.early_year);
+                                let year = p.early_year;
                                 if w >= 620. {
                                     let left_w = 188.;
                                     let gap = 26.;

@@ -467,6 +467,28 @@ pub async fn load_search_page(api: &ApiClient, query: &str, group: SearchGroup, 
     Ok(parse_search(&v, query, page))
 }
 
+/// Подсказки к начатому запросу.
+pub fn parse_suggestions(v: &Value, query: &str) -> Suggestions {
+    let words = list(&v["suggestions"]).iter().filter_map(Value::as_str).map(str::to_owned).collect();
+    let best = &v["best"]["result"];
+    let item = match v["best"]["type"].as_str() {
+        Some("track") => parse_track(best).map(|t| {
+            (RecentItem { kind: EntityKind::Track, title: t.title.clone(), subtitle: t.artist_names.clone(), art: t.art.clone(), artists: t.artists.clone(), uri: t.uri.clone(), ..Default::default() }, t.explicit)
+        }),
+        kind => match kind {
+            Some("album") => album_card(best),
+            Some("artist") => artist_card(best),
+            Some("playlist") => playlist_card(best),
+            _ => None,
+        }
+        .map(|c| (RecentItem { uri: c.uri, kind: c.kind, title: c.title, subtitle: c.subtitle, art: c.art, color: c.color, ..Default::default() }, false)),
+    };
+    Suggestions { query: query.into(), words, items: item.into_iter().collect() }
+}
+pub async fn load_suggestions(api: &ApiClient, query: &str) -> Result<Suggestions, ApiError> {
+    Ok(parse_suggestions(&api.get("search/suggest", &[("part", query)]).await?, query))
+}
+
 pub async fn load_similar(api: &ApiClient, uri: &str) -> Result<Vec<Track>, ApiError> {
     let v = api.get(&format!("tracks/{}/similar", part(uri, "ym:track:")?), &[]).await?;
     Ok(tracks_in(&v["similarTracks"]))
@@ -493,6 +515,14 @@ mod tests {
         assert_eq!(t.art.pick(300).unwrap(), "https://avatars.yandex.net/get-music-content/1/a/400x400");
         let k = known_of("11").unwrap();
         assert_eq!((k.album.as_deref(), k.loudness.unwrap().level), (Some("5"), -8.5));
+    }
+
+    #[test]
+    fn suggestions_have_words_and_the_best_match() {
+        let v = json!({"best": {"type": "track", "result": track(json!(3))}, "suggestions": ["песня", 4, "песни"]});
+        let s = parse_suggestions(&v, "пес");
+        assert_eq!((s.words, s.items[0].0.uri.as_str(), s.items[0].1), (vec!["песня".to_string(), "песни".to_string()], "ym:track:3", true));
+        assert!(parse_suggestions(&json!(null), "x").items.is_empty());
     }
 
     #[test]

@@ -179,7 +179,6 @@ impl Desk {
             request.tracks,
             request.folder.to_string_lossy().into_owned(),
             cancel,
-            self.extra.download_quality,
         );
         let msg = if title.is_empty() {
             tr("Downloading…").to_string()
@@ -332,7 +331,7 @@ impl Desk {
             songs: Vec::new(),
         });
         self.jobs
-            .download_playlist(uri, Some(snapshot), cancel, self.extra.download_quality);
+            .download_playlist(uri, Some(snapshot), cancel);
         let msg = tf("Downloading {name}", &[("name", &title)]);
         ctx.toast(Some(Icon::Download), &msg);
         ctx.request_repaint();
@@ -372,7 +371,7 @@ impl Desk {
             songs,
         });
         self.jobs
-            .download_playlist(uri, snapshot, cancel, self.extra.download_quality);
+            .download_playlist(uri, snapshot, cancel);
         let msg = if title.is_empty() {
             tr("Downloading…").to_string()
         } else {

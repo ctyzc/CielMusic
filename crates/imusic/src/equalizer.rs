@@ -326,14 +326,13 @@ impl Desk {
         let name_row = self.v.eq.naming || self.v.eq.deleting.is_some();
         let manual = self.extra.eq_preamp.is_some();
         let spectrum = !self.extra.eq_no_spectrum;
-        let remote = spectrum && self.remote_target().is_some();
         // A narrow card needs a line for the output, and one for the slider while there is one. Next
         // to a side panel in the smallest window it is `tiny`: the row of presets breaks as well.
         let tiny = w < 380.;
         let (second, tools) = if tiny { (36., 40.) } else if narrow { (20., 0.) } else { (0., 0.) };
         let low = second + tools;
         let top = low + if name_row { 48. } else { 0. };
-        let view = top + if tiny && remote { 24. } else { 0. };
+        let view = top + 0.;
         let trim = if narrow && manual { 38. } else { 0. };
         let card = ui.allocate(vec2(width, 446. + view + trim));
         if !card.intersects(&ui.clip) {
@@ -467,12 +466,7 @@ impl Desk {
         let spectrum_x = w - spectrum_w;
         let response_x = spectrum_x - 5. - response_w;
         let hint = if tiny { line(308. + top, 30.) } else { sub(b, 0., 0., (response_x - 8.).max(0.), 30.) };
-        if remote {
-            if link_text_ex(ui, "eq-connect", hint, tr("Play on I'Music to see the spectrum"), 12.5, Weight::Regular, WHITE).0 {
-                self.connect.refresh();
-                self.v.pane = Pane::Connect;
-            }
-        } else if !tiny {
+        if !tiny {
             let hint_text = if self.v.eq.response {
                 tr("Frequency response   ·   Includes preamp gain")
             } else if narrow && !manual {
@@ -783,8 +777,7 @@ impl Desk {
 
     /// Five spectrum samples per band, faint behind the curve.
     fn live_bars(&mut self, ui: &mut Ui, graph: Rect, indices: &[usize]) {
-        // Connect reports remote playback progress but supplies no audio samples.
-        if self.extra.eq_no_spectrum || self.remote_target().is_some() || !graph.intersects(&ui.clip) {
+        if self.extra.eq_no_spectrum || !graph.intersects(&ui.clip) {
             return;
         }
         let live = self.audio.is_playing();

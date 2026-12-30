@@ -39,7 +39,7 @@ pub fn settings_mark() {
 }
 
 /// Library filters. At most four choices; none selected means everything.
-pub const KINDS: [&str; 6] = ["Playlists", "Albums", "Artists", "Podcasts", "Audiobooks", "Folders"];
+pub const KINDS: [&str; 3] = ["Playlists", "Albums", "Artists"];
 /// Height of an entry in the column: with its cover, as a line of text, and as a cover in the rail.
 const ITEM: f32 = 46.;
 const LINE: f32 = 30.;
@@ -87,8 +87,6 @@ pub struct Rows<'a> {
 }
 pub fn item_route(i: &LibraryItem) -> Option<Route> {
     match i.kind {
-        LibraryKind::YourEpisodes => Some(Route::item(&format!("ym:playlist:{YOUR_EPISODES_PLAYLIST_ID}"))),
-        LibraryKind::Folder => Some(Route::Library(i.uri.clone())),
         _ => Route::link(&i.uri),
     }
 }
@@ -99,15 +97,12 @@ pub fn item_line(i: &LibraryItem) -> String {
         Playlist => "Playlist",
         Album => "Album",
         Artist => "Artist",
-        Show | YourEpisodes | Episode => "Podcast",
-        Audiobook => "Audiobook",
-        Folder => "Folder",
         LikedSongs | Other => "",
     };
     let kind = tr(raw_kind);
     let count = i.count.filter(|_| i.kind == LikedSongs && i.subtitle.is_empty()).map(|n| i18n::tn("{count} song", "{count} songs", n as u64));
     let more = count.as_deref().unwrap_or(&i.subtitle);
-    // Spotify repeats the kind for artists, in English whichever language IMusic speaks.
+    // The kind may come once more as the name.
     let more = if more == kind || more == raw_kind || !readable(more) { "" } else { i18n::label(more) };
     [kind, more].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(if css::spotify() { " • " } else { ", " })
 }
@@ -123,9 +118,7 @@ pub fn readable(name: &str) -> bool {
 fn item_icon(i: &LibraryItem) -> Icon {
     match i.kind {
         LibraryKind::LikedSongs => Icon::Heart,
-        LibraryKind::Folder => Icon::Folder,
         LibraryKind::Artist => Icon::User,
-        LibraryKind::Show | LibraryKind::YourEpisodes | LibraryKind::Episode => Icon::Mic,
         _ => Icon::Music,
     }
 }
@@ -135,17 +128,14 @@ pub fn item_card(i: &LibraryItem) -> Card {
     let title = item_title(&i.uri, &i.name).to_owned();
     Card { uri, kind: if round { EntityKind::Artist } else { EntityKind::Other }, title, subtitle: item_line(i), art: i.art.clone(), color: i.color, round, track: None }
 }
-/// Whether an entry belongs under `kind`, an index into [`KINDS`]. Folders hold playlists, so
-/// they are under both.
+/// Whether an entry belongs under `kind`, an index into [`KINDS`].
 fn fits(i: &LibraryItem, kind: usize) -> bool {
     use LibraryKind::*;
     match kind {
-        0 => matches!(i.kind, Playlist | LikedSongs | Folder),
+        0 => matches!(i.kind, Playlist | LikedSongs),
         1 => i.kind == Album,
         2 => i.kind == Artist,
-        3 => matches!(i.kind, Show | YourEpisodes | Episode),
-        4 => i.kind == Audiobook,
-        _ => i.kind == Folder,
+        _ => false,
     }
 }
 /// The later of the days an entry was played and saved.
@@ -155,9 +145,8 @@ fn used(i: &LibraryItem) -> &str {
 /// Sorts by creator: what is yours, then everybody else by name, then what has no creator.
 fn creator(i: &LibraryItem) -> (u8, String, String) {
     let by = match i.kind {
-        LibraryKind::LikedSongs | LibraryKind::YourEpisodes => "You",
+        LibraryKind::LikedSongs => "You",
         LibraryKind::Artist => &i.name,
-        LibraryKind::Folder => "",
         _ => Some(&*i.subtitle).filter(|s| readable(s)).unwrap_or_default(),
     };
     (if by == "You" { 0 } else if by.is_empty() { 2 } else { 1 }, by.to_lowercase(), i.name.to_lowercase())
@@ -174,7 +163,7 @@ pub fn filter<'a>(all: impl Iterator<Item = &'a LibraryItem>, kind: Option<usize
         .filter(|i| q.is_empty() || seen.insert(&i.uri))
         .cloned()
         .collect();
-    // All of these are stable: what has no date keeps the order Spotify sent.
+    // All of these are stable: what has no date keeps the order it came in.
     match sort {
         LibrarySort::Recents => out.sort_by(|a, b| used(b).cmp(used(a))),
         LibrarySort::Added => out.sort_by(|a, b| b.added_at.cmp(&a.added_at)),
@@ -182,9 +171,9 @@ pub fn filter<'a>(all: impl Iterator<Item = &'a LibraryItem>, kind: Option<usize
         LibrarySort::Creator => out.sort_by_cached_key(creator),
         LibrarySort::Year => out.sort_by_key(|i| std::cmp::Reverse(i.year)),
     }
-    // Liked Songs and Your Episodes were never saved on a day, and would end up last for it.
+    // Liked Songs were never saved on a day, and would end up last for it.
     let undated = |i: &LibraryItem| {
-        matches!(i.kind, LibraryKind::LikedSongs | LibraryKind::YourEpisodes)
+        i.kind == LibraryKind::LikedSongs
             && match sort {
                 LibrarySort::Recents => used(i).is_empty(),
                 LibrarySort::Added => i.added_at.is_empty(),
@@ -265,27 +254,8 @@ impl Desk {
         if let Some(f) = self.v.found[slot].as_ref().filter(|f| Arc::ptr_eq(&f.page, &page) && (f.pages, f.kind, f.sort) == (pages, kind, sort) && f.q == q) {
             return Some(f.items.clone());
         }
-        // A search looks into folders too. Those that are not loaded yet join in when they arrive.
-        let (mut lists, mut n, mut seen) = (vec![page.clone()], 0, HashSet::new());
-        while search && n < lists.len() {
-            if let Page::Library(l) = &*lists[n].clone() {
-                for i in l.items.iter().filter(|i| i.kind == LibraryKind::Folder && seen.insert(i.uri.clone())) {
-                    let folder = Route::Library(i.uri.clone());
-                    if self.errors.contains_key(&folder) && !self.loading.contains_key(&folder) {
-                        self.errors.remove(&folder);
-                        self.reload(folder.clone());
-                    } else {
-                        self.ensure(&folder);
-                    }
-                    lists.extend(self.pages.get(&folder).cloned())
-                }
-            }
-            n += 1
-        }
-        let all = lists.iter().flat_map(|p| match &**p {
-            Page::Library(l) => &l.items[..],
-            _ => &[],
-        });
+        let Page::Library(l) = &*page else { return None };
+        let all = l.items.iter();
         let items = if slot == 2 {
             let plays = self.v.library_plays.entry(route.clone()).or_default();
             let held: Vec<_> = all
@@ -806,11 +776,7 @@ impl Desk {
         keys.iter().find(|(k, _)| ui.ctx.input.take_key(*k)).map(|(_, step)| *step)
     }
     fn item_art(&mut self, ui: &mut Ui, a: Rect, i: &LibraryItem) {
-        if i.kind == LibraryKind::Folder {
-            folder_art(ui, a)
-        } else {
-            self.cover(ui, a, &i.art, i.kind == LibraryKind::Artist, item_icon(i))
-        }
+        self.cover(ui, a, &i.art, i.kind == LibraryKind::Artist, item_icon(i))
     }
     /// The library folded to covers. A press on its edge opens it again.
     pub fn rail(&mut self, ui: &mut Ui) {
@@ -890,21 +856,7 @@ impl Desk {
         for (n, b) in self.grid_cells(ui, items.len(), w, cols, vec2(gap, gap + 2.), |z| z + 46.) {
             let z = b.width();
             let i = &items[n];
-            if i.kind != LibraryKind::Folder {
-                self.tile(ui, ("tile", &i.uri), b, &item_card(i), Menu::library_item(i));
-                continue;
-            }
-            let title = item_title(&i.uri, &i.name);
-            let (r, h) = hit(ui, ("tile", &i.uri), b, title);
-            self.v.right_targets.push((b, Menu::library_item(i)));
-            folder_art(ui, sub(b, 0., 0., z, z));
-            text(ui, sub(b, 1., z + 7., z - 2., 21.), title, 14.5, Weight::Semibold, WHITE.lerp(accent_color(), h));
-            text(ui, sub(b, 1., z + 27., z - 2., 19.), &item_line(i), 13., Weight::Regular, MUTED);
-            if r.clicked() {
-                self.go(Route::Library(i.uri.clone()))
-            } else if r.secondary_clicked {
-                self.popup(ui.ctx, Menu::library_item(i))
-            }
+            self.tile(ui, ("tile", &i.uri), b, &item_card(i), Menu::library_item(i));
         }
     }
     pub fn current(&self, u: &str) -> bool {
@@ -1399,7 +1351,6 @@ impl Desk {
                     Page::List(l) => l.tracks.iter().find(|x| x.uri == t.uri).cloned(),
                     Page::Album(a) => a.tracks.iter().find(|x| x.uri == t.uri).cloned(),
                     Page::Files(ts) => ts.iter().find(|x| x.uri == t.uri).cloned(),
-                    Page::Show(_, ts) => ts.iter().find(|x| x.uri == t.uri).cloned(),
                     Page::Track(x) if x.uri == t.uri => Some(x.clone()),
                     _ => None,
                 }) {
@@ -1619,103 +1570,12 @@ impl Desk {
                 self.jobs.outputs()
             }
         }
-        let labels: Vec<&str> = AudioQuality::ALL.iter().map(|q| tr(q.label())).collect();
-        if let Some(b) = self.setting(ui, tr("Streaming quality")) {
-            let mut quality = self.extra.audio_quality.index();
-            let picked = ui.in_rect("streaming-quality", b, |ui| {
-                ComboBox::new(&mut quality, &labels)
-                    .width(b.width())
-                    .max_height(260.)
-                    .show(ui)
-            });
-            if picked {
-                let next = AudioQuality::from_index(quality);
-                if next != self.extra.audio_quality {
-                    self.extra.audio_quality = next;
-                    imusic_core::spclient::set_audio_quality(next);
-                    self.save();
-                    if self.remote_target().is_none() && self.audio.now_playing.is_some() {
-                        self.player.reload_audio();
-                    }
-                }
-            }
-        }
-        note(ui, tr(self.extra.audio_quality.detail()));
-        if !searching {
-            let format = &self.audio.format_label;
-            let target = playback::stream_name(format)
-                .filter(|_| self.audio.now_playing.is_some())
-                .map(|name| (name.to_owned(), playback::stream_badge(format)));
-            if self.v.stream_note != target {
-                self.v.stream_note_prev = self.v.stream_note.take();
-                self.v.stream_note = target;
-                self.v.stream_note_at = ui.ctx.time.max(0.001);
-            }
-            let t = if self.extra.reduce || self.v.stream_note_at <= 0. {
-                1.
-            } else {
-                ((ui.ctx.time - self.v.stream_note_at) / 0.18).clamp(0., 1.) as f32
-            };
-            if t < 1. {
-                ui.ctx.request_repaint()
-            }
-            let ease = t * t * (3. - 2. * t);
-            // Both notes share one slot, so "Downloads" never moves when the line changes.
-            let fallback = tr("Auto picks the best quality available. Lossless prefers FLAC and falls back to 320 kbps; requires Spotify Premium.");
-            let fallback_layout = ui.layout_text(fallback, &TextStyle::new(14.).wrap(ui.available_width()));
-            let a = row(ui, fallback_layout.size.y.max(28.));
-            let draw_note = |ui: &mut Ui, note: &Option<(String, Option<&'static str>)>, alpha: f32| {
-                if alpha <= 0.002 {
-                    return;
-                }
-                match note {
-                    None => {
-                        let y = (a.center().y - fallback_layout.size.y * 0.5).round();
-                        ui.painter().text(vec2(a.left().round(), y), &fallback_layout, muted_color().fade(alpha));
-                    }
-                    Some((name, badge)) => {
-                        let line = tf("Currently playing: {format}", &[("format", name)]);
-                        let l = ui.layout_text(&line, &TextStyle::new(14.));
-                        let y = (a.center().y - l.size.y * 0.5).round();
-                        ui.painter().text(vec2(a.left().round(), y), &l, muted_color().fade(alpha));
-                        if let Some(badge) = badge {
-                            let bl = ui.layout_text(badge, &TextStyle::new(11.5).weight(Weight::Semibold));
-                            let badge_w = bl.size.x + 22.;
-                            let bx = (a.left() + l.size.x + 10.).min((a.right() - badge_w).max(a.left()));
-                            let b = rect(bx, a.center().y - 11., badge_w, 22.);
-                            ui.painter().fill(b, Corner::Capsule, Color::hex(0x3b82f6).fade(alpha));
-                            let ink = if css::apple() { always_white(ui.ctx) } else { WHITE };
-                            ui.painter().text(
-                                vec2((b.center().x - bl.size.x * 0.5).round(), (b.center().y - bl.size.y * 0.5).round()),
-                                &bl,
-                                ink.fade(alpha),
-                            );
-                        }
-                    }
-                }
-            };
-            if self.v.stream_note_at > 0. && t < 1. {
-                draw_note(ui, &self.v.stream_note_prev, 1. - ease);
-            }
-            draw_note(ui, &self.v.stream_note, if self.v.stream_note_at > 0. { ease } else { 1. });
+        if let Some(name) = playback::stream_name(&self.audio.format_label).filter(|_| !searching && self.audio.now_playing.is_some()) {
+            note(ui, &tf("Currently playing: {format}", &[("format", name)]))
         }
         self.transpose_settings(ui);
         self.tempo_settings(ui);
         if !searching { group(ui, tr("Downloads")); }
-        if let Some(b) = self.setting(ui, tr("Download quality")) {
-            let mut quality = self.extra.download_quality.index();
-            let picked = ui.in_rect("download-quality", b, |ui| {
-                ComboBox::new(&mut quality, &labels)
-                    .width(b.width())
-                    .max_height(260.)
-                    .show(ui)
-            });
-            if picked {
-                self.extra.download_quality = AudioQuality::from_index(quality);
-                self.save();
-            }
-        }
-        note(ui, tr(self.extra.download_quality.detail()));
         if let Some(a) = self.setting(ui, tr("Download folder")) {
             if pill(ui, "download-folder", a, tr("Change…"), Some(Icon::Folder), false) {
                 self.pick_download_folder(ui.ctx, None);
@@ -1758,11 +1618,6 @@ impl Desk {
             }
             self.equalizer(ui);
         }
-        let enabled = ui.enabled;
-        if self.audio.context_uri == imusic_core::dj::URI {
-            note(ui, tr("DJ controls the order of this set. Your playback settings return when you play something else."));
-            ui.enabled = false;
-        }
         let mut mode = match self.audio.repeat {
             RepeatMode::Off => 0,
             RepeatMode::Context => 1,
@@ -1797,11 +1652,6 @@ impl Desk {
         if self.setting_switch(ui, tr("Auto-advance"), self.audio.auto_advance) {
             self.player.set_auto_advance(!self.audio.auto_advance)
         }
-        ui.enabled = enabled;
-        if self.setting_switch(ui, tr("Canvas in Now Playing"), self.extra.canvas) {
-            self.extra.canvas ^= true;
-            self.save()
-        }
         if self.setting_switch(ui, tr("Media keys"), !self.extra.no_keys) {
             self.extra.no_keys ^= true;
             self.save()
@@ -1815,20 +1665,6 @@ impl Desk {
                     tr("Media session unavailable. Toggle to retry.")
                 },
             )
-        }
-        if self.setting_switch(ui, tr("Spotify Connect (beta)"), !self.extra.no_connect) {
-            self.sync_devices(self.extra.no_connect)
-        }
-        if !self.extra.no_connect {
-            note(ui, tr(&self.connect.status()));
-            if self.extra.private_session() {
-                note(
-                    ui,
-                    tr("Connect uses a private Spotify session, so Discord shows only I'Music."),
-                );
-            }
-        } else {
-            note(ui, tr("I'Music plays on its own"))
         }
         if !searching { group(ui, tr("Appearance")); }
         if settings_hit_any(&q, &["Appearance", "Themes", "skin", "Spotify", "Liquid Glass", "interface", "Colors"]) {
@@ -1937,42 +1773,6 @@ impl Desk {
                 self.extra.offset = 0;
                 self.save()
             }
-        }
-        if !searching { group(ui, tr("Discord Rich Presence")); }
-        if self.setting_switch(ui, tr("Share listening activity"), self.extra.discord) {
-            self.extra.discord ^= true;
-            self.discord_changed();
-        }
-        if self.extra.discord {
-            if let Some(b) = self.setting(ui, tr("Show in Discord as")) {
-                let mut source = self.extra.discord_source as usize;
-                if ui.in_rect("discord-source", b, |ui| ui.add(Segmented::new(&mut source, &["I'Music", "Spotify"]).width(b.width()))).changed() {
-                    self.extra.discord_source = [DiscordSource::IMusic, DiscordSource::Spotify][source];
-                    self.discord_changed();
-                }
-            }
-        }
-        note(
-            ui,
-            if self.extra.own_presence() {
-                match &self.presence {
-                    Some(_) if self.v.last_presence.is_none() => tr("Ready to share when you play music."),
-                    Some(p) if p.connected() => tr("Discord accepted your listening activity."),
-                    _ => tr("Waiting for the Discord desktop app."),
-                }
-            } else if !self.extra.discord {
-                tr("Sharing is off.")
-            } else if self.extra.no_connect {
-                tr("Turn on Spotify Connect (beta) so that Discord can see what you play.")
-            } else {
-                tr("Discord shows your usual Spotify activity. Link Spotify in Discord under Connections and turn on showing it as your status there.")
-            },
-        );
-        if self.extra.own_presence() {
-            note(
-                ui,
-                tr("Uses the I'Music Discord application. The GitHub button is visible to other viewers; Discord hides it from your own profile."),
-            );
         }
         if !searching { group(ui, tr("Storage")); }
         if let Some(a) = self.setting(ui, tr("Cache limit after restart")) {
@@ -2552,7 +2352,6 @@ mod tests {
         assert_eq!(line(LibraryKind::Album, "Vera Lund"), "Album, Vera Lund");
         let counted = |kind| item_line(&LibraryItem { kind, count: Some(4), ..Default::default() });
         assert_eq!(counted(LibraryKind::LikedSongs), "4 songs");
-        assert_eq!(counted(LibraryKind::Folder), "Folder");
     }
     #[test]
     fn filters_by_kind_and_text_and_keeps_pins_on_top() {
@@ -2573,7 +2372,7 @@ mod tests {
         let item = |name: &str, kind, by: &str, added: &str, played: &str| LibraryItem { name: name.into(), kind, subtitle: by.into(), added_at: added.into(), played_at: played.into(), ..Default::default() };
         let all = [
             item("Mix", LibraryKind::Playlist, "You", "2026-01-05T00:00:00Z", ""),
-            item("Trips", LibraryKind::Folder, "", "", ""),
+            item("Trips", LibraryKind::Other, "", "", ""),
             item("ember", LibraryKind::Album, "Vera Lund", "2026-01-01T00:00:00Z", "2026-02-01T00:00:00Z"),
             item("Night Ferry", LibraryKind::Artist, "Artist", "2026-01-09T00:00:00Z", ""),
             item("Liked Songs", LibraryKind::LikedSongs, "", "", ""),

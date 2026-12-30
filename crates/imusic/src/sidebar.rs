@@ -1,10 +1,10 @@
-//! The panel on the right of the Spotify version: the song that plays, the queue with what was
+//! The panel on the right of the Classic version: the song that plays, the queue with what was
 //! played before, and devices. The song can be on the sheet of the Apple Music version too.
 use super::*;
 use changes::Change;
 use menus::Menu;
 use rust_glass::{geometry::lerp, paint::Feather};
-use ym::{card_color, panel_color};
+use spotify::{card_color, panel_color};
 
 const WIDTH: f32 = 378.;
 const NARROWEST: f32 = 252.;
@@ -42,26 +42,6 @@ fn lyrics_ground(cover: Color) -> Color {
     Color::from_hsv(hue, if sat > 0.15 { (sat * 1.25).min(1.) } else { sat }, (value * 0.6).clamp(0.2, 0.38))
 }
 
-/// Contributors by name with all their roles, the most important first.
-fn credit_rows(c: &TrackCredits) -> Vec<CreditPerson> {
-    let mut out: Vec<CreditPerson> = Vec::new();
-    for p in c.groups.iter().flat_map(|g| &g.people) {
-        match out.iter_mut().find(|o| o.name == p.name) {
-            Some(o) => {
-                if !p.role.is_empty() && !o.role.split(" • ").any(|r| r == p.role) {
-                    if !o.role.is_empty() {
-                        o.role.push_str(" • ")
-                    }
-                    o.role.push_str(&p.role)
-                }
-                o.uri = o.uri.take().or_else(|| p.uri.clone())
-            }
-            None => out.push(p.clone()),
-        }
-    }
-    out.truncate(3);
-    out
-}
 /// How far a title that is `over` wider than its place has moved `t` seconds after the pointer came.
 fn slide_at(t: f32, over: f32) -> f32 {
     let (wait, run) = (0.6, over / 40.);
@@ -195,8 +175,8 @@ impl Desk {
     }
     /// What is open next to the page: the song that plays, the queue, or devices.
     pub fn side_panel(&mut self, ui: &mut Ui) {
-        const PANES: [Pane; 5] = [Pane::Queue, Pane::Connect, Pane::AudioOutput, Pane::Details, Pane::Friends];
-        let code = |p: Pane| PANES.iter().position(|x| *x == p).unwrap_or(3) as u8;
+        const PANES: [Pane; 3] = [Pane::Queue, Pane::AudioOutput, Pane::Details];
+        let code = |p: Pane| PANES.iter().position(|x| *x == p).unwrap_or(2) as u8;
         let now = ui.ctx.time;
         if self.v.pane_seen != Some(self.v.pane) {
             self.v.pane_prev = self.v.pane_seen;
@@ -223,10 +203,6 @@ impl Desk {
         let a = ui.available();
         let head = sub(a, PAD, 0., a.width() - 2. * PAD, HEAD);
         let body = Rect { min: vec2(a.left(), a.top() + HEAD), max: a.max };
-        if pane == Pane::Friends {
-            self.friends_panel(ui, head, body);
-            return;
-        }
         if pane == Pane::Details {
             self.now_head(ui, a, head);
             ui.in_rect("now", body, |ui| self.now_playing_view(ui));
@@ -238,11 +214,11 @@ impl Desk {
         if pane == Pane::Queue {
             return self.queue_view(ui, head, body);
         }
-        let title = if pane == Pane::Connect { tr("Devices") } else { tr("Audio output") };
+        let title = tr("Audio output");
         text(ui, sub(head, 0., 0., head.width() - 36., HEAD), title, TEXT, Weight::Bold, WHITE);
         ui.in_rect("body", body.shrink2(vec2(PAD, 0.)), |ui| {
             ui.spacing = 12.;
-            if pane == Pane::Connect { self.connect_pane(ui) } else { self.devices(ui) }
+            self.devices(ui)
         });
     }
 
@@ -342,8 +318,6 @@ impl Desk {
     pub fn play_played(&mut self, ctx: &mut Context, i: &RecentItem) {
         if self.audio.now_playing.as_ref().is_some_and(|t| t.uri == i.uri) {
             self.toggle()
-        } else if imusic_core::dj::is_uri(&i.uri) {
-            self.toggle_dj(ctx);
         } else {
             match Route::link(&i.uri) {
                 Some(route) => self.play_route(ctx, route),
@@ -410,7 +384,7 @@ impl Desk {
     pub fn remember_played(&mut self) {
         let Some(t) = self.audio.now_playing.as_ref().filter(|t| self.audio.is_playing() && t.uri != self.v.played_last) else { return };
         self.v.played_last = t.uri.clone();
-        if t.narration.is_some() || local_files::is_local_uri(&t.uri) || self.extra.played.first().is_some_and(|p| p.uri == t.uri) {
+        if local_files::is_local_uri(&t.uri) || self.extra.played.first().is_some_and(|p| p.uri == t.uri) {
             return;
         }
         self.extra.played.insert(0, RecentItem { added_at: session::iso(session::now_ms()), ..recent_item_from_track(t) });
@@ -478,10 +452,6 @@ impl Desk {
             self.ensure(r)
         }
         let catalog = song.uri.starts_with("ym:track:");
-        if catalog && self.v.side_credits.0 != song.uri {
-            self.v.side_credits = (song.uri.clone(), None);
-            self.jobs.credits(song.uri.clone())
-        }
         let hover: f32 = ui.ctx.try_get::<rust_glass::animation::Spring>(Id::new("side-hover")).map_or(0., |s| s.value.clamp(0., 1.));
         let view = ui.available_width();
         let page = ui.make_id("scroll");
@@ -681,22 +651,12 @@ impl Desk {
         self.change(ctx, Change::Save(item, on))
     }
     fn credits_card(&mut self, ui: &mut Ui, song: &Track, lead: Option<&Page>) {
-        let known = self.v.side_credits.1.as_ref().filter(|_| self.v.side_credits.0 == song.uri);
-        let mut people = known.map(credit_rows).unwrap_or_default();
-        if people.is_empty() {
-            // Until Spotify answers, and where it knows nothing more.
-            let role = |n| if n == 0 { tr("Main artist") } else { tr("Featured artist") };
-            let artists = song.artists.iter().take(3).enumerate();
-            people = artists.map(|(n, a)| CreditPerson { name: a.name.clone(), role: role(n).into(), uri: Some(a.uri.clone()) }).collect()
-        }
+        let people: Vec<&ArtistRef> = song.artists.iter().take(5).collect();
         let a = row(ui, 68. + 54. * people.len() as f32);
-        let all = song.uri.starts_with("ym:track:").then(|| tr("Show all"));
-        if self.card_head(ui, a, tr("Credits"), all) {
-            self.open_credits(ui.ctx, song.clone())
-        }
+        self.card_head(ui, a, tr("Artists"), None);
         for (n, p) in people.iter().enumerate() {
             let b = sub(a, PAD, 61. + 54. * n as f32, a.width() - 2. * PAD, 44.);
-            let uri = p.uri.as_deref().filter(|u| credits::performs(song, u));
+            let uri = Some(p.uri.as_str()).filter(|u| u.starts_with("ym:artist:"));
             let mut w = b.width();
             if let Some(Page::Artist(page)) = lead.filter(|l| matches!(l, Page::Artist(p) if Some(p.uri.as_str()) == uri)) {
                 let on = self.saved(&page.uri);
@@ -719,7 +679,7 @@ impl Desk {
                 }
                 None => text(ui, name, &p.name, TEXT, Weight::Medium, WHITE),
             }
-            text(ui, sub(b, 0., 22., w, 18.), &p.role, SMALL, Weight::Regular, MUTED)
+            text(ui, sub(b, 0., 22., w, 18.), if n == 0 { tr("Main artist") } else { tr("Featured artist") }, SMALL, Weight::Regular, MUTED)
         }
     }
     fn next_card(&mut self, ui: &mut Ui, t: &Track) {
@@ -756,22 +716,6 @@ pub fn pressed_menu(ui: &Ui, b: Rect) -> bool {
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_contributor_is_listed_once_with_all_roles() {
-        let p = |name: &str, role: &str, uri: Option<&str>| CreditPerson { name: name.into(), role: role.into(), uri: uri.map(Into::into) };
-        let group = |people| CreditGroup { name: String::new(), people };
-        let c = TrackCredits {
-            groups: vec![
-                group(vec![p("Lowx", "Main Artist", None), p("Ann", "", None)]),
-                group(vec![p("Lowx", "Producer", Some("ym:artist:a")), p("Lowx", "Producer", None), p("Ann", "Composer", None)]),
-                group(vec![p("Bo", "Remixer", None), p("Cy", "Engineer", None)]),
-            ],
-            ..Default::default()
-        };
-        let rows = credit_rows(&c);
-        let rows: Vec<_> = rows.iter().map(|p| (p.name.as_str(), p.role.as_str(), p.uri.as_deref())).collect();
-        assert_eq!(rows, [("Lowx", "Main Artist • Producer", Some("ym:artist:a")), ("Ann", "Composer", None), ("Bo", "Remixer", None)]);
-    }
     #[test]
     fn a_long_title_waits_at_both_ends() {
         let over = 80.;
