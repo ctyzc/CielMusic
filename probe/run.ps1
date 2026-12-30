@@ -50,18 +50,35 @@ $o = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE'; New-Item $o -Force | Out-
 $out += 'before: ' + ((Get-Process | ? { $_.SessionId -eq 2 } | % Name | Sort-Object -Unique) -join ',')
 Get-Process WWAHost, UserOOBEBroker, CloudExperienceHost*, msedgewebview2 -ea 0 | Stop-Process -Force -ea 0; Start-Sleep 5
 Look 'empty'
-$a = Start-Process "$d\Probe.exe" -PassThru; Start-Sleep 5; Look 'A no shortcut, start'; Pic 'A'; $out += "csc $(Test-Path $d\Probe.exe) running $(-not $a.HasExited) win $((Get-Process -Id $a.Id -ea 0).MainWindowHandle) session $((Get-Process -Id $PID).SessionId)/$((Get-Process explorer -ea 0).SessionId -join ',')"
-Tell "icon|$d\blue.ico"; Start-Sleep 1; Look 'A window blue 1s'; Start-Sleep 4; Look 'A window blue 5s'
-Tell "icon|$d\green.ico"; Start-Sleep 1; Look 'A window green 1s'
-Stop-Process $a; Start-Sleep 1
-Link $menu "$d\red.ico"; Item $menu; Start-Sleep 5
-$a = Start-Process $menu -PassThru; Start-Sleep 5; Look 'B menu red, start'
-Tell "icon|$d\blue.ico"; Start-Sleep 1; Look 'B window blue 1s'; Start-Sleep 4; Look 'B window blue 5s'
-Link $menu "$d\blue.ico"; Item $menu; Start-Sleep 3; Look 'B menu blue 3s'
-Tell "icon|$d\green.ico"; Start-Sleep 2; Look 'B window green 2s'
-Assoc; Start-Sleep 5; Look 'B assoc 5s'
+function Soft($path) { [N]::SHChangeNotify(0x2000, 5, $path, [IntPtr]::Zero) }
+$desk = "$([Environment]::GetFolderPath('Desktop'))\Probe.lnk"
+$script:turn = 0; $cycle = 'blue','green','magenta','red'
+$script:pin = $null
+# As the program does it: window, start menu, desktop, pin.
+function Change {
+  $c = $cycle[$script:turn++ % 4]
+  Tell "icon|$d\$c.ico"
+  foreach ($l in @($menu, $desk, $script:pin)) { if ($l) { Link $l "$d\$c.ico"; Soft $l } }
+  $c
+}
+function Try($name, $do) { $c = Change; Start-Sleep 2; Look "$name wants $c, before"; & $do $c; Start-Sleep 3; Look "$name wants $c, after" }
+function All($t) {
+  Try "$t nothing" { }
+  Try "$t assoc" { Assoc }
+  Try "$t image" { [N]::SHChangeNotify(0x8000, 3, [IntPtr]::Zero, [IntPtr]::Zero) }
+  Try "$t updatedir" { [N]::SHChangeNotify(0x1000, 0x1005, (Split-Path $menu), [IntPtr]::Zero) }
+  Try "$t delete+create" { [N]::SHChangeNotify(4, 0x1005, $menu, [IntPtr]::Zero); [N]::SHChangeNotify(2, 0x1005, $menu, [IntPtr]::Zero) }
+  Try "$t readd 0" { Tell 'readd|0' }
+  Try "$t readd 300" { Tell 'readd|300' }
+  Try "$t flip 0" { Tell 'flip|0' }
+  Try "$t flip 300" { Tell 'flip|300' }
+}
+Link $menu "$d\red.ico"; Item $menu; Link $desk "$d\red.ico"; Item $desk; Start-Sleep 5
+$a = Start-Process $menu -PassThru; Start-Sleep 5; Look 'B start'
+All 'B'
+Get-Process Probe | Stop-Process; Start-Sleep 2; Look 'B closed'
+$a = Start-Process $menu; Start-Sleep 4; Look 'B started again'
 Get-Process Probe | Stop-Process; Start-Sleep 1
-# Pinned
 Link $menu "$d\red.ico"; Item $menu
 $xml = @"
 <?xml version="1.0" encoding="utf-8"?>
@@ -76,20 +93,10 @@ Stop-Process -Name explorer -Force; Start-Sleep 15
 if (-not (Get-Process explorer -ea 0)) { Start-Process explorer; Start-Sleep 15 }
 $out += 'pins: ' + ((Get-ChildItem $pins -ea 0 | % Name) -join ', ')
 Look 'C pinned, not running'
-$pin = Get-ChildItem $pins -Filter Probe*.lnk -ea 0 | Select-Object -First 1 -ExpandProperty FullName
-$a = Start-Process "$d\Probe.exe" -PassThru; Start-Sleep 5; Look 'C start'; Pic 'C'
-Tell "icon|$d\blue.ico"; Start-Sleep 3; Look 'C window blue 3s'
-if ($pin) {
-  Link $pin "$d\blue.ico"; Item $pin; Start-Sleep 3; Look 'C pin blue + updateitem 3s'
-  Link $menu "$d\blue.ico"; Item $menu; Start-Sleep 3; Look 'C menu blue + updateitem 3s'
-  [N]::SHChangeNotify(0x1000, 0x1005, $pins, [IntPtr]::Zero); Start-Sleep 3; Look 'C updatedir 3s'
-  Tell "tab"; Start-Sleep 3; Look 'C tab removed and added'
-  Assoc; Start-Sleep 5; Look 'C assoc 5s'
-}
-Tell "prop|3|$d\magenta.ico,0"; Start-Sleep 3; Look 'D relaunch icon only 3s'
-Tell "prop|2|$d\Probe.exe"; Tell "prop|4|Probe"; Tell "prop|5|Probe.App"; Start-Sleep 3; Look 'D with own id 3s'
-Tell "prop|3|$d\green.ico,0"; Start-Sleep 3; Look 'D relaunch green 3s'
+$script:pin = Get-ChildItem $pins -Filter Probe*.lnk -ea 0 | Select-Object -First 1 -ExpandProperty FullName
+$script:turn = 0
+$a = Start-Process $menu; Start-Sleep 5; Look 'C start'; Pic 'C'
+All 'C'
 if (Test-Path "$d\err.txt") { $out += Get-Content "$d\err.txt" -Raw }
 $text = ($out -join "`n"); Write-Host $text
-$e = $text.Replace('%','%25').Replace("`r",'').Replace("`n",'%0A')
-Write-Host "::notice title=probe::$e"
+for ($i = 0; $i -lt $out.Count; $i += 30) { Write-Host "::notice title=probe::$(($out[$i..($i + 29)] -join "`n").Replace('%','%25').Replace("`r",'').Replace("`n",'%0A'))" }
