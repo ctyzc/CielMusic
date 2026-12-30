@@ -5260,12 +5260,15 @@ async fn themes_are_a_page() {
     let nord = css::active();
     assert!(w.desk().route == Route::Themes && nord.accent != usual.accent && between.accent != nord.accent);
     assert!(folder.join("nord.css").is_file() && w.desk().extra.color_theme() == Some("nord"));
-    // The cover lies over its background until the listener wants to see that.
-    assert_eq!(nord.wallpaper_alpha(), 1.);
+    // Its background comes along, and the listener can have the cover back.
+    assert!(w.desk().extra.theme_choice("background") == "From the theme" && nord.wallpaper_alpha() == 0.);
+    w.click("From the music");
+    w.wait().await;
+    assert_eq!(css::active().wallpaper_alpha(), 1.);
     w.save("63-themes-nord-music");
     w.click("From the theme");
     w.wait().await;
-    assert!(w.desk().extra.theme_choice("background") == "From the theme" && css::active().wallpaper_alpha() == 0.);
+    assert_eq!(css::active().wallpaper_alpha(), 0.);
     w.save("63-themes-nord");
     w.go(list("m_rain")).await;
     w.desk().v.pane = Pane::Queue;
@@ -7529,5 +7532,42 @@ async fn every_entry_of_a_menu_has_a_symbol_of_its_own() {
             w.desk().v.menu = None;
             w.wait().await;
         }
+    }
+}
+
+/// Every color theme changes the window, its glass and its buttons, also without a song.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs IMUSIC_FIXTURE and a GPU"]
+async fn color_themes_change_all_of_liquid_glass() {
+    let mut w = Walk::new(NORMAL).await;
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Glass);
+    w.go(Route::Themes).await;
+    // The listener had the music there before.
+    w.desk().extra.set_theme_setting("background", Some("From the music".into()));
+    w.wait().await;
+    w.save("colors-none");
+    let mut seen: Vec<(&str, [[u8; 3]; 2])> = Vec::new();
+    for id in ["everforest", "true-black", "ember", "deep-sea", "sakura", "nord"] {
+        w.app.0.use_theme_named(&mut w.host.ctx, id);
+        w.wait().await;
+        w.save(&format!("colors-{id}"));
+        w.go(Route::home()).await;
+        w.save(&format!("colors-{id}-home"));
+        w.app.0.popup(&mut w.host.ctx, menus::Menu::Create);
+        w.wait().await;
+        w.save(&format!("colors-{id}-menu"));
+        w.desk().v.menu = None;
+        w.go(Route::Themes).await;
+        let (px, wide) = (w.host.pixels(), NORMAL.0 as usize);
+        // Of the window between the panels, and of the glass of the library.
+        let at = |x: usize, y: usize| { let p = (y * wide + x) * 4; [px[p], px[p + 1], px[p + 2]] };
+        let now = [at(wide - 6, 500), at(24, 700)];
+        for (other, was) in &seen {
+            for (a, b) in now.iter().zip(was) {
+                let off: u32 = a.iter().zip(b).map(|(a, b)| a.abs_diff(*b) as u32).sum();
+                assert!(off > 5, "{id} looks like {other}: {now:?} {was:?}")
+            }
+        }
+        seen.push((id, now))
     }
 }

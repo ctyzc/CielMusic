@@ -95,7 +95,9 @@ impl Extras {
     pub fn theme_choice(&self, key: &str) -> &'static str {
         let Some((Kind::Choice(words), kept)) = self.theme_setting(key) else { return "" };
         let kept = kept.and_then(Value::as_str);
-        words.iter().find(|w| Some(**w) == kept).or(words.first()).copied().unwrap_or("")
+        // Chosen colors come with their background until the listener wants the music there.
+        let usual = usize::from(key == "background" && self.color_theme().is_some());
+        words.iter().find(|w| Some(**w) == kept).or(words.get(usual)).copied().unwrap_or("")
     }
     pub fn theme_number(&self, key: &str) -> f32 {
         let Some((Kind::Slider { least, most, usual, .. }, kept)) = self.theme_setting(key) else { return 0. };
@@ -327,6 +329,17 @@ mod tests {
                 }
             }
         }
+    }
+    #[test]
+    fn chosen_colors_bring_their_background() {
+        let mut e = Extras { skin: Some(Skin::Glass), ..Default::default() };
+        e.set_color_theme(Some("nord"));
+        assert_eq!(e.theme_choice("background"), "From the theme");
+        e.set_theme_setting("background", Some("From the music".into()));
+        assert_eq!(e.theme_choice("background"), "From the music");
+        e.set_theme_setting("background", None);
+        e.set_color_theme(None);
+        assert_eq!(e.theme_choice("background"), "From the music");
     }
     #[test]
     fn themes_keep_their_settings_apart() {

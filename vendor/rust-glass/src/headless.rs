@@ -24,6 +24,9 @@ pub struct Headless {
     /// Timings of the last frame.
     pub info: FrameInfo,
     peaks: Peaks,
+    /// Draws like a window without a graphics card, with `RUST_GLASS_RASTER` set.
+    raster: Option<crate::raster::Raster>,
+    picture: Vec<u8>,
 }
 
 impl Headless {
@@ -78,6 +81,8 @@ impl Headless {
             time: 0.0,
             info: FrameInfo::default(),
             peaks: Peaks::default(),
+            raster: std::env::var_os("RUST_GLASS_RASTER").is_some_and(|v| v != "0").then(Default::default),
+            picture: Vec::new(),
         })
     }
 
@@ -90,11 +95,29 @@ impl Headless {
     /// renders it.
     pub fn step(&mut self, app: &mut dyn App, dt: f64, events: &[Event]) {
         self.time += dt;
+        (self.ctx.paint.software, self.ctx.paint.raster) = (self.raster.is_some(), self.raster.is_some());
         let ppp = self.ppp * app.zoom();
         let size = vec2(self.size.0 as f32, self.size.1 as f32) / ppp;
         let t0 = std::time::Instant::now();
         run_ui(&mut self.ctx, app, &self.info, size, ppp, self.time, events);
         self.info.ui_ms = t0.elapsed().as_secs_f32() * 1000.0;
+        if let Some(raster) = &mut self.raster {
+            let t1 = std::time::Instant::now();
+            raster.upload(&mut self.ctx);
+            let (w, h) = (self.size.0 as usize, self.size.1 as usize);
+            let (pixels, parts) = raster.draw(&self.ctx, w, h);
+            self.info.encode_ms = t1.elapsed().as_secs_f32() * 1000.0;
+            self.info.gpu.redrawn_px = parts.iter().map(|p| ((p[2] - p[0]) * (p[3] - p[1])) as u64).sum();
+            // Only the parts, as the window gets them.
+            self.picture.resize(w * h * 4, 0);
+            for p in parts {
+                for y in p[1]..p[3] {
+                    let line = (y * w + p[0]) * 4..(y * w + p[2]) * 4;
+                    self.picture[line.clone()].copy_from_slice(&pixels[line])
+                }
+            }
+            return;
+        }
         for u in self.ctx.uploads.drain(..) {
             self.renderer.upload_image(u);
         }
@@ -166,6 +189,9 @@ impl Headless {
     /// Returns the pixels of the last frame, row by row, in RGBA order with 8
     /// bits per channel.
     pub fn pixels(&self) -> Vec<u8> {
+        if self.raster.is_some() {
+            return self.picture.as_chunks::<4>().0.iter().flat_map(|p| [p[2], p[1], p[0], 255]).collect();
+        }
         let (w, h) = self.size;
         let row = (w * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
         let buf = self.gpu.device.create_buffer(&wgpu::BufferDescriptor {

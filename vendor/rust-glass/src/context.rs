@@ -849,6 +849,12 @@ impl Context {
         self.paint.software
     }
 
+    /// The color of dark glass where the processor draws. Nothing shines through it there, so it can
+    /// not take its color from what lies below.
+    pub fn set_plain_glass(&mut self, color: Color) {
+        self.paint.plain_glass = Some(color)
+    }
+
     /// Turns an interface that is drawn for a dark window into a light one: from here on greys are
     /// painted as bright as they were dark, and dark glass is light. Colors, pictures and shadows
     /// stay as they are. Ends with the frame. Returns what was set before, so that something with
@@ -1458,7 +1464,7 @@ impl Context {
     /// renderer and the drawing itself.
     pub(crate) fn forget_drawing(&mut self) {
         self.text.forget();
-        self.paint = Paint { software: self.paint.software, ppp: self.paint.ppp, ..Default::default() };
+        self.paint = Paint { software: self.paint.software, raster: self.paint.raster, ppp: self.paint.ppp, ..Default::default() };
         self.uploads = Vec::new();
         self.removed_images = Vec::new();
     }

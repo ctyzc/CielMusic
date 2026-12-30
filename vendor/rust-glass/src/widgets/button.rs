@@ -491,7 +491,7 @@ mod tests {
             SplitButton::new(Icon::Plus, &items[..count]).show(&mut ui);
             ctx.end_frame();
             raster.upload(&mut ctx);
-            raster.draw(&ctx, 210, 80).to_vec()
+            raster.draw(&ctx, 210, 80).0.to_vec()
         };
         let single = frame(0, &[], 0);
         let closed = frame(1, &[], 2);

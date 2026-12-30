@@ -37,6 +37,11 @@ pub fn acquire(handoff: bool, background: bool) -> Start {
             && last_focus.is_none_or(|at: Instant| at.elapsed() >= Duration::from_millis(250))
         {
             last_focus = Some(Instant::now());
+            // Someone who starts another version wants that one, not the old one from the tray.
+            #[cfg(windows)]
+            if imp::other_build() && close_running(None).is_ok() {
+                continue;
+            }
             if imp::focus_existing() {
                 return Start::Existing;
             }
@@ -46,6 +51,14 @@ pub fn acquire(handoff: bool, background: bool) -> Start {
         }
         std::thread::sleep(Duration::from_millis(45));
     }
+}
+
+/// A number that differs between builds, never 0. Those before 0.1.1 say 1.
+#[cfg(any(windows, test))]
+fn build_mark() -> usize {
+    let hash = crate::debug_info::build().bytes().fold(0x811c_9dc5_u32, |h, b| (h ^ u32::from(b)).wrapping_mul(0x0100_0193));
+    // Windows keeps 32 bits of a handle for certain, with the sign.
+    ((hash & 0x3fff_ffff) | 2) as usize
 }
 
 #[cfg(windows)]
@@ -112,7 +125,15 @@ mod imp {
 
     /// Lets other copies know the window of this one.
     pub fn mark(hwnd: isize) {
-        let _ = unsafe { SetPropW(HWND(hwnd as _), MARK, Some(HANDLE(1 as _))) };
+        let _ = unsafe { SetPropW(HWND(hwnd as _), MARK, Some(HANDLE(super::build_mark() as _))) };
+    }
+
+    /// Whether the player that runs is another build than this one.
+    pub fn other_build() -> bool {
+        player_windows(false).into_iter().any(|hwnd| {
+            let mark = unsafe { GetPropW(hwnd, MARK) };
+            !mark.is_invalid() && mark.0 as usize != super::build_mark()
+        })
     }
 
     struct Search {
@@ -421,6 +442,11 @@ mod imp {
 mod tests {
     use super::player_file;
     use std::path::Path;
+
+    #[test]
+    fn a_build_never_looks_like_the_first_ones() {
+        assert!(super::build_mark() > 1);
+    }
 
     #[test]
     fn only_imusic_programs_count_as_the_player() {

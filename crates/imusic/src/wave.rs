@@ -56,7 +56,13 @@ impl Desk {
         let a = row(ui, 90.);
         let (r, h) = hit(ui, "wave-card", a, tr("My Wave"));
         let was = ui.ctx.set_negative(false);
-        ui.painter().gradient(a, 14., BLUE.lerp(Color::WHITE, 0.08 * h), VIOLET, vec2(1., 0.4));
+        // In the colors of the theme, dark enough for white words.
+        let deep = |c: Color, by: f32| Color { a: 1., ..c.lerp(Color::BLACK, by) };
+        let (from, to) = match css::active() {
+            _ if css::studio() || !css::theme_has_bg() => (BLUE, VIOLET),
+            t => (deep(accent_color(), 0.45), deep(accent_color().lerp(t.bg_top.unwrap_or(BLUE), 0.6), 0.3)),
+        };
+        ui.painter().gradient(a, 14., from.lerp(Color::WHITE, 0.08 * h), to, vec2(1., 0.4));
         let mid = vec2(a.left() + 46., a.center().y);
         ui.painter().fill(Rect::from_center_size(mid, Vec2::splat(52. + 2. * h)), Corner::Capsule, Color::white(0.18 + 0.08 * h));
         let (on, plays) = (self.wave_on(), self.wave_on() && self.audio.is_playing());

@@ -660,7 +660,11 @@ impl Desk {
                 return self.request_mix_action(mixer::MixAction::UseTheme(theme.id.clone()), ctx)
             }
             Some(base) => self.show_skin(ctx, base),
-            None => self.extra.set_color_theme(Some(theme.id.as_str())),
+            None => {
+                self.extra.set_color_theme(Some(theme.id.as_str()));
+                // With the cover still there, only the buttons would change.
+                self.extra.set_theme_setting("background", None)
+            }
         }
         self.dress(ctx);
         self.save()

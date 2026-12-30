@@ -1,7 +1,7 @@
-# I'Music 0.1.0
+# I'Music 0.1.1
 
 ## What’s new
 
-- **Yandex Music:** Your library, search, My Wave, waves of artists and songs, likes and playlists, all from your own account.
-- **Three looks:** Studio, Classic and Liquid Glass, each with its own settings and color themes.
-- **Sound:** Equalizer, crossfade and gapless playback, tempo and key of a song, equal loudness.
+- **Colors in Liquid Glass:** A color theme now changes the whole window: the background, the panels and the buttons.
+- **Without a graphics card:** Only what changed is drawn, so the app is smooth and light in a virtual machine.
+- **Windows on ARM:** A build of its own that does not need emulation.

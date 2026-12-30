@@ -72,7 +72,7 @@ fn checksum_from_sums(text: &str, asset: &str) -> Option<String> {
 
 #[cfg(target_os = "windows")]
 fn asset_name(version: &str) -> String {
-    format!("IMusic-{version}-windows-x86_64.exe")
+    format!("IMusic-{version}-windows-{}.exe", std::env::consts::ARCH)
 }
 
 /// `APPIMAGE` is inherited, so it can belong to the program that started us.
