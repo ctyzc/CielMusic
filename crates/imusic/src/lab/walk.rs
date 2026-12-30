@@ -3841,11 +3841,11 @@ async fn the_library_sorts_and_searches() {
     w.click("Alphabetical");
     w.wait().await;
     let names = w.shelf();
-    assert_eq!(names[..3], pins, "pins stay on top");
-    assert!(lower(&names[3..]).is_sorted(), "{names:?}");
+    assert_eq!(names[..2], pins, "pins stay on top");
+    assert!(lower(&names[2..]).is_sorted(), "{names:?}");
     w.click("Creator");
     w.wait().await;
-    assert_eq!(&w.shelf()[3..5], ["Kitchen radio", "Новый плейлист"], "your own come first");
+    assert_eq!(&w.shelf()[2..4], ["Kitchen radio", "Новый плейлист"], "your own come first");
     w.click("Recently added");
     w.wait().await;
     assert_ne!(w.shelf(), recent);
