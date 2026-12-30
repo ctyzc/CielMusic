@@ -1,7 +1,7 @@
 //! An offline catalog: invented artists, plus data that is broken on purpose.
 //!
 //! Active only while `IMUSIC_FIXTURE` names a folder with `art/*.jpg` in it, so a `lab`
-//! build without the variable still talks to Spotify. Paste one of the `BAD_*` links into
+//! build without the variable still talks to Yandex Music. Paste one of the `BAD_*` links into
 //! search to open a failing, endless, empty, malformed or very long page.
 use super::*;
 
@@ -48,10 +48,10 @@ pub const RADIO: &str = "ym:playlist:m_late";
 /// Id (also the cover), title, owner, description.
 const PLAYLISTS: &[(&str, &str, &str, &str)] = &[
     ("m_road", "Дорога домой", "You", "Электричка, наушники, последний свет за окном."),
-    ("m_rain", "Rain on the window", "Spotify", "Slow guitars, soft drums and nowhere to be. Cover: Amayadori. The first half is for the walk home, the second for the kitchen with the lamp on, and the last three songs are for whoever is still awake. New ones come in every Friday, and the old ones leave without saying anything."),
+    ("m_rain", "Rain on the window", "Яндекс Музыка", "Slow guitars, soft drums and nowhere to be. Cover: Amayadori. The first half is for the walk home, the second for the kitchen with the lamp on, and the last three songs are for whoever is still awake. New ones come in every Friday, and the old ones leave without saying anything."),
     ("m_kitchen", "Kitchen radio", "You", ""),
     ("m_gym", "No skips, no drops", "Loop Collective", "Forty minutes at 132 BPM."),
-    ("m_late", "Past midnight", "Spotify", "For when the building has gone quiet."),
+    ("m_late", "Past midnight", "Яндекс Музыка", "For when the building has gone quiet."),
 ];
 const LYRICS: &[&str] = &[
     "The kettle clicks, the windows shine", "I leave the hallway light behind", "The road is thin, the hour is late",
@@ -132,44 +132,28 @@ fn artist_card(a: &(&str, &str, &str, u64)) -> Card {
 fn list_card(p: &(&str, &str, &str, &str)) -> Card {
     card(format!("ym:playlist:{}", p.0), EntityKind::Playlist, p.1, if p.2 == "You" { "Playlist" } else { p.2 }, p.0)
 }
-fn show_card(id: &str, name: &str, by: &str) -> Card {
-    card(format!("ym:show:{id}"), EntityKind::Other, name, by, id)
-}
-fn home(facet: &str) -> HomeData {
-    let chips = [("", "All"), ("music-chip", "Music"), ("podcasts-chip", "Podcasts"), ("audiobooks-chip", "Audiobooks")]
-        .map(|(id, label)| HomeChip { id: id.into(), label: label.into() })
-        .to_vec();
+fn home() -> HomeData {
     let section = |title: &str, cards: Vec<Card>| HomeSection { title: title.into(), uri: format!("ym:section:{}", title.to_lowercase().replace(' ', "-")), total: cards.len(), cards, ..Default::default() };
-    let shows = vec![show_card("pod_city", "Город говорит", "Студия на Лесной"), show_card("pod_slow", "Медленно", "Анна Рейн"), show_card("book", "The Lighthouse Inventory", "Read by Tom Ashe")];
-    let sections = match facet {
-        "podcasts-chip" => vec![section("Your shows", shows)],
-        "audiobooks-chip" => Vec::new(),
-        WHATS_NEW => vec![section("", ALBUMS.iter().filter(|a| a.4 == "2026").map(|a| Card { subtitle: format!("{} · December 25", album_card(a).subtitle), ..album_card(a) }).collect())],
-        _ => vec![
+    let sections = vec![
             section("", vec![
                 Card { art: ImageSet::default(), ..card(LIKED.into(), EntityKind::Playlist, "Liked Songs", "64 songs", "") },
                 list_card(&PLAYLISTS[0]), album_card(&ALBUMS[0]), artist_card(&ARTISTS[6]), list_card(&PLAYLISTS[1]),
-                shows[0].clone(), album_card(&ALBUMS[1]), list_card(&PLAYLISTS[2]),
+                album_card(&ALBUMS[1]), list_card(&PLAYLISTS[2]),
             ]),
             section("Made for you", (0..7).map(|i| {
                 let cover = ["m_late", "m_road", "p_juno", "m_kitchen", "badge", "m_gym", "p_vera"][i];
                 card(format!("ym:playlist:mix{i}"), EntityKind::Playlist, &format!("Daily Mix {}", i + 1), "Vera Lund, Ода, Juno Vale and more", cover)
             }).collect()),
             section("Jump back in", ALBUMS.iter().rev().map(album_card).collect()),
-            // Where Spotify has it, which is how the page of new music finds it.
-            HomeSection { uri: "ym:section:0JQ5DAnM3wGh0gz1MXnukB".into(), ..section("New releases for you", ALBUMS.iter().filter(|a| a.4 == "2026").map(album_card).collect()) },
+            section("New releases for you", ALBUMS.iter().filter(|a| a.4 == "2026").map(album_card).collect()),
             section("Your favorite artists", ARTISTS.iter().map(artist_card).collect()),
-            section("Shows to try", shows),
-        ],
-    };
-    HomeData { greeting: "Good evening".into(), chips, sections }
+    ];
+    HomeData { greeting: "Good evening".into(), sections, ..Default::default() }
 }
 fn library() -> LibraryV3 {
     let item = |uri: String, kind, name: &str, subtitle: &str, cover: &str, pinned| LibraryItem { uri, kind, name: name.into(), subtitle: subtitle.into(), art: if cover.is_empty() { ImageSet::default() } else { art(cover) }, pinned, ..Default::default() };
     let mut items = vec![
         item(LIKED_SONGS_URI.into(), LibraryKind::LikedSongs, "Liked Songs", "64 songs", "", true),
-        item("ym:your-episodes".into(), LibraryKind::YourEpisodes, "Your Episodes", "3 new", "pod_city", true),
-        item("ym:user:mira:folder:trips".into(), LibraryKind::Folder, "Поездки", "4 playlists", "", false),
     ];
     for p in PLAYLISTS {
         items.push(item(format!("ym:playlist:{}", p.0), LibraryKind::Playlist, p.1, p.2, p.0, p.0 == "m_road"));
@@ -178,38 +162,13 @@ fn library() -> LibraryV3 {
         items.push(LibraryItem { year: album.4.parse().ok(), ..item(format!("ym:album:{}", album.0), LibraryKind::Album, album.1, &artist_ref(album.2).name, album.0, false) });
         items.push(item(format!("ym:artist:{}", artist.0), LibraryKind::Artist, artist.1, "", artist.2, false));
     }
-    items.push(item("ym:show:pod_slow".into(), LibraryKind::Show, "Медленно", "Анна Рейн", "pod_slow", false));
-    items.push(item("ym:show:book".into(), LibraryKind::Audiobook, "The Lighthouse Inventory", "Tom Ashe", "book", false));
     items.push(item(BAD_EMPTY.into(), LibraryKind::Playlist, "Новый плейлист", "You", "", false));
-    // Played in the order they stand in and saved in another. Folders and what is pinned have no dates.
-    for (n, i) in items.iter_mut().enumerate().filter(|(_, i)| !i.pinned && i.kind != LibraryKind::Folder) {
+    // Played in the order they stand in and saved in another. What is pinned has no dates.
+    for (n, i) in items.iter_mut().enumerate().filter(|(_, i)| !i.pinned) {
         i.played_at = format!("2026-{:02}-{:02}T19:00:00Z", 11 - n / 28, 28 - n % 28);
         i.added_at = format!("2025-{:02}-11T08:00:00Z", 1 + n * 5 % 12);
     }
     LibraryV3 { total_count: items.len() as u64, items }
-}
-/// Where the previews of a page are.
-fn feed(kind: &str, id: &str) -> Option<imusic_core::feed::FeedLink> {
-    Some(imusic_core::feed::FeedLink { uri: format!("ym:watch-feed:{kind}:{id}"), art: ImageSet::default() })
-}
-/// Six songs at first and three more behind them. Every second one has a picture of a video.
-pub fn previews(offset: u64) -> (Vec<imusic_core::feed::Preview>, Option<u64>) {
-    let all = all_tracks().into_iter().step_by(3).enumerate().map(|(n, track)| {
-        let face = track.artists.first().and_then(|a| ARTISTS.iter().find(|f| a.uri.ends_with(f.0)));
-        imusic_core::feed::Preview {
-            audio: Some(format!("fixture:{n}")),
-            canvas: None,
-            tags: ["shoegaze", "alternative rock", "dreamo"][n % 4..].iter().map(|t| imusic_core::feed::FeedTag { title: t.to_string(), uri: format!("ym:watch-feed:discovery-feed:{t}") }).collect(),
-            still: if n % 2 == 1 { track.art.clone() } else { ImageSet::default() },
-            lead: face.map(|f| imusic_core::feed::FeedArtist { artist: artist_ref(f.0), art: art(f.2), listeners: Some(f.3) }),
-            track,
-        }
-    });
-    if offset == 0 { (all.take(6).collect(), Some(6)) } else { (all.skip(6).take(3).collect(), None) }
-}
-/// Silence, as the sound of a preview.
-pub fn sound() -> Option<Vec<u8>> {
-    std::fs::read(dir()?.join("silence.ogg")).ok()
 }
 fn list(uri: &str, title: &str, owner: &str, description: &str, cover: Option<&str>, tracks: Vec<Track>) -> Page {
     Page::List(PlaylistPage {
@@ -224,9 +183,8 @@ fn list(uri: &str, title: &str, owner: &str, description: &str, cover: Option<&s
         total_tracks: tracks.len() as u64,
         total_ms: tracks.iter().map(|t| t.duration_ms).sum(),
         tracks,
-        feed: if owner == "You" { None } else { feed("playlist", uri) },
-        made_for: if owner == "Spotify" { "Mira".into() } else { String::new() },
         public: Some(true),
+        ..Default::default()
     })
 }
 fn album(id: &str) -> Option<Page> {
@@ -245,7 +203,6 @@ fn album(id: &str) -> Option<Page> {
         year: a.4.into(),
         album_type: "ALBUM".into(),
         copyright: format!("© {} Small Hours Records", a.4),
-        feed: feed("album", id),
         ..Default::default()
     }))
 }
@@ -269,8 +226,7 @@ fn artist(id: &str) -> Option<Page> {
         related: ARTISTS.iter().filter(|r| r.0 != id).map(artist_card).collect(),
         appears_on: ALBUMS.iter().filter(|r| r.2 != id).take(3).map(album_card).collect(),
         latest: own.first().map(|r| album_card(r)),
-        featuring: PLAYLISTS.iter().filter(|p| p.2 == "Spotify").map(list_card).collect(),
-        feed: feed("artist", id),
+        featuring: PLAYLISTS.iter().filter(|p| p.2 == "Яндекс Музыка").map(list_card).collect(),
         releases: ALBUMS
             .iter()
             .enumerate()
@@ -289,67 +245,6 @@ fn artist(id: &str) -> Option<Page> {
         ..Default::default()
     }))
 }
-fn show(id: &str) -> Page {
-    let (name, by, book) = match id {
-        "pod_slow" => ("Медленно", "Анна Рейн", false),
-        "book" => ("The Lighthouse Inventory", "Tom Ashe", true),
-        _ => ("Город говорит", "Студия на Лесной", false),
-    };
-    let topics = ["Кто рисует схемы метро", "Почему дворы звучат по-разному", "Ночная смена в пекарне", "Архив забытых вывесок", "Река подо льдом", "Последний трамвайный диспетчер"];
-    let uri = format!("ym:show:{id}");
-    let mut episodes: Vec<_> = topics.iter().enumerate().map(|(i, t)| podcast::Episode {
-        uri: format!("ym:episode:{id}{i}"),
-        name: if book { format!("Chapter {}", i + 1) } else { t.to_string() },
-        show_uri: uri.clone(),
-        show_name: name.into(),
-        publisher: by.into(),
-        description: "Разговор с людьми, которые держат город на своих местах.\n\nСегодня в студии трое гостей. Один двадцать лет ведёт журнал поломок, другая знает по имени каждого дежурного, а третий просто живёт напротив и всё видит из окна.\n\nВ конце выпуска читаем письма: почему в центре стало тише, кому писать про фонари и что делать, если под окном поселились грачи.\n\nСпасибо, что слушаете!".into(),
-        transcript: Some("fixture".into()),
-        duration_ms: 1_500_000 + i as u64 * 377_000,
-        release_date: format!("2026-1{}-0{}T06:00:00Z", i % 3, i + 1),
-        // One of them was begun, and one played to its end.
-        played_ms: if i == 3 { 1_900_000 } else { 0 },
-        finished: i == 1,
-        art: art(id),
-        playable: true,
-        ..Default::default()
-    }).collect();
-    if !book {
-        episodes.sort_by(|a, b| a.release_date.cmp(&b.release_date));
-    }
-    let tracks = episodes.iter().map(|e| e.as_track()).collect();
-    let trailer = podcast::Episode { uri: format!("ym:episode:{id}0"), name: "Город говорит: о чём это".into(), duration_ms: 53_000, art: art(id), playable: true, show_uri: uri.clone(), show_name: name.into(), ..Default::default() };
-    let topics = ["Society", "Hobbies", "Technology"].map(|t| (t.to_string(), format!("ym:genre:{t}")));
-    let show = podcast::Show { rating: Some((4.87, 1230)), topics: topics.into(), trailer: (!book).then(|| Box::new(trailer)), uri, name: name.into(), publisher: by.into(), description: "Каждую среду одна история про город: кто его чинит, рисует, озвучивает и включает по утрам.".into(), art: art(id), playable: true, is_audiobook: book, is_podcast: !book, ..Default::default() };
-    Page::Show(ShowPage { show, total_episodes: episodes.len() as u64, episodes, next_offset: None }, tracks)
-}
-/// The artist, who wrote and played most of it, and others with pages of their own.
-pub fn credits(uri: &str) -> imusic_core::catalog::TrackCredits {
-    use imusic_core::catalog::{CreditGroup, CreditPerson, TrackCredits};
-    let lead = all_tracks().into_iter().find(|t| t.uri == uri).and_then(|t| t.artists.first().cloned()).unwrap_or_default();
-    let who = |name: &str, role: &str| CreditPerson { name: name.into(), role: role.into(), uri: Some("ym:artist:teo".into()) };
-    let own = |role: &str| CreditPerson { name: lead.name.clone(), role: role.into(), uri: Some(lead.uri.clone()) };
-    let group = |name: &str, people| CreditGroup { name: name.into(), people };
-    TrackCredits {
-        groups: vec![
-            group("Artist", vec![own("Main Artist")]),
-            group("Composition & Lyrics", vec![who("Струй Максим Никитович", "Composer"), who("Струй Максим Никитович", "Lyricist"), who("Клименко Данил Константинович", "Composer")]),
-            group("Production & Engineering", vec![own("Producer"), who("Chris Blair", "Mastering Engineer")]),
-            group("Performers", vec![own("Guitar")]),
-        ],
-        sources: vec!["Small Hours Records".into()],
-    }
-}
-/// An hour of two people.
-pub fn transcript() -> podcast::Transcript {
-    let lines = ["Добрый вечер, это «Город говорит».", "Сегодня говорим о том, что мы слышим каждый день и давно не замечаем. Начнём с самого простого: как звучит двор, в котором никого нет.", "Он никогда не бывает пустым. Всегда есть лифт, вентиляция, чей-то телевизор."];
-    let parts = (0..600).map(|n| podcast::Said {
-        start_ms: n * 6000,
-        text: if n % 5 == 0 { format!("Спикер {}", n / 5 % 2 + 1) } else { lines[n as usize % 3].into() },
-        is_speaker: n % 5 == 0,
-    });
-    podcast::Transcript { by_author: false, parts: parts.collect() }
-}
 /// What the search field offers while one types.
 pub fn suggestions(q: &str) -> Option<imusic_core::catalog::Suggestions> {
     let q_low = q.to_lowercase();
@@ -365,13 +260,9 @@ fn search(q: &str) -> Page {
     let has = |s: &str| s.to_lowercase().contains(&q);
     let tracks: Vec<Track> = all_tracks().into_iter().filter(|t| has(&t.title) || has(&t.artist_names)).collect();
     let artists: Vec<Card> = ARTISTS.iter().filter(|a| has(a.1)).map(artist_card).collect();
-    // Spotify answers the name of a genre with the genre.
-    let Page::Browse(genres) = browse() else { unreachable!() };
-    let genre = genres.iter().find(|g| g.title.to_lowercase() == q);
-    let genre = genre.map(|g| Card { art: g.art.clone(), ..card(g.uri.clone(), EntityKind::Other, &g.title, "Genre", "") });
     let data = SearchData {
         query: q.clone(),
-        top: genre.map(TopResult::Card).or_else(|| artists.first().cloned().map(TopResult::Card)).or_else(|| tracks.first().cloned().map(TopResult::Track)),
+        top: artists.first().cloned().map(TopResult::Card).or_else(|| tracks.first().cloned().map(TopResult::Track)),
         albums: ALBUMS.iter().filter(|a| has(a.1) || has(&artist_ref(a.2).name)).map(album_card).collect(),
         playlists: if tracks.is_empty() { Vec::new() } else { PLAYLISTS.iter().map(list_card).collect() },
         artists,
@@ -379,31 +270,6 @@ fn search(q: &str) -> Page {
         ..Default::default()
     };
     Page::Search(data)
-}
-fn browse() -> Page {
-    Page::Browse(
-        [("Indie", 0xb06a4e, "water"), ("Electronic", 0x5c4bb8, "arcade"), ("Ambient", 0x4f8f7c, "mint"), ("Русский рок", 0xc2352b, "oda"), ("Jazz", 0xb8702f, "hills"), ("Focus", 0x1b5a63, "ferry"), ("Sleep", 0x55309c, "towers"), ("City pop", 0x2a3478, "rain")]
-            .map(|(t, color, c)| BrowseCard { uri: format!("ym:genre:{c}"), title: t.into(), color, art: art(c) })
-            .to_vec(),
-    )
-}
-/// The page of a genre with every kind of section, or one of its sections alone.
-fn genre(uri: &str) -> GenrePage {
-    let Page::Browse(tiles) = browse() else { return GenrePage::default() };
-    let shelf = |title: &str, cards: Vec<Card>| HomeSection { title: title.into(), uri: format!("ym:section:{}", title.to_lowercase().replace(' ', "-")), total: 20, cards, ..Default::default() };
-    let lists: Vec<Card> = PLAYLISTS.iter().map(list_card).collect();
-    if uri.starts_with("ym:section:") {
-        let cards = lists.into_iter().chain(ALBUMS.iter().map(album_card)).collect();
-        return GenrePage { title: "Popular playlists".into(), sections: vec![GenreSection { shelf: shelf("Popular playlists", cards), whole: true, ..Default::default() }], ..Default::default() };
-    }
-    let (title, color) = tiles.iter().find(|t| t.uri == uri).map_or(("Genre".to_string(), None), |t| (t.title.clone(), Some(t.color)));
-    let sections = vec![
-        GenreSection { shelf: shelf("Popular playlists", lists), ..Default::default() },
-        GenreSection { shelf: shelf("New releases", ALBUMS.iter().map(album_card).collect()), ..Default::default() },
-        GenreSection { shelf: shelf("Browse more", Vec::new()), tiles: tiles.clone(), whole: true, ..Default::default() },
-        GenreSection { tiles, related: true, ..Default::default() },
-    ];
-    GenrePage { title, color, sections, ..Default::default() }
 }
 fn recents() -> Page {
     let cards = ALBUMS.iter().map(album_card).chain(PLAYLISTS.iter().map(list_card)).chain(ARTISTS.iter().map(artist_card));
@@ -445,34 +311,22 @@ fn build(r: &Route) -> Option<Page> {
         match u.split(':').nth(1)? {
             "album" => album(id),
             "artist" => artist(id),
-            "show" => Some(show(id)),
-            "episode" => match show("pod_city") { Page::Show(s, _) => s.episodes.into_iter().next().map(Page::Episode), _ => None },
+            "wave" => Some(list(u, tr("My Wave"), "Яндекс Музыка", "", None, mix(7, 12))),
             "track" => all_tracks().into_iter().find(|t| t.uri == u).map(Page::Track),
             _ => match PLAYLISTS.iter().find(|p| p.0 == id) {
                 Some(p) => Some(list(u, p.1, p.2, p.3, Some(p.0), mix(5 + id.len(), 34))),
-                None => Some(list(u, "Daily Mix", "Spotify", "Vera Lund, Ода, Juno Vale and more", Some("m_late"), mix(13, 50))),
+                None => Some(list(u, "Daily Mix", "Яндекс Музыка", "Vera Lund, Ода, Juno Vale and more", Some("m_late"), mix(13, 50))),
             },
         }
     };
     match r {
-        Route::Home(f) => Some(Page::Home(home(f))),
-        Route::Search(q) if q.is_empty() => Some(browse()),
+        Route::Home(f) => Some(Page::Home(home())),
+        Route::Search(q) if q.is_empty() => None,
         Route::Search(q) => Some(search(q)),
         Route::Library(f) if f.is_empty() => Some(Page::Library(library())),
         Route::Library(_) => Some(Page::Library(LibraryV3 { items: library().items.into_iter().filter(|i| i.kind == LibraryKind::Playlist).collect(), total_count: 4 })),
         Route::Item(u, _) => item(u),
         Route::Cards(_) => None,
-        Route::Genre(u) => Some(Page::Genre(genre(u))),
-        Route::Author(_) => {
-            let books = vec![show_card("book", "The Lighthouse Inventory", "Read by Tom Ashe")];
-            let sections = vec![GenreSection { shelf: HomeSection { total: 1, cards: books, ..Default::default() }, whole: true, ..Default::default() }];
-            Some(Page::Genre(GenrePage { title: "Tom Ashe".into(), about: "Writes about lamps, and about who puts them out.".into(), sections, ..Default::default() }))
-        }
-        Route::Section(uri) if home("").sections.iter().any(|s| s.uri == *uri) => {
-            let s = home("").sections.into_iter().find(|s| s.uri == *uri)?;
-            Some(Page::Cards(CardPage { title: s.title, cards: s.cards, ..Default::default() }))
-        }
-        Route::Section(_) => Some(Page::Cards(CardPage { title: "Whole shelf".into(), cards: ALBUMS.iter().map(album_card).chain(PLAYLISTS.iter().map(list_card)).collect(), ..Default::default() })),
         Route::Shelf(_, shelf) => Some(Page::Cards(CardPage { title: pages::shelf_title(*shelf, "Vera Lund"), cards: ARTISTS.iter().map(artist_card).collect(), ..Default::default() })),
         Route::Records(u) => match item(u) {
             Some(Page::Artist(a)) => Some(Page::Records(a)),
@@ -481,53 +335,8 @@ fn build(r: &Route) -> Option<Page> {
         Route::Recents(_) => Some(recents()),
         Route::Profile | Route::Settings => Some(Page::Profile(actions::UserProfile { uri: "ym:user:mira".into(), username: "mira".into(), display_name: "Mira".into(), avatar: art("avatar"), ..Default::default() })),
         Route::Lyrics(u) => Some(words(u)),
-        Route::User(u) => Some(Page::User(UserProfileView {
-            uri: u.clone(),
-            username: "loop".into(),
-            display_name: "Loop Collective".into(),
-            image: art("lime"),
-            followers: 1_204,
-            following: 38,
-            location: "Tbilisi".into(),
-            is_verified: true,
-            bio: "Four people, two drum machines. New loops on Fridays.".into(),
-            public_playlists: PLAYLISTS.iter().map(list_card).collect(),
-            total_public_playlists: PLAYLISTS.len() as u64,
-            recent_artists: ARTISTS.iter().take(6).map(artist_card).collect(),
-            ..Default::default()
-        })),
         Route::Files | Route::Themes | Route::Theme(_) => None,
     }
-}
-const MOODS: [&str; 16] = ["Fast", "Sad", "Aggressive", "Energetic", "Rap", "Alternative Pop", "Dark", "Alternative Rock", "Happy", "Chill", "Indie", "Melancholic", "Party", "Acoustic", "Dream Pop", "Electronic"];
-pub fn moods() -> Vec<imusic_core::moods::Mood> {
-    MOODS.iter().map(|m| imusic_core::moods::Mood { title: (*m).into(), query: format!("tags contains {}", m.to_lowercase()) }).collect()
-}
-/// Three of those for each song, the same on every run.
-pub fn tags(uris: &[String]) -> HashMap<String, Vec<String>> {
-    let of = |u: &String| {
-        let n = u.bytes().fold(7usize, |n, b| n.wrapping_mul(31).wrapping_add(b as usize));
-        [n, n / 7, n / 77].map(|n| MOODS[n % MOODS.len()].to_lowercase()).to_vec()
-    };
-    uris.iter().map(|u| (u.clone(), of(u))).collect()
-}
-/// A tempo between 118 and 133 and some key for each song, the same on every run.
-pub fn tempos(uris: &[String]) -> HashMap<String, imusic_core::mix::Tempo> {
-    let of = |u: &String| {
-        let n = u.bytes().fold(7u32, |n, b| n.wrapping_mul(31).wrapping_add(b as u32));
-        imusic_core::mix::Tempo { bpm: 118. + (n % 16) as f32, key: format!("{}{}", n / 16 % 12 + 1, if n % 2 == 0 { "A" } else { "B" }), color: None }
-    };
-    uris.iter().map(|u| (u.clone(), of(u))).collect()
-}
-pub fn grid(uri: &str) -> imusic_core::mix::Grid {
-    let beat = 60_000. / tempos(&[uri.into()])[uri].bpm;
-    let length = all_tracks().iter().find(|t| t.uri == uri).map_or(180_000, |t| t.duration_ms) as f32;
-    let beats = (0..(length / beat) as usize).map(|n| ((n as f32 * beat) as u32, n % 4 == 0)).collect();
-    let wave = (0..(length / 25.) as usize).map(|n| {
-        let (kick, slow) = (1. - (n as f32 * 25. / beat).fract(), 0.6 + 0.4 * (n as f32 * 0.004).sin());
-        [(230. * kick * slow) as u8, (120. * slow) as u8, 60]
-    });
-    imusic_core::mix::Grid { beats, wave: wave.collect() }
 }
 /// Answers a route from the fixtures. `None` means fixtures are off and the network applies.
 pub async fn page(r: &Route) -> Option<Result<Page, ApiError>> {

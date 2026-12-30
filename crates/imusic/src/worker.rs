@@ -123,8 +123,6 @@ impl Jobs {
         let local = |e: tokio::task::JoinError| ApiError::Io(std::io::Error::other(e));
         Ok(match r {
             Route::Home(_) => {
-                #[cfg(feature = "lab")]
-                self.write_reports();
                 Page::Home(load_home(api).await?)
             }
             Route::Search(q) if q.is_empty() => Page::Search(SearchData::default()),

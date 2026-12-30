@@ -83,7 +83,7 @@ impl AudioCache {
     }
 
     fn data_path_for(&self, key: &str) -> PathBuf {
-        self.dir.join(format!("{key}.ogg"))
+        self.dir.join(format!("{key}.mp3"))
     }
 
     fn format_path_for(&self, key: &str) -> PathBuf {
@@ -96,7 +96,7 @@ impl AudioCache {
 
     fn pinned_data_path(&self, uri: &str) -> PathBuf {
         self.pinned_dir()
-            .join(format!("{}.ogg", Self::pin_key(uri)))
+            .join(format!("{}.mp3", Self::pin_key(uri)))
     }
 
     fn pinned_format_path(&self, uri: &str) -> PathBuf {
@@ -238,7 +238,7 @@ impl AudioCache {
         let mut removed = 0;
         for entry in read.flatten() {
             let path = entry.path();
-            if path.extension().and_then(|e| e.to_str()) != Some("ogg") {
+            if path.extension().and_then(|e| e.to_str()) != Some("mp3") {
                 continue;
             }
             let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
@@ -264,7 +264,7 @@ impl AudioCache {
         for entry in read.flatten() {
             let path = entry.path();
             let kind = path.extension().and_then(|e| e.to_str());
-            if !matches!(kind, Some("ogg" | "tmp")) {
+            if !matches!(kind, Some("mp3" | "tmp")) {
                 continue;
             }
             let Ok(meta) = entry.metadata() else { continue };

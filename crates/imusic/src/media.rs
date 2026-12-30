@@ -552,7 +552,7 @@ mod linux {
             use imusic_core::catalog::{AlbumRef, ArtistRef, ImageSource, Track};
             let data = std::env::temp_dir().join(format!("imusic-mpris-{}", std::process::id()));
             std::env::set_var("XDG_DATA_HOME", &data);
-            std::env::set_var("IMUSIC_ACCESS_TOKEN", "test-token");
+            std::env::set_var("IMUSIC_TOKEN", "test-token");
             let rt = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()

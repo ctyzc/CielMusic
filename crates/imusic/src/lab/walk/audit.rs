@@ -187,7 +187,7 @@ impl Audit {
             // What a menu covers cannot be told from it here.
             all.retain(|f| f.kind != "control on control" || !place.starts_with("menu") && !place.starts_with("open"));
             let english = *language == i18n::Language::English;
-            if matches!(language, i18n::Language::Russian | i18n::Language::German) {
+            if matches!(language, i18n::Language::Russian) {
                 w.save(&format!("au-{}-{place}-{language:?}", self.tag));
             }
             for f in all {
@@ -267,24 +267,17 @@ async fn audit(a: &mut Audit, skin: Skin, size: (u32, u32)) {
     if part(a, "pages") {
         for (name, route, screens) in [
             ("home", Route::home(), 2),
-            ("new", Route::Home(WHATS_NEW.into()), 1),
             ("liked", Route::item(LIKED), 1),
             ("own", list("m_road"), 1),
             ("others", list("m_rain"), 1),
             ("album", Route::item("ym:album:water"), 2),
             ("artist", Route::item("ym:artist:juno"), 4),
-            ("show", Route::item("ym:show:pod_city"), 2),
-            ("episode", Route::item("ym:episode:pod_city0"), 1),
             ("song", Route::item("ym:track:arcade1"), 1),
             ("library", Route::library(), 1),
             ("search", Route::Search("vera".into()), 2),
             ("nothing", Route::Search("zzzz".into()), 1),
-            ("browse", Route::Search(String::new()), 1),
-            ("genre", Route::Genre("ym:genre:water".into()), 1),
             ("recents", Route::Recents(0), 1),
-            ("folder", Route::Library("ym:user:mira:folder:trips".into()), 1),
-            ("listener", Route::User("ym:user:loop".into()), 1),
-            ("profile", Route::User("ym:user:mira".into()), 2),
+            ("profile", Route::Profile, 2),
             ("files", Route::Files, 1),
             ("error", Route::item(BAD_OFFLINE), 1),
             ("empty", Route::item(BAD_EMPTY), 1),
@@ -328,7 +321,7 @@ async fn audit(a: &mut Audit, skin: Skin, size: (u32, u32)) {
         w.scroll_up().await;
     }
     if part(a, "panes") {
-        for (name, pane) in [("queue", Pane::Queue), ("lyrics", Pane::Lyrics), ("details", Pane::Details), ("devices", Pane::Connect), ("output", Pane::AudioOutput)] {
+        for (name, pane) in [("queue", Pane::Queue), ("lyrics", Pane::Lyrics), ("details", Pane::Details), ("output", Pane::AudioOutput)] {
             w.go(list("m_road")).await;
             w.desk().v.pane = pane;
             w.wait().await;
@@ -380,11 +373,9 @@ async fn audit(a: &mut Audit, skin: Skin, size: (u32, u32)) {
         let item = |w: &mut Walk, kind: LibraryKind| w.desk().library().iter().find(|i| i.kind == kind).cloned();
         let mut menus = vec![
             ("create", Menu::Create),
-            ("edit-new", Menu::Edit { uri: String::new(), name: "Road trip".into(), desc: String::new(), folder: false }),
-            ("edit", Menu::Edit { uri: "ym:playlist:m_road".into(), name: "Road trip".into(), desc: "Songs".into(), folder: false }),
-            ("edit-folder", Menu::Edit { uri: String::new(), name: "Trips".into(), desc: String::new(), folder: true }),
+            ("edit-new", Menu::Edit { uri: String::new(), name: "Road trip".into() }),
+            ("edit", Menu::Edit { uri: "ym:playlist:m_road".into(), name: "Road trip".into() }),
             ("delete", Menu::Delete("ym:playlist:m_road".into(), "Дорога домой".into())),
-            ("block", Menu::Block("loop".into(), "Loop".into())),
             ("logout", Menu::Logout),
             ("clear", Menu::Clear),
             ("song", Menu::Song(Box::new(song.clone()), None)),
@@ -394,12 +385,8 @@ async fn audit(a: &mut Audit, skin: Skin, size: (u32, u32)) {
             ("columns", Menu::Columns { album: false, last: true }),
             ("columns-album", Menu::Columns { album: true, last: true }),
             ("controls", Menu::Controls),
-            ("pace", Menu::Pace),
-            ("profile", Menu::Profile { username: "mira".into(), own: true }),
-            ("profile-other", Menu::Profile { username: "loop".into(), own: false }),
-            ("profile-edit", Menu::ProfileEdit { username: "mira".into(), name: "Mira".into(), original: "Mira".into(), avatar: ImageSet::default(), saving: false, error: true }),
         ];
-        for (name, kind) in [("lib-playlist", LibraryKind::Playlist), ("lib-album", LibraryKind::Album), ("lib-artist", LibraryKind::Artist), ("lib-folder", LibraryKind::Folder), ("lib-show", LibraryKind::Show), ("lib-liked", LibraryKind::LikedSongs)] {
+        for (name, kind) in [("lib-playlist", LibraryKind::Playlist), ("lib-album", LibraryKind::Album), ("lib-artist", LibraryKind::Artist), ("lib-liked", LibraryKind::LikedSongs)] {
             if let Some(i) = item(&mut w, kind) {
                 menus.push((name, Menu::Library(i)))
             }
@@ -574,7 +561,7 @@ pub(crate) fn screen_in_all_languages(tag: &str, mut draw: impl FnMut() -> Headl
         let words = Words::of(language);
         let host = draw();
         let found = faults(&host.ctx, &words, &[]);
-        let known = matches!(language, i18n::Language::English | i18n::Language::Russian | i18n::Language::German);
+        let known = matches!(language, i18n::Language::English | i18n::Language::Russian);
         for f in &found {
             if language == i18n::Language::English {
                 usual.insert((f.kind, f.key.clone()));
@@ -637,7 +624,7 @@ async fn audit_of_small_windows() {
             i18n::set(*language);
             host.settle(&mut Choice(None), 0.6);
             note(&format!("choice {tag}"), *language, faults(&host.ctx, words, &[]), &mut usual);
-            if matches!(language, i18n::Language::Russian | i18n::Language::German) {
+            if matches!(language, i18n::Language::Russian) {
                 let image = image::RgbaImage::from_raw(size.0, size.1, host.pixels()).expect("a full frame");
                 image.save(out.join(format!("au-choice-{tag}-{language:?}.png"))).expect("a writable folder");
             }
