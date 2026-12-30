@@ -921,7 +921,7 @@ impl Desk {
         let id = Id::new("studio-mix");
         let layer = ctx.layer(id, Order::Bar);
         ctx.interact(id.with("block"), a, Rect::EVERYTHING, layer, Sense::Hover);
-        // Its buttons are below those of the window, where IMusic has its own.
+        // Its buttons are below those of the window, where CielMusic has its own.
         let head = chrome::buttons(ctx, self.v.whole_screen).height();
         let mut ui = Ui::new(ctx, layer, id, Rect { min: a.min + vec2(0., head), ..a });
         ui.clip = a;
@@ -1323,7 +1323,7 @@ impl Desk {
             ui.painter().fill(sub(a, a.width() - 1., 0., 1., a.height()), 0., Color::white(0.13));
             if chrome::own_frame() {
                 // Windows has the name of the app there. macOS has the buttons of the window.
-                text(ui, rect(a.left() + 18., TOOLS - 14., a.width() - 36., 28.), "I'Music", 13., Weight::Semibold, Color::white(0.75))
+                text(ui, rect(a.left() + 18., TOOLS - 14., a.width() - 36., 28.), "CielMusic", 13., Weight::Semibold, Color::white(0.75))
             }
             let foot = a.bottom() - 58.;
             let top = TOP - 1.;
@@ -2061,7 +2061,7 @@ impl Desk {
         ui.painter().fill(Rect { max: vec2(a.left() + 1., face.bottom()), ..face }, 0., Color::white(0.13));
         // What floats over the page does not float over what is on the sheet.
         let floating = std::mem::take(&mut self.v.floating);
-        // It begins below the window buttons, where IMusic has its own.
+        // It begins below the window buttons, where CielMusic has its own.
         let head = chrome::buttons(ui.ctx, self.v.whole_screen).height();
         self.pane_studio(&mut ui, Rect { min: a.min + vec2(0., head), ..a });
         self.v.floating = floating

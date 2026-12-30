@@ -166,10 +166,33 @@ pub fn welcome_panel(id: impl Hash, screen: Rect, t: f32, offset: f32) -> Panel 
     Panel::new(id, area).corner(24.).padding(29.).presence(t)
 }
 
+/// The whole Ciel logo in white, for [`draw_logo`]. `scripts/app-icons.py` draws it.
+pub fn logo(ctx: &mut Context) -> ImageId {
+    let image = image::load_from_memory(include_bytes!("../../../assets/logo/ciel.png")).expect("the logo").into_rgba8();
+    // Its thin strokes need every pixel, and drawing without a graphics card takes only a few of a larger picture.
+    let high = ((104. * ctx.pixels_per_point).round() as u32).clamp(1, image.height());
+    let image = image::imageops::resize(&image, (high as f32 * LOGO_RATIO).round() as u32, high, image::imageops::FilterType::Lanczos3);
+    ctx.add_image(image.width(), image.height(), image.into_raw())
+}
+pub const LOGO_RATIO: f32 = 360. / 232.;
+/// Draws the logo in the middle of `a` and as high, in the color of the text.
+pub fn draw_logo(ui: &mut Ui, a: Rect, logo: ImageId, alpha: f32) {
+    let place = Rect::from_center_size(a.center(), vec2(a.height() * LOGO_RATIO, a.height())).snap(ui.ctx.pixels_per_point);
+    ui.painter().image(place, 0., logo, Rect::from_min_size(Vec2::ZERO, vec2(1., 1.)), themed_text_color(WHITE).fade(alpha));
+}
+
 pub fn welcome_header(ui: &mut Ui, title: &str, subtitle: &str, t: f32, busy: bool) {
+    header(ui, Ok(title), subtitle, t, busy)
+}
+/// [`welcome_header`] with the logo for a title.
+pub fn logo_header(ui: &mut Ui, logo: ImageId, subtitle: &str, t: f32, busy: bool) {
+    header(ui, Err(logo), subtitle, t, busy)
+}
+fn header(ui: &mut Ui, title: Result<&str, ImageId>, subtitle: &str, t: f32, busy: bool) {
     let a = ui.available();
     let w = a.width();
-    let area = sub(a, 0., 0., w, 58.);
+    // The logo stands between the bars, in the place of the mark and the title.
+    let area = sub(a, 0., if title.is_err() { 21. } else { 0. }, w, 58.);
     let time = (ui.ctx.time % 3600.) as f32;
     let moving = !ui.ctx.theme.reduce_motion;
     if moving && ui.ctx.input.focused {
@@ -182,6 +205,9 @@ pub fn welcome_header(ui: &mut Ui, title: &str, subtitle: &str, t: f32, busy: bo
     let mut p = ui.painter();
     for i in -19i32..=19 {
         let n = i.abs() as f32;
+        if title.is_err() && n < 7. {
+            continue;
+        }
         let (x, width, height, alpha) = if n <= 2. {
             (i as f32 * 11., 7.8, [58., 39., 20.][n as usize], 1.)
         } else {
@@ -214,7 +240,10 @@ pub fn welcome_header(ui: &mut Ui, title: &str, subtitle: &str, t: f32, busy: bo
         );
     }
     drop(p);
-    center_snug(ui, sub(a, 0., 66., w, 38.), title, 30., Weight::Bold, WHITE);
+    match title {
+        Ok(title) => center_snug(ui, sub(a, 0., 66., w, 38.), title, 30., Weight::Bold, WHITE),
+        Err(logo) => draw_logo(ui, sub(a, 0., -6., w, 104.), logo, t),
+    }
     center_snug(ui, sub(a, 0., 105., w, 24.), subtitle, 14., Weight::Medium, MUTED);
 }
 

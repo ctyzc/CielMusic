@@ -34,20 +34,20 @@ fn main() {
     }
     let manifest = std::env::var("CARGO_MANIFEST_DIR").expect("manifest dir");
     let icon = std::path::Path::new(&manifest)
-        .join("../../assets/imusic.ico")
+        .join("../../assets/cielmusic.ico")
         .canonicalize()
-        .expect("assets/imusic.ico");
+        .expect("assets/cielmusic.ico");
     println!("cargo:rerun-if-changed={}", icon.display());
 
     let mut res = winresource::WindowsResource::new();
     res.set_language(0x0409);
     res.set_icon(icon.to_str().expect("icon path"));
-    res.set("ProductName", "I'Music");
-    res.set("FileDescription", "I'Music");
-    res.set("OriginalFilename", "IMusic.exe");
-    res.set("InternalName", "I'Music");
-    res.set("CompanyName", "I'Music");
-    res.set("LegalCopyright", "Copyright (c) 2026 I'Music");
-    res.set("Comments", "I'Music - unofficial client for Yandex Music");
+    res.set("ProductName", "CielMusic");
+    res.set("FileDescription", "CielMusic");
+    res.set("OriginalFilename", "CielMusic.exe");
+    res.set("InternalName", "CielMusic");
+    res.set("CompanyName", "CielMusic");
+    res.set("LegalCopyright", "Copyright (c) 2026 CielMusic");
+    res.set("Comments", "CielMusic - unofficial client for Yandex Music");
     res.compile().expect("compile Windows resources");
 }

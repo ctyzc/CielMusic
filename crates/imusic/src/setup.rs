@@ -54,7 +54,7 @@ pub fn startup() -> Option<Result<(), String>> {
     // A copy on a drive that is gone can be neither updated nor removed, so Setup starts afresh.
     let existing = install::registered().filter(|exe| exe.parent().is_some_and(Path::is_dir));
     if remove && !install::installed(&exe) {
-        return Some(Err(tr("I'Music is not installed here.").into()));
+        return Some(Err(tr("CielMusic is not installed here.").into()));
     }
     let dir = existing
         .as_deref()
@@ -71,9 +71,9 @@ pub fn startup() -> Option<Result<(), String>> {
     Some(run(
         Options {
             title: if remove {
-                tr("Uninstall I'Music")
+                tr("Uninstall CielMusic")
             } else {
-                tr("I'Music Setup")
+                tr("CielMusic Setup")
             }
             .into(),
             icon: Some(crate::icons::AppIcon::default().picture(64)),
@@ -147,8 +147,8 @@ impl Setup {
                 self.browsing = None;
                 if let Ok(Some(selected)) = selected {
                     let mut path = PathBuf::from(selected);
-                    if path.file_name().is_none_or(|n| !n.eq_ignore_ascii_case("I'Music")) {
-                        path.push("I'Music");
+                    if path.file_name().is_none_or(|n| !n.eq_ignore_ascii_case("CielMusic")) {
+                        path.push("CielMusic");
                     }
                     self.dir = path.display().to_string();
                     self.error.clear();
@@ -178,12 +178,12 @@ impl Setup {
                     ctx.host_commands.push(HostCommand::Close);
                     return;
                 }
-                let player = Path::new(&self.dir).join("IMusic.exe");
+                let player = Path::new(&self.dir).join("CielMusic.exe");
                 if Command::new(player).current_dir(&self.dir).spawn().is_err() {
                     self.finishing = false;
                     self.existing = true;
                     self.error =
-                        tr("Installed. Couldn’t start I'Music. Try the Start menu.").into();
+                        tr("Installed. Couldn’t start CielMusic. Try the Start menu.").into();
                 } else {
                     ctx.host_commands.push(HostCommand::Close);
                 }
@@ -255,16 +255,16 @@ impl Setup {
         let w = a.width();
         let busy = self.task.is_some() || self.finishing;
         let title = if self.remove {
-            tr("Uninstall I'Music?")
+            tr("Uninstall CielMusic?")
         } else if self.existing {
-            tr("Reinstall I'Music")
+            tr("Reinstall CielMusic")
         } else {
-            tr("Install I'Music")
+            tr("Install CielMusic")
         };
         let subtitle = if self.remove {
             tr("This removes the app and its shortcuts.").into()
         } else if self.existing {
-            tr("Reinstall closes any open I'Music window first.").into()
+            tr("Reinstall closes any open CielMusic window first.").into()
         } else {
             tf(
                 "For your Windows account  ·  {version}",
@@ -294,9 +294,9 @@ impl Setup {
         }
         if busy {
             let msg = if self.remove {
-                tr("Removing I'Music…")
+                tr("Removing CielMusic…")
             } else {
-                tr("Installing I'Music…")
+                tr("Installing CielMusic…")
             };
             center_snug(
                 ui,
@@ -406,9 +406,9 @@ fn audit_of_the_setup() {
         crate::lab::walk::audit::screen_in_all_languages(&format!("setup-{name}"), || {
             let mut host = Headless::new(610, 506, 1.).unwrap();
             host.ctx.set_accessibility(true);
-            let mut app = Setup { dir: r"C:\Users\Listener\AppData\Local\Programs\IMusic".into(), desktop: true, drives: drives::Picker::preview(), existing: name == "again", remove: name == "remove", ..Default::default() };
+            let mut app = Setup { dir: r"C:\Users\Listener\AppData\Local\Programs\CielMusic".into(), desktop: true, drives: drives::Picker::preview(), existing: name == "again", remove: name == "remove", ..Default::default() };
             if name == "error" {
-                app.error = tr("Installed. Couldn’t start I'Music. Try the Start menu.").into()
+                app.error = tr("Installed. Couldn’t start CielMusic. Try the Start menu.").into()
             }
             app.setup(&mut host.ctx);
             if name == "updated" {
@@ -437,7 +437,7 @@ fn setup_screens() {
         }
     };
     let mut app = Setup {
-        dir: r"C:\Users\Listener\AppData\Local\Programs\IMusic".into(),
+        dir: r"C:\Users\Listener\AppData\Local\Programs\CielMusic".into(),
         desktop: true,
         drives: drives::Picker::preview(),
         ..Default::default()
@@ -463,17 +463,17 @@ fn setup_screens() {
         host.step(app, 0.04, &[E::PointerUp]);
         host.settle(app, 0.35);
     };
-    app.dir = r"C:\Programs\IMusic".into();
+    app.dir = r"C:\Programs\CielMusic".into();
     click(&mut host, &mut app, 469., 333.);
     save(&host, "drives.png");
     click(&mut host, &mut app, 411., 332.);
-    assert_eq!(app.dir, r"D:\Programs\IMusic");
+    assert_eq!(app.dir, r"D:\Programs\CielMusic");
     save(&host, "drive-selected.png");
     click(&mut host, &mut app, 469., 333.);
     host.step(&mut app, 0.04, &[E::Key(Key::Down)]);
     host.step(&mut app, 0.04, &[E::Key(Key::Enter)]);
     host.settle(&mut app, 0.35);
-    assert_eq!(app.dir, r"E:\Programs\IMusic");
+    assert_eq!(app.dir, r"E:\Programs\CielMusic");
     click(&mut host, &mut app, 469., 333.);
     click(&mut host, &mut app, 52., 420.);
     assert!(!app.drives.is_open());
@@ -496,7 +496,7 @@ fn setup_screens() {
     host.step(&mut app, 0.02, &[E::Key(Key::Escape)]);
     host.settle(&mut app, 0.35);
     assert!(!app.drives.is_open());
-    assert_eq!(app.dir, r"E:\Programs\IMusic");
+    assert_eq!(app.dir, r"E:\Programs\CielMusic");
     host.ctx.theme.reduce_motion = false;
     host.step(&mut app, 0.04, &[E::PointerMoved(vec2(82., 331.))]);
     host.step(&mut app, 0.04, &[E::PointerDown]);

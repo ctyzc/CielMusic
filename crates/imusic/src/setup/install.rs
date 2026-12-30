@@ -13,10 +13,15 @@ use windows::{
 };
 use windows_registry::{Transaction, CURRENT_USER};
 
+// Still the key of I'Music: setup then replaces that copy, and Windows lists one program, not two.
 const KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\IMusic";
 /// Whether Setup created the folder. One that was there before stays after an uninstall.
 const OWN_FOLDER: &str = "CreatedFolder";
-const TRAILER: &[u8; 16] = b"I'Music.Setup.v1";
+/// `scripts/package-windows.ps1` appends it.
+const TRAILER: &[u8; 18] = b"CielMusic.Setup.v1";
+/// What the program and its shortcuts were called up to 0.1.1.
+const OLD_EXE: &str = "IMusic.exe";
+const OLD_LINK: &str = "I'Music.lnk";
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 pub fn is_setup(file: &mut File) -> io::Result<bool> {
@@ -35,7 +40,7 @@ fn copy_payload(source: &Path, dest: &Path) -> Result<()> {
     input.rewind()?;
     let mut output = File::create_new(dest)?;
     if io::copy(&mut input.take(size), &mut output)? != size {
-        return Err(tr("Incomplete installer. Download I'Music again.").into());
+        return Err(tr("Incomplete installer. Download CielMusic again.").into());
     }
     output.sync_all()?;
     Ok(())
@@ -52,7 +57,7 @@ fn folder(id: &GUID) -> Result<PathBuf> {
 
 pub fn registered() -> Option<PathBuf> {
     let key = CURRENT_USER.open(KEY).ok()?;
-    Some(PathBuf::from(key.get_string("InstallLocation").ok()?).join("IMusic.exe"))
+    Some(PathBuf::from(key.get_string("InstallLocation").ok()?).join("CielMusic.exe"))
 }
 
 // Shell links expand DOS short names. The target itself may already have
@@ -81,7 +86,7 @@ pub fn downloads_dir() -> Option<PathBuf> {
 pub fn default_dir() -> PathBuf {
     folder(&FOLDERID_LocalAppData)
         .unwrap_or_else(|_| PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()))
-        .join(r"Programs\IMusic")
+        .join(r"Programs\CielMusic")
 }
 
 pub fn sync_version(exe: &Path) -> bool {
@@ -178,7 +183,7 @@ fn take_dead_link(path: &Path) -> Result<Option<Vec<u8>>> {
         return Ok(None);
     }
     let target = link_target(path)?;
-    if target.exists() || !target.file_name().is_some_and(|n| n.eq_ignore_ascii_case("IMusic.exe")) {
+    if target.exists() || !target.file_name().is_some_and(|n| n.eq_ignore_ascii_case("CielMusic.exe")) {
         return Ok(None);
     }
     let link = fs::read(path)?;
@@ -195,7 +200,7 @@ fn shortcut(path: &Path, exe: &Path, create: bool) -> Result<bool> {
             let ours = same_target(&link_target(path)?, exe);
             if create && !ours {
                 return Err(
-                    tr("A different I'Music shortcut already exists. Rename it first.").into(),
+                    tr("A different CielMusic shortcut already exists. Rename it first.").into(),
                 );
             }
             if !create && ours {
@@ -212,6 +217,49 @@ fn shortcut(path: &Path, exe: &Path, create: bool) -> Result<bool> {
         }
         Ok(create)
     }
+}
+
+/// Removes what the installed I'Music left next to this copy: its program and its shortcuts. A pinned one
+/// starts this copy from now on. Whatever cannot be done yet is tried again at the next start.
+pub fn retire_old(exe: &Path) {
+    let old = exe.with_file_name(OLD_EXE);
+    if !old.is_file() || !installed(exe) {
+        return;
+    }
+    let Ok(_apt) = apartment() else { return };
+    let links = [folder(&FOLDERID_Programs), folder(&FOLDERID_Desktop)];
+    let links: Vec<_> = links.into_iter().flatten().map(|dir| dir.join(OLD_LINK)).collect();
+    let pinned = folder(&FOLDERID_RoamingAppData).map(|p| p.join(r"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"));
+    retire(&old, exe, &links, pinned.ok().as_deref());
+}
+
+fn retire(old: &Path, exe: &Path, links: &[PathBuf], pinned: Option<&Path>) {
+    for link in links {
+        let _ = shortcut(link, old, false);
+    }
+    for file in pinned.and_then(|dir| fs::read_dir(dir).ok()).into_iter().flatten().flatten() {
+        let _ = retarget(&file.path(), old, exe);
+    }
+    // Last, as a shortcut is compared with where the program is.
+    let _ = fs::remove_file(old);
+}
+
+/// Lets a shortcut to `old` start `exe`.
+fn retarget(path: &Path, old: &Path, exe: &Path) -> Result<()> {
+    if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk")) || !same_target(&link_target(path)?, old) {
+        return Ok(());
+    }
+    unsafe {
+        let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
+        let file: IPersistFile = link.cast()?;
+        let name = HSTRING::from(path.as_os_str());
+        file.Load(&name, STGM_READWRITE)?;
+        link.SetPath(&HSTRING::from(exe.as_os_str()))?;
+        link.SetIconLocation(&HSTRING::from(exe.as_os_str()), 0)?;
+        file.Save(&name, true)?;
+        SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW, Some(name.as_ptr().cast()), None);
+    }
+    Ok(())
 }
 
 /// A program that an uninstall could not delete, because something held it for too long.
@@ -240,17 +288,17 @@ impl Locations {
     fn user(desktop: bool) -> Result<Self> {
         Ok(Self {
             key: KEY.into(),
-            menu: folder(&FOLDERID_Programs)?.join("I'Music.lnk"),
+            menu: folder(&FOLDERID_Programs)?.join("CielMusic.lnk"),
             desktop: desktop
                 .then(|| folder(&FOLDERID_Desktop))
                 .transpose()?
-                .map(|p| p.join("I'Music.lnk")),
+                .map(|p| p.join("CielMusic.lnk")),
         })
     }
 
     fn install(&self, source: &Path, dir: &Path) -> Result<()> {
         let _apt = apartment()?;
-        let exe = dir.join("IMusic.exe");
+        let exe = dir.join("CielMusic.exe");
         let txn = Transaction::new()?;
         let key = CURRENT_USER
             .options()
@@ -284,7 +332,7 @@ impl Locations {
         super::drives::check_space(dir, source.metadata()?.len())?;
         fs::create_dir_all(dir)?;
         let stage = dir.join(format!("{}.tmp", uuid::Uuid::new_v4()));
-        let backup = dir.join(format!("IMusic.exe.{}.previous", uuid::Uuid::new_v4()));
+        let backup = dir.join(format!("CielMusic.exe.{}.previous", uuid::Uuid::new_v4()));
         let mut saved = false;
         let mut placed = false;
         let mut created = Vec::new();
@@ -306,8 +354,8 @@ impl Locations {
                     created.push((link, None));
                 }
             }
-            key.set_string("DisplayName", "I'Music")?;
-            key.set_string("Publisher", "I'Music")?;
+            key.set_string("DisplayName", "CielMusic")?;
+            key.set_string("Publisher", "CielMusic")?;
             key.set_string("DisplayVersion", CURRENT_VERSION)?;
             key.set_string("InstallLocation", dir.to_string_lossy())?;
             key.set_string("DisplayIcon", format!("\"{}\",0", exe.display()))?;
@@ -372,13 +420,16 @@ pub fn install(dir: &Path, desktop: bool) -> std::result::Result<(), String> {
         Locations::user(desktop)?.install(&source, &dir)?;
         crate::instance::close_running(None).map_err(|error| {
             tf(
-                "I'Music is installed. Close the open app and start I'Music again. {error}",
+                "CielMusic is installed. Close the open app and start CielMusic again. {error}",
                 &[("error", &error.to_string())],
             )
         })?;
+        let exe = dir.join("CielMusic.exe");
+        let _ = crate::autostart::adopt(&exe);
+        retire_old(&exe);
         if old_link {
             if let (Ok(_apt), Ok(folder)) = (apartment(), folder(&FOLDERID_Desktop)) {
-                let _ = shortcut(&folder.join("I'Music.lnk"), &dir.join("IMusic.exe"), false);
+                let _ = shortcut(&folder.join("CielMusic.lnk"), &exe, false);
             }
         }
         Ok(())
@@ -411,6 +462,7 @@ fn remove_installed() -> Result<()> {
     let own_folder = CURRENT_USER.open(KEY).and_then(|k| k.get_u32(OWN_FOLDER)).unwrap_or(1) != 0;
     let helper = folder(&FOLDERID_System)?.join(r"WindowsPowerShell\v1.0\powershell.exe");
     let retired = exe.with_file_name(format!("{}.uninstall", uuid::Uuid::new_v4()));
+    retire_old(&exe);
     // An open player would keep the file for as long as it runs.
     crate::instance::close_running(Some(&exe)).map_err(io::Error::other)?;
     fs::rename(&exe, &retired)?;
@@ -453,17 +505,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_packaging_script_marks_setup() {
+        let script = include_str!("../../../../scripts/package-windows.ps1");
+        assert!(script.contains(&format!("\"{}\"", std::str::from_utf8(TRAILER).unwrap())));
+    }
+
+    #[test]
     fn setup_repairs_and_rolls_back_without_overwriting_other_files() -> Result<()> {
         let id = uuid::Uuid::new_v4();
-        let tmp = std::env::temp_dir().join(format!("I'Music test {id}"));
-        let dir = tmp.join("Музыка & I'Music");
-        let exe = dir.join("IMusic.exe");
+        let tmp = std::env::temp_dir().join(format!("CielMusic test {id}"));
+        let dir = tmp.join("Музыка & CielMusic");
+        let exe = dir.join("CielMusic.exe");
         fs::create_dir_all(&dir)?;
         let setup = tmp.join("Renamed.exe");
         let payload = b"Portable test file, no trailer";
         fs::write(&setup, [payload.as_slice(), TRAILER].concat())?;
         let mut locations = Locations {
-            key: format!(r"Software\IMusicTest-{id}"),
+            key: format!(r"Software\CielMusicTest-{id}"),
             menu: tmp.join("Start.lnk"),
             desktop: None,
         };
@@ -518,10 +576,10 @@ mod tests {
             assert_eq!(fs::read(&desktop)?, b"foreign shortcut");
             fs::remove_file(&desktop)?;
             locations.install(&setup, &moved)?;
-            let exe = moved.join("IMusic.exe");
+            let exe = moved.join("CielMusic.exe");
             assert_eq!(fs::read(&exe)?, payload);
             assert_eq!(CURRENT_USER.open(&locations.key)?.get_u32(OWN_FOLDER)?, 1);
-            assert_eq!(fs::read(tmp.join("Unplugged").join("IMusic.exe"))?, payload, "the old copy is left alone");
+            assert_eq!(fs::read(tmp.join("Unplugged").join("CielMusic.exe"))?, payload, "the old copy is left alone");
             let _apt = apartment()?;
             assert!(same_target(&link_target(&locations.menu)?, &exe));
             // Another icon, and back. One from elsewhere stays, and so does the shortcut of another copy.
@@ -542,6 +600,16 @@ mod tests {
             }
             assert!(!dress(&other, Some(&dark))? && !dress(&other, None)?);
             assert!(same_target(&link_target(&locations.menu)?, &exe), "it still starts the program");
+            // I'Music in the same folder goes with its shortcuts, and a pinned one starts this copy.
+            let (old, link, pins) = (moved.join(OLD_EXE), tmp.join(OLD_LINK), tmp.join("pins"));
+            fs::create_dir_all(&pins)?;
+            fs::write(&old, "old version")?;
+            let pin = pins.join(OLD_LINK);
+            shortcut(&link, &old, true)?;
+            shortcut(&pin, &old, true)?;
+            retire(&old, &exe, &[link.clone(), locations.menu.clone()], Some(&pins));
+            assert!(!old.exists() && !link.exists() && locations.menu.exists());
+            assert!(same_target(&link_target(&pin)?, &exe));
             shortcut(&desktop, &exe, false)?;
             shortcut(&locations.menu, &exe, false)?;
             assert!(!desktop.exists() && !locations.menu.exists());

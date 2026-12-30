@@ -7,7 +7,7 @@ repository.workspace = true
 build = "build.rs"
 
 [[bin]]
-name = "IMusic"
+name = "CielMusic"
 path = "src/main.rs"
 
 [features]

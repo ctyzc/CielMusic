@@ -93,7 +93,7 @@ enum Auth {
     Ready(AuthSession),
     Approved(login::StoredSession),
 }
-struct IMusic {
+struct CielMusic {
     #[cfg(windows)]
     start_minimized: bool,
     window: Option<Arc<Window>>,
@@ -106,6 +106,7 @@ struct IMusic {
     task: Option<tokio::task::JoinHandle<()>>,
     desk: Option<Desk>,
     glow: Option<ImageId>,
+    logo: Option<ImageId>,
     login_since: Option<f64>,
     /// The proxy form of the sign-in screen, while it is open.
     proxy: Option<proxy::Form>,
@@ -130,7 +131,7 @@ fn display_scale(points: f32) -> f32 {
 fn signed_out() -> PathBuf {
     user_data::data_dir().join("signed-out")
 }
-impl IMusic {
+impl CielMusic {
     /// Measures the monitor of the window. Returns whether that changes how large things are.
     fn measure_display(&mut self) -> bool {
         let Some(w) = &self.window else { return false };
@@ -299,6 +300,7 @@ impl IMusic {
         if t < 1. {
             ctx.request_repaint();
         }
+        let logo = *self.logo.get_or_insert_with(|| logo(ctx));
         welcome_panel("sign", ctx.screen, t, 0.).show(ctx, |ui| {
             let a = ui.available();
             let w = a.width();
@@ -354,10 +356,10 @@ impl IMusic {
                     }
                 }
                 Auth::Start(msg) => {
-                    welcome_header(ui, tr("Welcome to I'Music"), msg, t, false);
+                    logo_header(ui, logo, msg, t, false);
                     let retry = !signed_out().exists() && login::load_stored_session().is_some();
                     center_snug(ui, sub(a, 0., 178., w, 32.), tr("Sign in on Yandex’s page"), 18., Weight::Semibold, WHITE);
-                    center_snug(ui, sub(a, 0., 213., w, 28.), tr("I'Music never sees your password."), 14., Weight::Regular, MUTED);
+                    center_snug(ui, sub(a, 0., 213., w, 28.), tr("CielMusic never sees your password."), 14., Weight::Regular, MUTED);
                     let slot = if retry { primary } else { sub(a, 0., 306., w, 58.) };
                     if update_primary(ui, slot, tr("Sign in with Yandex"), false, 0., false) {
                         self.sign_in()
@@ -366,7 +368,7 @@ impl IMusic {
                     }
                 }
                 _ => {
-                    welcome_header(ui, tr("I'Music"), tr("Connecting to Yandex Music…"), t, true);
+                    logo_header(ui, logo, tr("Connecting to Yandex Music…"), t, true);
                     ui.in_rect("busy", sub(a, w * 0.5 - 14., 210., 28., 28.), |ui| {
                         ui.spinner();
                     });
@@ -383,7 +385,7 @@ impl IMusic {
         });
     }
 }
-impl IMusic {
+impl CielMusic {
     /// The chosen version of the interface. `None` before the first choice.
     fn skin(&self) -> Option<Skin> {
         self.desk.as_ref().map_or(self.stored_skin, |d| d.extra.skin)
@@ -399,7 +401,7 @@ impl IMusic {
 fn chosen_limit(d: &Desk) -> Option<Duration> {
     if d.extra.eco { Some(Duration::from_micros(33333)) } else { d.extra.fps_limit.interval() }
 }
-impl App for IMusic {
+impl App for CielMusic {
     fn zoom(&self) -> f32 {
         // The mini player is small whatever the size of everything else.
         if self.mini.active() {
@@ -475,8 +477,10 @@ impl App for IMusic {
     }
     fn sleep(&mut self, ctx: &mut Context) {
         self.glow = None;
+        self.logo = None;
         if let Some(d) = &mut self.desk {
             d.v.app_icons = None;
+            d.v.logo = None;
             d.v.mini_artwork.clear(ctx);
             d.art.sleep();
         }
@@ -750,6 +754,14 @@ fn run_app() -> Result<(), String> {
         instance::Start::First(guard) => guard,
         instance::Start::Existing => return Ok(()),
     };
+    // The old copy is closed by now, so its file and its place at the start of Windows are free.
+    #[cfg(windows)]
+    let _ = std::thread::Builder::new().name("old-name".into()).spawn(|| {
+        if let Ok(exe) = std::env::current_exe() {
+            let _ = autostart::adopt(&exe);
+            setup::install::retire_old(&exe)
+        }
+    });
     let rt = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(4)
         .enable_all()
@@ -767,7 +779,7 @@ fn run_app() -> Result<(), String> {
         css::set_backdrop(e.theme_choice("background") == "From the theme", false);
         themes::start(e)
     }
-    let app = IMusic {
+    let app = CielMusic {
         #[cfg(windows)]
         start_minimized: startup == autostart::Mode::Minimized,
         window: None,
@@ -778,6 +790,7 @@ fn run_app() -> Result<(), String> {
         task: None,
         desk: None,
         glow: None,
+        logo: None,
         login_since: None,
         proxy: None,
         css: css::CssWatcher::new(css::default_css_path()),
@@ -791,7 +804,7 @@ fn run_app() -> Result<(), String> {
         Options {
             #[cfg(windows)]
             visible: !app.start_minimized,
-            title: user_data::OWN_NAME.unwrap_or(tr("I'Music")).into(),
+            title: user_data::OWN_NAME.unwrap_or(tr("CielMusic")).into(),
             app_id: APP_ID.into(),
             icon: Some(icons::chosen().picture(64)),
             size: (1340. * USUAL, 844. * USUAL),
@@ -815,11 +828,11 @@ fn report_startup_error(error: &str) {
     {
         use windows::core::PCWSTR;
         use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
-        let body: Vec<u16> = format!("{}\n\n{error}", tr("I'Music couldn’t start:"))
+        let body: Vec<u16> = format!("{}\n\n{error}", tr("CielMusic couldn’t start:"))
             .encode_utf16()
             .chain(Some(0))
             .collect();
-        let title: Vec<u16> = tr("I'Music").encode_utf16().chain(Some(0)).collect();
+        let title: Vec<u16> = tr("CielMusic").encode_utf16().chain(Some(0)).collect();
         unsafe {
             MessageBoxW(
                 None,
@@ -830,7 +843,7 @@ fn report_startup_error(error: &str) {
         }
     }
     #[cfg(not(windows))]
-    eprintln!("I'Music couldn’t start: {error}");
+    eprintln!("CielMusic couldn’t start: {error}");
 }
 
 #[test]

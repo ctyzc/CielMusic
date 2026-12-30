@@ -82,7 +82,7 @@ pub struct Theme {
     pub author: String,
     pub about: String,
     pub version: String,
-    /// The version of IMusic it was made for, when it uses something new.
+    /// The version of CielMusic it was made for, when it uses something new.
     pub needs: String,
     /// Which one of the themes it is. A color theme is none of them.
     pub base: Option<Skin>,
@@ -100,7 +100,7 @@ pub struct Facts {
 }
 
 impl Theme {
-    /// Made by IMusic. One of somebody else only has the name of its author.
+    /// Made by CielMusic. One of somebody else only has the name of its author.
     fn is_official(&self) -> bool {
         matches!(self.base, Some(Skin::Classic | Skin::Glass))
     }
@@ -133,7 +133,7 @@ impl Theme {
     fn is_unsigned(&self) -> bool {
         matches!(self.author.as_str(), "" | "me")
     }
-    /// Whether this version of IMusic has all it needs. A preview counts as the version it leads to.
+    /// Whether this version of CielMusic has all it needs. A preview counts as the version it leads to.
     fn fits(&self) -> bool {
         let current = updater::CURRENT_VERSION.split('-').next().unwrap_or("");
         self.needs.is_empty() || !updater::version_newer(&self.needs, current)
@@ -447,7 +447,7 @@ struct State {
     own: bool,
     /// The gallery has a newer one.
     old: bool,
-    /// This version of IMusic cannot show it yet.
+    /// This version of CielMusic cannot show it yet.
     ahead: bool,
 }
 
@@ -713,13 +713,13 @@ impl Desk {
         let id = slug(&path.file_stem().unwrap_or_default().to_string_lossy());
         let good = |css: &String| Theme::read(&id, css).has_colors();
         let Some(css) = css.filter(good) else {
-            ctx.toast(Some(Icon::Warning), tr("This file is no theme for I'Music"));
+            ctx.toast(Some(Icon::Warning), tr("This file is no theme for CielMusic"));
             return;
         };
         let id = if is_official(&id) || open(&id).is_some_and(|t| t.css != css) { free(&id) } else { id };
         let theme = Theme::read(&id, &css);
         if !theme.fits() {
-            ctx.toast(Some(Icon::Warning), &tf("Needs I'Music {version}", &[("version", &theme.needs)]));
+            ctx.toast(Some(Icon::Warning), &tf("Needs CielMusic {version}", &[("version", &theme.needs)]));
             return;
         }
         if open(&id).is_some() || self.keep_theme(ctx, &theme) {
@@ -776,7 +776,7 @@ impl Desk {
             return self.appearance(ui);
         }
         let w = ui.available_width().min(TEXT);
-        ui.vertical(w, |ui| para(ui, tr("A theme is the whole look of I'Music. New ones come with updates.")));
+        ui.vertical(w, |ui| para(ui, tr("A theme is the whole look of CielMusic. New ones come with updates.")));
         ui.space(16.);
         let mut act = self.theme_cards(ui);
         ui.space(34.);
@@ -995,7 +995,7 @@ impl Desk {
         let below = if usual {
             worn.title().to_owned()
         } else if state.ahead {
-            tf("Needs I'Music {version}", &[("version", &theme.needs)])
+            tf("Needs CielMusic {version}", &[("version", &theme.needs)])
         } else if theme.is_unsigned() {
             tr("Your own theme").to_owned()
         } else {
@@ -1028,7 +1028,7 @@ impl Desk {
     /// Who made a theme, in one line. Returns how wide that is.
     fn theme_author(&mut self, ui: &mut Ui, a: Rect, theme: &Theme, state: State, size: f32) -> f32 {
         let other = if state.ahead {
-            Some(tf("Needs I'Music {version}", &[("version", &theme.needs)]))
+            Some(tf("Needs CielMusic {version}", &[("version", &theme.needs)]))
         } else if theme.is_unsigned() {
             Some(tr("Your own theme").to_owned())
         } else {
@@ -1200,7 +1200,7 @@ impl Desk {
         ui.space(4.);
         let w = ui.available_width().min(TEXT);
         ui.vertical(w, |ui| {
-            para(ui, tr("Themes are written in Rust and become part of I'Music once they are accepted on GitHub. An AI assistant can make one with you: copy the guide and paste it there. You suggest a color theme of your own on its page."))
+            para(ui, tr("Themes are written in Rust and become part of CielMusic once they are accepted on GitHub. An AI assistant can make one with you: copy the guide and paste it there. You suggest a color theme of your own on its page."))
         });
         ui.space(14.);
         if buttons(ui, "suggest", true, &[("Copy guide for an AI", Some(Icon::Sparkles))]).is_some() {
@@ -1235,7 +1235,7 @@ fn copied(ctx: &mut Context, guide: String) {
     ctx.copy_text(guide);
     ctx.toast(Some(Icon::Copy), tr("Guide copied, paste it into your assistant"))
 }
-/// Marks what comes from the makers of IMusic, on a picture or beside a name. Returns how wide it is.
+/// Marks what comes from the makers of CielMusic, on a picture or beside a name. Returns how wide it is.
 fn official_mark(ui: &mut Ui, at: Vec2, on_picture: bool) -> f32 {
     let s = tr("Official");
     let a = rect(at.x, at.y, ui.ctx.measure(s, 12., Weight::Semibold).x + 34., 24.);
@@ -1326,7 +1326,7 @@ mod tests {
                 say("needs an @version such as 1.0.0".into())
             }
             if !t.fits() {
-                say(format!("@needs {} is newer than this I'Music", t.needs))
+                say(format!("@needs {} is newer than this CielMusic", t.needs))
             }
             if t.css.len() > 16 << 10 {
                 say("is larger than 16 KB".into())

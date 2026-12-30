@@ -3,7 +3,9 @@ use std::{io, path::Path};
 use windows_registry::CURRENT_USER;
 
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-const NAME: &str = "I'Music";
+const NAME: &str = "CielMusic";
+/// The name of the entry up to 0.1.1.
+const OLD_NAME: &str = "I'Music";
 const NORMAL: &str = "--autostart";
 const MINIMIZED: &str = "--autostart-minimized";
 
@@ -89,6 +91,26 @@ fn write(key: &str, exe: &Path, mode: Mode) -> io::Result<()> {
     Ok(())
 }
 
+/// Takes over the entry of I'Music when its program was next to this one or is gone. That of a copy
+/// which is still elsewhere stays.
+pub fn adopt(exe: &Path) -> io::Result<()> {
+    adopt_in(RUN, exe)
+}
+
+fn adopt_in(key: &str, exe: &Path) -> io::Result<()> {
+    let Ok(run) = CURRENT_USER.options().read().write().open(key) else { return Ok(()) };
+    let Ok(value) = run.get_string(OLD_NAME) else { return Ok(()) };
+    let Some((path, arg)) = parse(&value) else { return Ok(()) };
+    let old = Path::new(path);
+    if old.exists() && !crate::setup::same_target(&old.with_file_name("CielMusic.exe"), exe) {
+        return Ok(());
+    }
+    if run.get_string(NAME).is_err() {
+        write(key, exe, Mode::from_arg(Some(arg)))?;
+    }
+    Ok(run.remove_value(OLD_NAME)?)
+}
+
 pub fn clear_for(exe: &Path) -> io::Result<()> {
     write(RUN, exe, Mode::Off)
 }
@@ -111,34 +133,34 @@ mod tests {
 
     #[test]
     fn parses_and_formats_the_run_command() {
-        let value = r#""D:\Музыка и видео\IMusic portable.exe" --autostart-minimized"#;
+        let value = r#""D:\Музыка и видео\CielMusic portable.exe" --autostart-minimized"#;
         let (path, arg) = parse(value).unwrap();
         assert_eq!(
             Path::new(path),
-            Path::new(r"D:\Музыка и видео\IMusic portable.exe")
+            Path::new(r"D:\Музыка и видео\CielMusic portable.exe")
         );
         assert_eq!(Mode::from_arg(Some(arg)), Mode::Minimized);
-        assert_eq!(parse(r"C:\IMusic.exe --autostart"), None);
-        assert_eq!(parse(r#""C:\IMusic.exe""#), None);
+        assert_eq!(parse(r"C:\CielMusic.exe --autostart"), None);
+        assert_eq!(parse(r#""C:\CielMusic.exe""#), None);
         assert_eq!(
-            command(Path::new(r"C:\IMusic.exe"), Mode::Off).unwrap(),
+            command(Path::new(r"C:\CielMusic.exe"), Mode::Off).unwrap(),
             None
         );
         assert_eq!(
-            command(Path::new(r"C:\IMusic\IMusic.exe"), Mode::Normal)
+            command(Path::new(r"C:\CielMusic\CielMusic.exe"), Mode::Normal)
                 .unwrap()
                 .as_deref(),
-            Some(r#""C:\IMusic\IMusic.exe" --autostart"#)
+            Some(r#""C:\CielMusic\CielMusic.exe" --autostart"#)
         );
-        let long = format!(r"C:\{}\IMusic.exe", "a".repeat(260));
+        let long = format!(r"C:\{}\CielMusic.exe", "a".repeat(260));
         assert!(command(Path::new(&long), Mode::Normal).is_err());
     }
 
     #[test]
     fn startup_round_trip() -> io::Result<()> {
-        let key = format!(r"Software\IMusicTest-{}", uuid::Uuid::new_v4());
-        let installed = Path::new(r"C:\Program Files\IMusic\IMusic.exe");
-        let portable = Path::new(r"D:\Музыка и видео\IMusic portable.exe");
+        let key = format!(r"Software\CielMusicTest-{}", uuid::Uuid::new_v4());
+        let installed = Path::new(r"C:\Program Files\CielMusic\CielMusic.exe");
+        let portable = Path::new(r"D:\Музыка и видео\CielMusic portable.exe");
         assert_eq!(read(&key, installed)?, Mode::Off);
         write(&key, installed, Mode::Normal)?;
         assert_eq!(read(&key, installed)?, Mode::Normal);
@@ -148,7 +170,7 @@ mod tests {
         assert_eq!(read(&key, portable)?, Mode::Minimized);
         assert_eq!(
             CURRENT_USER.open(&key)?.get_string(NAME)?,
-            r#""D:\Музыка и видео\IMusic portable.exe" --autostart-minimized"#
+            r#""D:\Музыка и видео\CielMusic portable.exe" --autostart-minimized"#
         );
         write(&key, portable, Mode::Off)?;
         write(&key, portable, Mode::Off)?;
@@ -156,5 +178,37 @@ mod tests {
         assert!(CURRENT_USER.open(&key)?.get_string(NAME).is_err());
         CURRENT_USER.remove_tree(key)?;
         Ok(())
+    }
+
+    #[test]
+    fn the_entry_of_the_old_name_moves_to_this_program() {
+        let key = format!(r"Software\CielMusicTest-{}", uuid::Uuid::new_v4());
+        let dir = std::env::temp_dir().join(format!("cielmusic-autostart-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(dir.join("other")).unwrap();
+        let (exe, old, other) = (dir.join("CielMusic.exe"), dir.join("IMusic.exe"), dir.join("other").join("IMusic.exe"));
+        for file in [&exe, &old, &other] {
+            std::fs::write(file, "").unwrap();
+        }
+        let run = CURRENT_USER.create(&key).unwrap();
+        let set = |path: &Path| run.set_string(OLD_NAME, format!("\"{}\" {MINIMIZED}", path.display())).unwrap();
+        // Another copy that is still there keeps its entry.
+        set(&other);
+        adopt_in(&key, &exe).unwrap();
+        assert!(run.get_string(OLD_NAME).is_ok() && read(&key, &exe).unwrap() == Mode::Off);
+        for path in [&old, &dir.join("gone").join("IMusic.exe")] {
+            set(path);
+            adopt_in(&key, &exe).unwrap();
+            assert!(run.get_string(OLD_NAME).is_err());
+            assert_eq!(read(&key, &exe).unwrap(), Mode::Minimized);
+            write(&key, &exe, Mode::Off).unwrap();
+        }
+        // What was chosen since then counts.
+        write(&key, &exe, Mode::Normal).unwrap();
+        set(&old);
+        adopt_in(&key, &exe).unwrap();
+        assert!(run.get_string(OLD_NAME).is_err());
+        assert_eq!(read(&key, &exe).unwrap(), Mode::Normal);
+        CURRENT_USER.remove_tree(&key).unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

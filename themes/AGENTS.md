@@ -1,13 +1,13 @@
-# How to make a theme for IMusic
+# How to make a theme for CielMusic
 
 This guide is for an AI assistant that somebody asked for a theme, and for people who write one
-themselves. IMusic is a desktop app that plays Yandex Music, written in Rust. Three things are easily mixed up,
+themselves. CielMusic is a desktop app that plays Yandex Music, written in Rust. Three things are easily mixed up,
 so find out first which one it is:
 
 | | What it is | Who gets it |
 | --- | --- | --- |
-| **A theme** | A whole look, like Classic, Liquid Glass and Studio: where things are, how they are drawn and how they move. It is **written in Rust** and becomes part of the app. | Everyone, with the next version of IMusic, once its pull request is merged. [Part one](#part-one-a-theme) |
-| **A color theme** | One CSS file that only names colors. Each theme keeps the color theme chosen for it. | Everyone, with the next version of IMusic, once its pull request is merged. [Part two](#part-two-a-color-theme) |
+| **A theme** | A whole look, like Classic, Liquid Glass and Studio: where things are, how they are drawn and how they move. It is **written in Rust** and becomes part of the app. | Everyone, with the next version of CielMusic, once its pull request is merged. [Part one](#part-one-a-theme) |
+| **A color theme** | One CSS file that only names colors. Each theme keeps the color theme chosen for it. | Everyone, with the next version of CielMusic, once its pull request is merged. [Part two](#part-two-a-color-theme) |
 | **A change for oneself** | The settings of the theme in use, under **Themes > Appearance**, such as other corners and sizes. Or Custom CSS, which lies over every theme. | Only the person who made it. No pull request. [CUSTOM_CSS.md](https://github.com/ctyzc/imusic/blob/main/themes/CUSTOM_CSS.md) |
 
 **CSS does not make a theme.** A file that gives Liquid Glass other corners, sizes and colors is a change
@@ -34,7 +34,7 @@ Do not start with ideas of your own. Ask this in one message, and leave out what
 
 If they say "surprise me", decide yourself and tell them the idea in one sentence before you write.
 
-Never ask for a password, a token or a code, and do not open the files IMusic keeps on their computer,
+Never ask for a password, a token or a code, and do not open the files CielMusic keeps on their computer,
 except for the themes folder. They hold the account.
 
 ## Part one: a theme
@@ -136,7 +136,7 @@ let haze = self.extra.theme_number("haze") / 100.;
   is shown with the name of its author.
 
 Ask the person before you publish anything in their name. A theme comes to everybody with the next version
-of IMusic, not on the day it is merged.
+of CielMusic, not on the day it is merged.
 
 ## Part two: a color theme
 
@@ -145,7 +145,7 @@ of IMusic, not on the day it is merged.
 | What | Why | Without it |
 | --- | --- | --- |
 | The themes folder on their computer | To save the file. It is `themes` in the folder that **Open folder** on the Themes page shows | Answer with the whole file in one code block. They save it as `name.css` and drop it on the window |
-| IMusic, open and signed in, with a song on | To see the colors on real pages | Ask them to open it |
+| CielMusic, open and signed in, with a song on | To see the colors on real pages | Ask them to open it |
 | A look at its window, by screenshots or control of the computer | To judge the result | Ask them for screenshots of the pages below |
 | GitHub, by `gh` or a browser they are signed in to | To propose it | They press **Suggest for everyone** on the page of the color theme, which opens GitHub with the file filled in |
 
@@ -154,7 +154,7 @@ new one needs a name of its own and should not look like one of them.
 
 ### Write it, and look at it
 
-It is one CSS file with a comment in front and variables in `:root`. IMusic does not draw a web page:
+It is one CSS file with a comment in front and variables in `:root`. CielMusic does not draw a web page:
 there are no elements to select, no layout, no fonts, no images, no `url()`, no `@import`, no scripts.
 
 ```css
@@ -297,4 +297,4 @@ gh pr create --repo ctyzc/imusic --title "Color theme: Neon Rain" --body-file de
 - With Rust installed, `cargo test -p imusic themes` runs the same checks as GitHub.
 
 Give them the link to the pull request. If a check fails there, its message names the line that is wrong:
-correct the file and push again. Once it is merged, it comes to everybody with the next version of IMusic.
+correct the file and push again. Once it is merged, it comes to everybody with the next version of CielMusic.

@@ -1,5 +1,5 @@
 #!/bin/bash
-# IMusic on made-up data, away from the real profile, account and network. Linux only.
+# CielMusic on made-up data, away from the real profile, account and network. Linux only.
 #
 #   scripts/ui-lab.sh walk [name]   scripted walks without a window; PNGs land in target/ui-lab/shots
 #   scripts/ui-lab.sh run           the app in a window; Ctrl+Shift+T opens the tuner

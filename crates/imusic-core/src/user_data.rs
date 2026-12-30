@@ -17,7 +17,7 @@ use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 /// What a copy built for oneself is called, from `IMUSIC_OWN_NAME` at compile time. It keeps its
-/// files and keys apart from those of IMusic, and does not replace itself with a release of it.
+/// files and keys apart from those of CielMusic, and does not replace itself with a release of it.
 pub const OWN_NAME: Option<&str> = option_env!("IMUSIC_OWN_NAME");
 
 pub fn data_dir() -> PathBuf {

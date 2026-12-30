@@ -92,7 +92,7 @@ fn entries(dir: &Path) -> Vec<(SystemTime, u64, PathBuf)> {
         };
         let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("");
         if ext != "img" {
-            // Left behind by a IMusic that was closed while it wrote.
+            // Left behind by a CielMusic that was closed while it wrote.
             if ext.starts_with("tmp-") && meta.modified().is_ok_and(|t| t.elapsed().is_ok_and(|age| age > DAY)) {
                 let _ = fs::remove_file(path);
             }

@@ -2,8 +2,8 @@
 
 | | What it is | Who gets it |
 | --- | --- | --- |
-| **A theme** | A whole look, like Classic, Liquid Glass and Studio. Written in Rust, a part of the app | Everyone, with the next version of IMusic |
-| **A color theme** | One CSS file in this folder that only names colors. It changes the colors of the theme it is used with; every theme keeps the one chosen for it. | Everyone, with the next version of IMusic |
+| **A theme** | A whole look, like Classic, Liquid Glass and Studio. Written in Rust, a part of the app | Everyone, with the next version of CielMusic |
+| **A color theme** | One CSS file in this folder that only names colors. It changes the colors of the theme it is used with; every theme keeps the one chosen for it. | Everyone, with the next version of CielMusic |
 | **A change for yourself** | The settings of the theme in use, and Custom CSS over every theme | Only you |
 
 CSS does not make a theme. A file that gives Liquid Glass other corners and colors stays with you, and a pull
@@ -21,7 +21,7 @@ are not the themes themselves. They say who made them and what their sizes are.
 
 ## Suggest a color theme
 
-**With an AI assistant.** Open **Themes** in IMusic, press **Copy guide for an AI** under **Suggest a
+**With an AI assistant.** Open **Themes** in CielMusic, press **Copy guide for an AI** under **Suggest a
 theme**, and paste it into the assistant you use. It asks what you would like, writes the file, tries it
 with you and opens the pull request. The guide is [AGENTS.md](AGENTS.md), and an assistant that can read
 links only needs its address.

@@ -1,7 +1,7 @@
-# I'Music 0.1.1
+# CielMusic 0.2.0
 
 ## What’s new
 
-- **Colors in Liquid Glass:** A color theme now changes the whole window: the background, the panels and the buttons.
-- **Without a graphics card:** Only what changed is drawn, so the app is smooth and light in a virtual machine.
-- **Windows on ARM:** A build of its own that does not need emulation.
+- **A new name:** I'Music is now CielMusic. Your account, settings and downloads stay where they were.
+- **One copy:** Setup replaces the installed I'Music together with its shortcuts, and a new version closes the old one even while it plays.
+- **A new icon:** The C of the Ciel logo with a note, in the same six colors. The whole logo is on the sign-in page and in Settings.

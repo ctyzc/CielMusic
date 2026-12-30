@@ -1,5 +1,5 @@
-<p align="center"><img src="assets/imusic_logo_512.png" width="112" alt=""></p>
-<h1 align="center">I'Music</h1>
+<p align="center"><img src="assets/cielmusic_logo_512.png" width="112" alt=""></p>
+<h1 align="center">CielMusic</h1>
 <p align="center">Неофициальный клиент Яндекс Музыки для Windows. Написан на Rust, рисует интерфейс на видеокарте, без браузера внутри.</p>
 
 <p align="center"><img src="docs/screenshots/glass.jpg" width="820" alt="Главная в теме Liquid Glass"></p>
@@ -23,11 +23,11 @@
 
 Версия 0.1.1, ранняя. Настоящий каталог доступен только из стран, где работает Яндекс Музыка, и для него нужен аккаунт. Для части треков нужна подписка Плюс.
 
-Пока нет: синхронизации по локальной сети с I'Music на Mac и iPhone, быстрого поиска поверх всех окон, виджета рабочего стола.
+Пока нет: синхронизации по локальной сети с CielMusic на Mac и iPhone, быстрого поиска поверх всех окон, виджета рабочего стола.
 
 ## Установка
 
-Готовая программа появляется в [Actions](https://github.com/ctyzc/imusic/actions/workflows/windows.yml): откройте последний зелёный запуск и скачайте архив внизу страницы: `IMusic-windows-x64` для обычных компьютеров, `IMusic-windows-arm64` для Windows ARM (например, для виртуалки на Mac с процессором Apple). В нём два файла:
+Готовая программа появляется в [Actions](https://github.com/ctyzc/imusic/actions/workflows/windows.yml): откройте последний зелёный запуск и скачайте архив внизу страницы: `CielMusic-windows-x64` для обычных компьютеров, `CielMusic-windows-arm64` для Windows ARM (например, для виртуалки на Mac с процессором Apple). В нём два файла:
 
 - `…-Setup.exe` ставит программу в профиль пользователя, прав администратора не нужно;
 - второй, без `Setup`, работает без установки.
@@ -49,7 +49,7 @@ cargo run --release -p imusic
 cargo test --workspace
 ```
 
-Программа окажется в `target/release/IMusic.exe`. Сборка под Linux тоже работает и нужна в основном для разработки: окна входа там нет, токен берётся из ссылки, которую вставляют вручную.
+Программа окажется в `target/release/CielMusic.exe`. Сборка под Linux тоже работает и нужна в основном для разработки: окна входа там нет, токен берётся из ссылки, которую вставляют вручную.
 
 Как устроен код, написано в [CLAUDE.md](CLAUDE.md), как предложить изменение, в [CONTRIBUTING.md](CONTRIBUTING.md), как сделать цветовую схему, в [themes/README.md](themes/README.md).
 
