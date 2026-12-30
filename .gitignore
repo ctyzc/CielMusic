@@ -1,0 +1,19 @@
+/target/
+/dist/
+
+# Личные данные и ключи не должны попасть в репозиторий
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+session.json
+proxy.json
+interface.json
+token.bin
+*.log
+
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
