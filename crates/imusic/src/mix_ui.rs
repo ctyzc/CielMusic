@@ -178,7 +178,7 @@ impl Desk {
         (t, full)
     }
 
-    fn mix_track_row(&mut self, ui: &mut Ui, a: Rect, song: &Track, warn: bool) {
+    fn mix_track_row(&mut self, ui: &mut Ui, a: Rect, song: &Track) {
         let cy = a.center().y;
         self.cover(
             ui,
@@ -187,26 +187,8 @@ impl Desk {
             false,
             Icon::Music,
         );
-        let mut right = a.right();
-        if let Some(tempo) = self.tempo(&song.uri) {
-            if !tempo.key.is_empty() {
-                let w = ui.ctx.measure(&tempo.key, 11., Weight::Bold).x + 10.;
-                mixer::key_chip(ui, rect(right - w, cy - 9., w, 18.), tempo);
-                right -= w + 6.;
-            }
-            let bpm = format!("{:.0} BPM", tempo.bpm);
-            let l = ui.layout_text(&bpm, &TextStyle::new(13.));
-            let c = if warn { Color::hex(0xffa42b) } else { MUTED };
-            right -= l.size.x;
-            ui.painter().text(vec2(right, cy - l.size.y * 0.5), &l, c);
-            if warn {
-                ui.painter()
-                    .icon(vec2(right - 9., cy), 14., Icon::WarningCircle, c);
-                right -= 17.;
-            }
-        }
         let x = a.left() + 34.;
-        let w = (right - x - 8.).max(1.);
+        let w = (a.right() - x - 8.).max(1.);
         let title = if song.title.is_empty() {
             tr("Untitled")
         } else {
@@ -437,7 +419,6 @@ impl Desk {
         let blend = self.planned(songs.each_ref(), e.draft.as_ref());
         let visual = blend.or_else(|| self.planned(songs.each_ref(), None));
         let bars = self.mix_bars(&songs);
-        let effects = self.extra.mix_effects;
         ui.in_rect(("mix-body", e.opened.to_bits()), body, |ui| {
             ScrollArea::new()
                 .id("mix-scroll")
@@ -461,15 +442,11 @@ impl Desk {
                     };
                     let rows = if wide {
                         2.
-                    } else if effects {
-                        6.
                     } else {
-                        4.
+                        5. + f32::from(!bars.is_empty())
                     };
-                    let promo = (!effects).then(|| controls::Promo::new(ui, wide, compact));
                     let fixed = map + 2. * label + divider + preset + 2. * space + rows * (h + gap)
-                        - gap
-                        + promo.as_ref().map_or(0., |p| p.height + space);
+                        - gap;
                     let height = (body.height() - fixed).clamp(
                         if compact { 128. } else { 178. },
                         if wide { 600. } else { 460. },
@@ -488,7 +465,7 @@ impl Desk {
                         }
                     }
                     let a = row(ui, label);
-                    self.mix_track_row(ui, a, &songs[0], bars.is_empty());
+                    self.mix_track_row(ui, a, &songs[0]);
                     let a = row(ui, height);
                     if let Some(b) = visual {
                         self.mix_waveform(ui, a, &mut e, &songs, &b, &bars, blend.is_some());
@@ -503,7 +480,7 @@ impl Desk {
                         );
                     }
                     let a = row(ui, label);
-                    self.mix_track_row(ui, a, &songs[1], bars.is_empty());
+                    self.mix_track_row(ui, a, &songs[1]);
                     let a = row(ui, divider);
                     let w =
                         (a.width() - ui.ctx.measure(tr("Presets"), 11., Weight::Medium).x - 24.)
@@ -516,14 +493,7 @@ impl Desk {
                     let a = row(ui, preset);
                     self.mix_presets(ui, a, &mut e, visual);
                     ui.space(space);
-                    self.mix_controls(ui, &mut e, blend, !bars.is_empty(), wide, effects, h, gap);
-                    if let Some(promo) = promo {
-                        ui.space(space);
-                        if promo.show(ui) {
-                            self.extra.mix_effects = true;
-                            self.save();
-                        }
-                    }
+                    self.mix_controls(ui, &mut e, blend, !bars.is_empty(), wide, h, gap);
                     ui.space(space);
                 });
         });

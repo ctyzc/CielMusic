@@ -519,14 +519,6 @@ async fn songs_are_mixed() {
         w.wait().await;
         w.click("Play transition preview");
         w.wait().await;
-        w.click("Length in bars");
-        w.wait().await;
-        w.click("4 bars");
-        w.wait().await;
-        assert_eq!(current(&mut w).map(|t| t.bars), Some(4));
-        w.key(Key::Char('z'), true, false);
-        w.wait().await;
-        assert_eq!(current(&mut w), Some(t));
         w.press(lane);
         for _ in 0..4 {
             w.tap(Key::Left)
@@ -5749,6 +5741,67 @@ fn save_theme_picture(w: &Walk, id: &str, n: usize) {
     image::DynamicImage::from(image).to_rgb8().write_with_encoder(image::codecs::jpeg::JpegEncoder::new_with_quality(&mut file, 88)).unwrap();
 }
 
+/// The pictures of `assets/themes`, for the page of each theme.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs IMUSIC_FIXTURE and a GPU"]
+async fn pictures_of_the_themes() {
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../themes");
+    let files = std::fs::read_dir(folder).unwrap().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "css"));
+    let mut themes: Vec<_> = files.filter(|p| std::fs::read_to_string(p).unwrap().contains("@base")).map(|p| p.file_stem().unwrap().to_str().unwrap().to_owned()).collect();
+    themes.sort();
+    let mut w = Walk::scaled((1280, 800), 1.15).await;
+    w.play("water", 1, 74_000, true).await;
+    w.go(Route::Themes).await;
+    for id in &themes {
+        w.app.0.use_theme_named(&mut w.host.ctx, id);
+        // A background is part of the theme here. Without one the cover is seen as always.
+        css::set_backdrop(css::theme_has_bg(), false);
+        let mut views = vec![(list("m_rain"), Pane::None), (Route::home(), Pane::None), (Route::item("ym:artist:juno"), Pane::Queue), (Route::home(), Pane::Lyrics)];
+        // That version has a light side too, and writes the name of the listener below its sidebar.
+        let account = w.desk().pages.get(&Route::Profile).cloned();
+        if css::studio() {
+            // Home shows most of it, so that comes first.
+            views.swap(0, 1);
+            views.push((Route::home(), Pane::None));
+            w.desk().pages.insert(Route::Profile, Arc::new(Page::Profile(Default::default())));
+        }
+        let count = views.len();
+        for (n, (route, pane)) in views.into_iter().enumerate() {
+            w.desk().extra.appearance = if n == 4 { Appearance::Light } else { Appearance::Dark };
+            w.go(route.clone()).await;
+            w.desk().v.pane = pane;
+            w.at(Vec2::ZERO);
+            w.wait().await;
+            w.host.settle(&mut w.app, 1.);
+            save_theme_picture(&w, id, n + 1);
+            w.desk().v.pane = Pane::None;
+        }
+        // The page where themes and color themes are chosen.
+        w.desk().extra.appearance = Appearance::Dark;
+        w.desk().themes.adjusting = false;
+        w.go(Route::Themes).await;
+        w.scroll_up().await;
+        w.at(Vec2::ZERO);
+        w.wait().await;
+        w.host.settle(&mut w.app, 1.);
+        save_theme_picture(&w, id, count + 1);
+        // The settings of the theme: corners, sizes and what belongs to the version.
+        w.adjust().await;
+        let (anchor, at) = if css::studio() { ("Corners of buttons", 260.) } else { ("Corners of the panels", 230.) };
+        w.scroll_to(anchor, at).await;
+        w.at(Vec2::ZERO);
+        w.wait().await;
+        w.host.settle(&mut w.app, 1.);
+        save_theme_picture(&w, id, count + 2);
+        w.desk().extra.appearance = Default::default();
+        if let Some(account) = account {
+            w.desk().pages.insert(Route::Profile, account);
+        }
+    }
+    css::set_theme(Default::default(), false);
+    css::set_backdrop(false, false);
+}
+
 /// The update offer and the release notes in every theme, dark and light.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
@@ -6827,7 +6880,6 @@ async fn mix_editor_in_glass() {
     w.wait().await;
     assert!(w.desk().v.pane == Pane::Queue && w.desk().mixer.editor.is_none());
     w.save("mixglass-8-queue");
-    w.desk().extra.mix_effects = false;
     w.desk().extra.mixes.remove("ym:playlist:m_road");
 }
 #[tokio::test(flavor = "multi_thread")]
@@ -6836,7 +6888,6 @@ async fn mix_editor_visuals() {
     let mut w = Walk::new(WIDE).await;
     w.app.0.set_skin(&mut w.host.ctx, Skin::Classic);
     w.desk().extra.mixes.remove("ym:playlist:m_road");
-    w.desk().extra.mix_effects = false;
     w.go(list("m_road")).await;
     w.click("Mix");
     w.wait().await;
@@ -6877,10 +6928,6 @@ async fn mix_editor_visuals() {
     w.click("Auto");
     w.wait().await;
     assert_eq!(w.desk().mixer.editor.as_ref().and_then(|e| e.draft), None);
-    // Try out reveals the two new effect rows and remembers the choice.
-    w.click("Try out");
-    w.wait().await;
-    assert!(w.desk().extra.mix_effects && w.find("Effects").is_some() && w.find("Looping").is_some());
     w.click("Effects");
     w.wait().await;
     w.click("Echo ½ cut end");
@@ -6930,7 +6977,6 @@ async fn mix_editor_visuals() {
     assert!(!css::classic() && w.desk().mixer.editor.is_none());
     assert_eq!(w.desk().extra.mixes["ym:playlist:m_road"].pairs.values().next().copied(), stored);
     w.app.0.set_skin(&mut w.host.ctx, Skin::Classic);
-    w.desk().extra.mix_effects = false;
     w.desk().extra.mixes.remove("ym:playlist:m_road");
 }
 /// How much is drawn in one second of a fast screen while a song plays. The colors behind the big player

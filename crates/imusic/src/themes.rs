@@ -45,20 +45,18 @@ const COLORS: [(&str, &str); 12] = [
     ("tokyo-night", include_str!("../../../themes/tokyo-night.css")),
     ("true-black", include_str!("../../../themes/true-black.css")),
 ];
-/// Pictures of Studio. The test `pictures_of_the_themes` takes them.
-const MUSIC: [&[u8]; 7] = [
-    include_bytes!("../../../assets/themes/studio/1.jpg"),
-    include_bytes!("../../../assets/themes/studio/2.jpg"),
-    include_bytes!("../../../assets/themes/studio/3.jpg"),
-    include_bytes!("../../../assets/themes/studio/4.jpg"),
-    include_bytes!("../../../assets/themes/studio/5.jpg"),
-    include_bytes!("../../../assets/themes/studio/6.jpg"),
-    include_bytes!("../../../assets/themes/studio/7.jpg"),
-];
-const BUNDLED: &str = "bundled:music/";
+/// Pictures of a theme, taken by the walk `pictures_of_the_themes`.
+macro_rules! pictures {
+    ($theme:literal: $($n:literal)*) => { &[$(include_bytes!(concat!("../../../assets/themes/", $theme, "/", $n, ".jpg"))),*] };
+}
+/// In the order of [`OFFICIAL`].
+const PICTURES: [&[&[u8]]; 3] = [pictures!("classic": 1 2 3 4 5 6), pictures!("liquid-glass": 1 2 3 4 5 6), pictures!("studio": 1 2 3 4 5 6 7)];
+const BUNDLED: &str = "bundled:";
 /// A picture that comes with the app, by its address.
 pub fn bundled(url: &str) -> Option<Vec<u8>> {
-    MUSIC.get(url.strip_prefix(BUNDLED)?.parse::<usize>().ok()?).map(|p| p.to_vec())
+    let (theme, n) = url.strip_prefix(BUNDLED)?.split_once('/')?;
+    let at = OFFICIAL.iter().position(|o| o.0 == theme)?;
+    PICTURES[at].get(n.parse::<usize>().ok()?).map(|p| p.to_vec())
 }
 pub fn official(skin: Skin) -> &'static str {
     OFFICIAL.iter().find(|o| o.1 == skin).map_or("", |o| o.0)
@@ -350,11 +348,10 @@ impl Default for Themes {
         Self {
             official: OFFICIAL
                 .iter()
-                .map(|(id, skin, css)| {
+                .zip(PICTURES)
+                .map(|((id, _, css), pictures)| {
                     let mut theme = Theme::read(id, &css.replace("\r\n", "\n"));
-                    if *skin == Skin::Studio {
-                        theme.facts.pictures = (0..MUSIC.len()).map(|n| format!("{BUNDLED}{n}")).collect()
-                    }
+                    theme.facts.pictures = (0..pictures.len()).map(|n| format!("{BUNDLED}{id}/{n}")).collect();
                     Rc::new(theme)
                 })
                 .collect(),
@@ -1366,7 +1363,8 @@ mod tests {
         let all = Themes::default().official;
         assert!(all.iter().all(|t| !t.author.is_empty() && !t.about.is_empty()));
         let music = all.iter().find(|t| t.base == Some(Skin::Studio)).unwrap();
-        assert!(!music.is_official() && music.facts.pictures.len() == MUSIC.len());
+        assert!(!music.is_official());
+        assert!(all.iter().all(|t| t.facts.pictures.len() > 5 && t.facts.pictures.iter().all(|p| bundled(p).is_some())));
     }
     #[test]
     fn a_style_sheet_is_no_theme_any_more() {

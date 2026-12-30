@@ -299,7 +299,6 @@ enum Do {
     DownloadRemove(String),
     Export {
         tracks: Vec<Track>,
-        source: String,
         pick: bool,
     },
     SelectTracks(String),
@@ -684,7 +683,6 @@ impl Desk {
                         tr("Download to…"),
                         Do::Export {
                             tracks: vec![track.clone()],
-                            source: String::new(),
                             pick: true,
                         },
                     ));
@@ -917,7 +915,6 @@ impl Desk {
                             tr("Download all tracks"),
                             Do::Export {
                                 tracks: tracks.clone(),
-                                source: u.clone(),
                                 pick: false,
                             },
                         ));
@@ -926,7 +923,6 @@ impl Desk {
                             tr("Download all to…"),
                             Do::Export {
                                 tracks: tracks.clone(),
-                                source: u.clone(),
                                 pick: true,
                             },
                         ));
@@ -1779,16 +1775,15 @@ impl Desk {
                 Do::DownloadRemove(u) => self.remove_download(ctx, &u),
                 Do::Export {
                     tracks,
-                    source,
                     pick,
                 } => {
                     if pick {
                         self.pick_download_folder(
                             ctx,
-                            Some(offline::ExportPick { tracks, source }),
+                            Some(offline::ExportPick { tracks }),
                         );
                     } else {
-                        self.start_export(ctx, tracks, source, None);
+                        self.start_export(ctx, tracks, None);
                     }
                 }
                 Do::SelectTracks(uri) => {

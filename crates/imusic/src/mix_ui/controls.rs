@@ -1,84 +1,4 @@
 use super::*;
-use rust_glass::text::TextLayout;
-use std::rc::Rc;
-
-pub(super) struct Promo {
-    title: Rc<TextLayout>,
-    body: Rc<TextLayout>,
-    button: Vec2,
-    wide: bool,
-    pub(super) height: f32,
-}
-
-impl Promo {
-    pub(super) fn new(ui: &mut Ui, wide: bool, compact: bool) -> Self {
-        let button = vec2(
-            ui.ctx.measure(tr("Try out"), 14., Weight::Bold).x + if wide { 64. } else { 32. },
-            if wide { 48. } else { 32. },
-        );
-        let width = ui.available_width() - 32. - if wide { button.x + 16. } else { 0. };
-        let style = |size| {
-            TextStyle::new(size).wrap(width.max(80.)).align(if wide {
-                TextAlign::Left
-            } else {
-                TextAlign::Center
-            })
-        };
-        let title = ui.layout_text(
-            tr("New effects are here"),
-            &style(if compact { 14. } else { 16. }).weight(Weight::Bold),
-        );
-        let body = ui.layout_text(tr("Try new effects to take your transitions further. Things might change as we refine the experience and add functionality."), &style(if compact { 12. } else { 14. }));
-        let height = (title.size.y
-            + body.size.y
-            + if wide {
-                38.
-            } else if compact {
-                66.
-            } else {
-                86.
-            })
-        .max(80.);
-        Self {
-            title,
-            body,
-            button,
-            wide,
-            height,
-        }
-    }
-
-    pub(super) fn show(self, ui: &mut Ui) -> bool {
-        let a = row(ui, self.height);
-        ui.painter().fill(a, corner(8.), field_color(0.));
-        let x = |l: &TextLayout| {
-            if self.wide {
-                a.left() + 16.
-            } else {
-                a.center().x - l.size.x / 2.
-            }
-        };
-        let y = a.center().y
-            - (self.title.size.y + self.body.size.y + if self.wide { 6. } else { 48. }) / 2.;
-        let by = y + self.title.size.y + 6.;
-        ui.painter()
-            .text(vec2(x(&self.title), y), &self.title, WHITE);
-        ui.painter()
-            .text(vec2(x(&self.body), by), &self.body, MUTED);
-        let pos = if self.wide {
-            vec2(a.right() - self.button.x / 2. - 16., a.center().y)
-        } else {
-            vec2(a.center().x, by + self.body.size.y + 26.)
-        };
-        green_button(
-            ui,
-            "mix-try-out",
-            Rect::from_center_size(pos, self.button),
-            tr("Try out"),
-            true,
-        )
-    }
-}
 
 pub(super) fn select(
     ui: &mut Ui,
@@ -202,24 +122,9 @@ fn control<T: Copy + PartialEq>(
     false
 }
 
-fn beatmatching(ui: &mut Ui, a: Rect, on: bool, possible: bool, enabled: bool) -> bool {
+fn beatmatching(ui: &mut Ui, a: Rect, on: bool, enabled: bool) -> bool {
     let name = tr("Beatmatching");
-    let (r, h) = if enabled && possible {
-        let (r, h) = hit(ui, "beatmatching", a, name);
-        (r, h)
-    } else {
-        let r = ui.interact(ui.make_id("beatmatching"), a, Sense::Hover);
-        if r.hovered && enabled {
-            ui.ctx.cursor = Cursor::NotAllowed;
-            tooltip(
-                ui.ctx,
-                r.id,
-                a,
-                tr("Beat matching not possible between these tracks"),
-            );
-        }
-        (r, 0.)
-    };
+    let (r, h) = hit(ui, "beatmatching", a, name);
     ui.painter()
         .fill(a, corner(8.), field_color(h));
     text_snug(
@@ -230,7 +135,7 @@ fn beatmatching(ui: &mut Ui, a: Rect, on: bool, possible: bool, enabled: bool) -
         Weight::Medium,
         if enabled { WHITE } else { MUTED },
     );
-    let active = possible && enabled;
+    let active = enabled;
     let t = ui
         .ctx
         .animate_bool(r.id.with("on"), active && on, Tuning::SNAP);
@@ -260,7 +165,6 @@ impl Desk {
         blend: Option<Blend>,
         possible: bool,
         wide: bool,
-        effects: bool,
         h: f32,
         gap: f32,
     ) {
@@ -271,10 +175,8 @@ impl Desk {
         let cols = if wide { 3 } else { 1 };
         let rows = if wide {
             2
-        } else if effects {
-            6
         } else {
-            4
+            5 + usize::from(possible)
         };
         let area = row(ui, (h + gap) * rows as f32 - gap);
         let w = (area.width() + gap) / cols as f32 - gap;
@@ -377,7 +279,7 @@ impl Desk {
             t.filter_out_curve = None;
             t.filter_in_curve = None;
         }
-        if effects {
+        {
             let fx = FxStyle::MENU.map(|v| tr(v.label()));
             let loops = LoopStyle::MENU.map(|v| tr(v.label()));
             changed |= control(
@@ -408,7 +310,7 @@ impl Desk {
             );
         }
         let on = possible && t.beatmatch != Beatmatch::Off;
-        if beatmatching(ui, cell(if effects { 5 } else { 3 }), on, possible, enabled) {
+        if possible && beatmatching(ui, cell(5), on, enabled) {
             t.beatmatch = if on { Beatmatch::Off } else { Beatmatch::On };
             changed = true;
         }

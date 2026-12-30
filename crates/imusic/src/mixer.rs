@@ -26,6 +26,7 @@ pub(crate) enum MixAction {
     FullScreen,
     /// Another theme, for the other version of the interface.
     UseTheme(String),
+    Switch(String, Box<[Track; 2]>),
     Toggle(String),
     Shuffle,
     ShuffleList(String, String, Vec<Track>, usize),
@@ -520,6 +521,7 @@ impl Desk {
             tooltip(ui.ctx, r.id, b, label);
         }
         if r.clicked() && available {
+            self.request_mix_action(if editing { MixAction::Close } else { MixAction::Switch(list.into(), Box::new([from.clone(), to.clone()])) }, ui.ctx);
             ui.ctx.request_repaint();
         }
     }

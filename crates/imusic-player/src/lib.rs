@@ -18,7 +18,7 @@ use imusic_audio::{Player as AudioOutput, StreamDecoder};
 pub use imusic_audio::{EQ_BANDS, EQ_FREQUENCIES, EQ_MAX_DB};
 pub use imusic_audio::{Blend, Curve, CurvePoint, EqBlend, FilterBlend, VolumeBlend};
 pub use imusic_audio::{eq::{EqConfig, EqEffect, EqShared, BASIC, PRO_FREQ}, Spectrum};
-use imusic_core::catalog::{self, Track};
+use imusic_core::catalog::Track;
 use imusic_core::wave;
 pub use imusic_core::VolumeLevel;
 use imusic_core::{loudness::Levels, ApiClient, AudioCache, AuthSession, Loudness, SongLoudness, ApiError};

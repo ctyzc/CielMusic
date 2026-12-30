@@ -754,9 +754,6 @@ pub struct Extras {
     /// Songs are played as loud as they were made.
     pub no_normalize: bool,
     pub volume_level: VolumeLevel,
-    /// Whether the new Mix effects and looping controls were opted into.
-    #[serde(default)]
-    pub mix_effects: bool,
     /// Local cover images (playlist URI -> file path inside the data dir).
     #[serde(default)]
     pub playlist_covers: HashMap<String, String>,

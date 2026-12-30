@@ -997,18 +997,16 @@ impl Desk {
             self.clear_track_selection();
             ui.ctx.request_repaint();
         } else if can && download {
-            let source = list.uri.to_string();
             self.clear_track_selection();
-            self.start_export(ui.ctx, tracks, source, None);
+            self.start_export(ui.ctx, tracks, None);
         } else if can && to_folder {
-            let source = list.uri.to_string();
             self.clear_track_selection();
-            self.pick_download_folder(ui.ctx, Some(offline::ExportPick { tracks, source }));
+            self.pick_download_folder(ui.ctx, Some(offline::ExportPick { tracks }));
         }
     }
 
     pub fn rows(&mut self, ui: &mut Ui, list: Rows) {
-        // Mixed lists have tempos and transitions between their songs.
+        // Mixed lists have transitions between their songs.
         if css::studio() && !self.mixes(list.uri) {
             return self.rows_studio(ui, list);
         }
@@ -1019,8 +1017,6 @@ impl Desk {
             && !list.uri.starts_with("ym:album:")
             && ts.iter().take(30).any(|t| t.album.as_ref().is_some_and(|a| !a.name.is_empty()));
         let mix = self.mixes(list.uri);
-        // Tempo and key take the place of how often a song was played.
-        let tempo_w = if mix && w > 520. { 76. + (ui.ctx.measure(tr("Key"), 12.5, Weight::Medium).x + 16.).clamp(74., 110.) } else { 0. };
         let plays = !mix && w > 860. && ts.iter().take(30).any(|t| t.playcount.is_some());
         let flat = css::classic();
         if self.v.selecting && canonical_uri(list.uri) == self.v.selection_uri {
@@ -1038,10 +1034,9 @@ impl Desk {
         let date_x = if added { cols_right - DATE_W } else { cols_right };
         let plays_x = if plays { date_x - if flat && added { 28. } else { 8. } - 96. } else { date_x };
         let text_x = if list.art { 46. + h } else { 46. };
-        let free = plays_x - text_x - 8. - tempo_w;
+        let free = plays_x - text_x - 8.;
         let title_w = (if album { free * 0.57 } else { free }).max(60.);
-        let tempo_x = text_x + title_w + 18.;
-        let album_x = tempo_x + tempo_w;
+        let album_x = text_x + title_w + 18.;
         // The service leaves the popular songs of an artist without one.
         let names = if flat { !list.uri.starts_with("ym:artist:") } else { album || plays || added || mix };
         if names {
@@ -1059,10 +1054,6 @@ impl Desk {
                 center(ui, sub(a, 0., 0., 42., 26.), "#", size, Weight::Regular, MUTED);
             }
             text(ui, sub(a, if flat { 46. } else { text_x }, 0., 120., 26.), tr("Title"), size, Weight::Medium, MUTED);
-            if tempo_w > 0. {
-                text(ui, sub(a, tempo_x, 0., 60., 26.), tr("BPM"), size, Weight::Medium, MUTED);
-                text_snug(ui, sub(a, tempo_x + 76., 0., tempo_w - 84., 26.), tr("Key"), size, Weight::Medium, MUTED)
-            }
             if album {
                 text(ui, sub(a, album_x, 0., 120., 26.), tr("Album"), size, Weight::Medium, MUTED);
             }
@@ -1173,10 +1164,6 @@ impl Desk {
                 }
                 let artists_w = (title_w - (artists_x - text_x)).max(10.);
                 on_artist = self.artist_line(ui, id.with("by"), sub(b, artists_x, y, artists_w, 18.), t, 12.2);
-            }
-            if let Some(tempo) = self.tempo(&t.uri).filter(|_| tempo_w > 0.).cloned() {
-                text(ui, mid(tempo_x, 60.), &format!("{:.0}", tempo.bpm), 12.5, Weight::Regular, MUTED);
-                mixer::key_chip(ui, mid(tempo_x + 76., 60.), &tempo)
             }
             // The player passes over what it cannot play.
             let later = (i + 1..n).filter(|_| mix && t.is_playable()).filter_map(|n| ts.get(list.order.map_or(n, |o| o[n])));
