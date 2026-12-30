@@ -584,7 +584,9 @@ fn download_error(e: &ApiError) -> String {
 fn recents(all: &[imusic_core::history::Played], from: usize) -> RecentsPage {
     const PAGE: usize = 50;
     let items = all.iter().skip(from).take(PAGE).map(|p| RecentItem { added_at: session::iso(p.at), ..recent_item_from_track(&p.track) });
-    RecentsPage { items: items.collect(), total_count: all.len() as u64, next_offset: (from + PAGE < all.len()).then_some((from + PAGE) as u64) }
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+    let summaries = imusic_core::history::PERIODS.iter().map(|days| imusic_core::history::summary(all, *days, now)).collect();
+    RecentsPage { summaries, items: items.collect(), total_count: all.len() as u64, next_offset: (from + PAGE < all.len()).then_some((from + PAGE) as u64) }
 }
 
 #[cfg(test)]

@@ -6,7 +6,7 @@ use super::*;
 pub(crate) mod audit;
 use crate::menus::Menu;
 use imusic_player::{EqBlend, EqEffect, FilterBlend, VolumeBlend};
-use fixture::{BAD_EMPTY, BAD_ENDLESS, BAD_FIELDS, BAD_HUGE, BAD_OFFLINE};
+use fixture::{BAD_EMPTY, BAD_ENDLESS, BAD_FIELDS, BAD_OFFLINE};
 use rust_glass::{accessibility::{Node, Role}, headless::Headless, input::{Event as E, Modifiers}};
 
 const NORMAL: (u32, u32) = (1340, 844);
@@ -5741,6 +5741,27 @@ fn save_theme_picture(w: &Walk, id: &str, n: usize) {
     image::DynamicImage::from(image).to_rgb8().write_with_encoder(image::codecs::jpeg::JpegEncoder::new_with_quality(&mut file, 88)).unwrap();
 }
 
+/// How much was played, for every period and in every theme.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs IMUSIC_FIXTURE and a GPU"]
+async fn statistics() {
+    for (skin, size, tag) in [(Skin::Glass, NORMAL, "glass"), (Skin::Classic, SMALL, "classic"), (Skin::Studio, NORMAL, "studio")] {
+        let mut w = Walk::playing(size).await;
+        w.app.0.set_skin(&mut w.host.ctx, skin);
+        i18n::set(if skin == Skin::Studio { i18n::Language::Russian } else { i18n::Language::English });
+        w.go(Route::Recents(0)).await;
+        w.save(&format!("stats-{tag}-0-history"));
+        w.click(tr("Statistics"));
+        w.wait().await;
+        for (n, period) in ["Week", "Month", "Year", "All time"].into_iter().enumerate() {
+            w.click(tr(period));
+            w.wait().await;
+            assert_eq!(w.desk().v.counted, n);
+            w.save(&format!("stats-{tag}-{}", n + 1));
+        }
+        i18n::set(i18n::Language::English)
+    }
+}
 /// The pictures of `assets/themes`, for the page of each theme.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]

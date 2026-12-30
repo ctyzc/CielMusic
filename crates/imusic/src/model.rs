@@ -859,6 +859,9 @@ pub struct View {
     pub library_query: String,
     /// Text filtering the settings rows.
     pub settings_query: String,
+    /// Whether Recents shows how much was played, and for which of the periods.
+    pub counting: bool,
+    pub counted: usize,
     /// The icons of the app in the settings, once they were shown.
     pub app_icons: Option<[rust_glass::ImageId; 6]>,
     /// The button that the menu of sort orders and views grows from.

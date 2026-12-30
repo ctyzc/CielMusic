@@ -1033,5 +1033,19 @@
   "Player along the whole bottom edge": "Плеер вдоль всего нижнего края",
   "Pitch follows speed. Tempo in the menu of the player changes only the song that plays.": "Высота тона меняется вместе со скоростью. Темп в меню плеера действует только на текущий трек.",
   "The key stays the same. Tempo in the menu of the player changes only the song that plays.": "Тональность не меняется. Темп в меню плеера действует только на текущий трек.",
-  "There is no sign-in window on this system.": "В этой системе нет окна входа."
+  "There is no sign-in window on this system.": "В этой системе нет окна входа.",
+  "History": "История",
+  "Statistics": "Статистика",
+  "Week": "Неделя",
+  "Month": "Месяц",
+  "All time": "Всё время",
+  "{n} min": "{n} мин",
+  "Plays|statistics": "Прослушивания",
+  "Time listened": "Время",
+  "Different songs": "Разных треков",
+  "{count} play": "{count} прослушивание",
+  "{count} plays": "{count} прослушиваний",
+  "{count} plays|few": "{count} прослушивания",
+  "Top artists": "Любимые артисты",
+  "Most played": "Чаще всего играло"
 }

@@ -257,6 +257,13 @@ fn date_in(language: Language, year: Option<&str>, month: usize, day: usize) -> 
     order.replace('d', &day).replace('m', &month).replace('y', year.unwrap_or_default())
 }
 
+/// The same with the month in words, which only Russian needs: "9 февраля 2026".
+pub fn written_date(year: Option<&str>, month: usize, day: usize) -> String {
+    const MONTHS: [&str; 12] = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
+    let month = MONTHS[(month - 1) % 12];
+    year.map_or_else(|| format!("{day} {month}"), |y| format!("{day} {month} {y}"))
+}
+
 pub fn format_duration_long(ms: u64) -> String {
     let minutes = ms / 60_000;
     let (h, m) = ((minutes / 60).to_string(), (minutes % 60).to_string());
@@ -301,6 +308,7 @@ mod tests {
     fn dates_and_numbers_follow_the_language() {
         let of = |l, n| (date_in(l, Some("2026"), 2, 9), date_in(l, None, 2, 9), count_in(l, n));
         assert_eq!(of(Language::Russian, 1234), ("09.02.2026".into(), "09.02".into(), "1\u{a0}234".into()));
+        assert_eq!((written_date(Some("2026"), 2, 9), written_date(None, 12, 31)), ("9 февраля 2026".into(), "31 декабря".into()));
         assert_eq!(of(Language::English, 1234), ("2026-02-09".into(), "02-09".into(), "1,234".into()));
     }
 

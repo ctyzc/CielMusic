@@ -138,7 +138,7 @@ pub fn day(stamp: &str, year: bool) -> String {
         return String::new();
     }
     if i18n::current() != Language::English {
-        return i18n::format_date(year.then_some(y), m, d);
+        return i18n::written_date(year.then_some(y), m, d);
     }
     let month = MONTHS[m - 1];
     if year { format!("{month} {d}, {y}") } else { format!("{month} {d}") }
@@ -1008,6 +1008,15 @@ impl Desk {
             state(ui, Icon::Clock, tr("Nothing played yet"), tr("What you play shows up here"), None);
             return;
         }
+        if !r.summaries.is_empty() {
+            ui.space(16.);
+            if let Some(n) = self.choices(ui, "recents-tab", &[tr("History"), tr("Statistics")], self.v.counting as usize) {
+                self.v.counting = n == 1
+            }
+            if self.v.counting {
+                return self.statistics(ui, &r.summaries);
+            }
+        }
         let cols = columns(ui);
         let song = self.audio.now_playing.as_ref().map_or("", |t| &t.uri);
         let now = playing_now(&r.items, song, &self.audio.context_uri);
@@ -1027,6 +1036,79 @@ impl Desk {
             before += group.len();
         }
         self.paging(ui, r.next_offset, 50)
+    }
+
+    /// How much was played on this computer, and what the most.
+    fn statistics(&mut self, ui: &mut Ui, all: &[imusic_core::history::Summary]) {
+        ui.space(12.);
+        let names = ["Week", "Month", "Year", "All time"].map(tr);
+        if let Some(n) = self.choices(ui, "recents-period", &names, self.v.counted) {
+            self.v.counted = n
+        }
+        let Some(s) = all.get(self.v.counted) else { return };
+        ui.space(20.);
+        let minutes = s.ms / 60_000;
+        let time = if minutes < 60 {
+            tf("{n} min", &[("n", &minutes.to_string())])
+        } else {
+            tf("{h} hr {m} min", &[("h", &i18n::format_count(minutes / 60)), ("m", &(minutes % 60).to_string())])
+        };
+        let tiles = [(i18n::format_count(s.plays), "Plays|statistics"), (time, "Time listened"), (i18n::format_count(s.tracks as u64), "Different songs"), (i18n::format_count(s.artists as u64), "Artists")];
+        let corner = if css::classic() { 6. } else { 14. };
+        let cols = if ui.available_width() < 560. { 2 } else { 4 };
+        for (i, b) in cells(ui, tiles.len(), cols, vec2(12., 12.), 84.) {
+            ui.painter().fill(b, corner, Color::white(0.07));
+            text_snug(ui, sub(b, 16., 14., b.width() - 32., 32.), &tiles[i].0, 24., Weight::Bold, WHITE);
+            text_snug(ui, sub(b, 16., 48., b.width() - 32., 20.), tr(tiles[i].1), 13., Weight::Medium, MUTED)
+        }
+        ui.space(24.);
+        section_title(ui, tr("Plays|statistics"));
+        ui.space(8.);
+        let a = row(ui, 132.);
+        ui.painter().fill(a, corner, Color::white(0.05));
+        let most = s.bars.iter().map(|b| b.1).max().unwrap_or(0).max(1);
+        let field = Rect { min: a.min + vec2(16., 14.), max: a.max - vec2(16., 32.) };
+        let step = field.width() / s.bars.len().max(1) as f32;
+        let w = (step * 0.7).clamp(2., 34.);
+        for (i, (at, n)) in s.bars.iter().enumerate() {
+            let slot = rect(field.left() + step * i as f32, a.top(), step, a.height());
+            let h = (field.height() * *n as f32 / most as f32).max(3.);
+            let r = ui.interact(ui.make_id(("plays", i)), slot, Sense::Hover);
+            let c = if *n == 0 { Color::white(0.12) } else { accent_color().lerp(WHITE, if r.hovered { 0.35 } else { 0. }) };
+            ui.painter().fill(rect(slot.center().x - w * 0.5, field.bottom() - h, w, h), (w * 0.5).min(4.), c);
+            if r.hovered {
+                let when = day(&crate::session::iso(*at), true);
+                tooltip(ui.ctx, r.id, slot, &format!("{when}: {}", i18n::tn("{count} play", "{count} plays", *n)))
+            }
+        }
+        // The first and the last day or month below the ends.
+        if let [(first, _), .., (last, _)] = s.bars.as_slice() {
+            let line = sub(a, 16., a.height() - 26., a.width() - 32., 18.);
+            text(ui, line, &day(&crate::session::iso(*first), false), 12., Weight::Regular, MUTED);
+            let last = day(&crate::session::iso(*last), false);
+            let w = ui.ctx.measure(&last, 12., Weight::Regular).x + 1.;
+            text(ui, sub(line, line.width() - w, 0., w, 18.), &last, 12., Weight::Regular, MUTED)
+        }
+        let plays = |n: u64| i18n::tn("{count} play", "{count} plays", n);
+        let songs: Vec<Card> = s.top_tracks.iter().map(|(t, n)| Card { uri: t.uri.clone(), kind: EntityKind::Track, title: t.title.clone(), subtitle: format!("{} · {}", t.artist_names, plays(*n)), art: t.art.clone(), track: Some(t.clone()), ..Default::default() }).collect();
+        let artists: Vec<Card> = s.top_artists.iter().map(|(a, art, n)| Card { uri: a.uri.clone(), kind: EntityKind::Artist, title: a.name.clone(), subtitle: plays(*n), art: art.clone(), round: true, ..Default::default() }).collect();
+        let mut before = 0;
+        for (title, cards) in [("Most played", songs), ("Top artists", artists)] {
+            if cards.is_empty() {
+                continue;
+            }
+            ui.space(24.);
+            section_title(ui, tr(title));
+            ui.space(8.);
+            let (w, cols) = (self.grid_width(ui), columns(ui));
+            for (n, b) in self.grid_cells(ui, cards.len(), w, cols, vec2(12., 8.), |_| ENTRY) {
+                let c = &cards[n];
+                let on = self.audio.now_playing.as_ref().is_some_and(|t| t.uri == c.uri);
+                self.entry(ui, before + n, b, c, on)
+            }
+            before += cards.len()
+        }
+        ui.space(28.)
     }
 
     // ----- search -----

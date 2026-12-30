@@ -282,7 +282,20 @@ fn recents() -> Page {
     for (i, item) in items.iter_mut().enumerate() {
         item.added_at = format!("2026-12-{:02}T19:00:00Z", 22 - i as u32 / 3)
     }
-    Page::Recent(RecentsPage { total_count: items.len() as u64, items, next_offset: None })
+    // The night of December 22, a year of listening: more of it lately, and some songs more than others.
+    const NOW: u64 = 1_798_000_000_000;
+    let songs = all_tracks();
+    let played: Vec<_> = (0..900u64)
+        .map(|n| imusic_core::history::Played {
+            track: songs[(n * n % 97 % songs.len() as u64) as usize].clone(),
+            context: String::new(),
+            label: String::new(),
+            at: NOW - n * n * 36_000 - n * 1_500_000,
+            played_ms: 150_000 + n % 7 * 9_000,
+        })
+        .collect();
+    let summaries = imusic_core::history::PERIODS.iter().map(|days| imusic_core::history::summary(&played, *days, NOW)).collect();
+    Page::Recent(RecentsPage { total_count: items.len() as u64, items, next_offset: None, summaries })
 }
 fn words(uri: &str) -> Page {
     let timed = uri.ends_with("water1");

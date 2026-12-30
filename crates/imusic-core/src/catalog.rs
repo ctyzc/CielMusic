@@ -94,7 +94,7 @@ impl Default for EntityKind {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Card {
     pub uri: String,
     pub kind: EntityKind,
@@ -599,6 +599,8 @@ pub struct RecentsPage {
     pub items: Vec<RecentItem>,
     pub total_count: u64,
     pub next_offset: Option<u64>,
+    /// For each of [`crate::history::PERIODS`].
+    pub summaries: Vec<crate::history::Summary>,
 }
 
 /// What the service offers while a search is typed.
