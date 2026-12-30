@@ -406,7 +406,7 @@ async fn audit(a: &mut Audit, skin: Skin, size: (u32, u32)) {
             }
             a.look(&mut w, &format!("menu-{name}"));
             if name == "song" {
-                for sub in ["Add to playlist", "Sleep timer", "Share"] {
+                for sub in ["Add to playlist", "Sleep timer"] {
                     if let Some(p) = w.find(sub) {
                         w.press(p);
                         w.wait().await;

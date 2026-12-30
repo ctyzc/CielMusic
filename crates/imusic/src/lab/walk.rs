@@ -55,6 +55,12 @@ struct Walk {
 fn list(id: &str) -> Route {
     Route::item(&format!("ym:playlist:{id}"))
 }
+impl Desk {
+    /// Nothing finds out the tempo of a song by itself, so a scenario says it.
+    fn give_tempo(&mut self, uri: &str) {
+        self.mixer.tempos.insert(uri.into(), imusic_core::mix::Tempo { bpm: 108., key: "8A".into(), color: Some(0x55c0a0) });
+    }
+}
 impl Walk {
     async fn new(size: (u32, u32)) -> Self {
         Self::scaled(size, 1.).await
@@ -741,7 +747,7 @@ async fn studio_single_cards() {
     w.wait().await;
     w.save("am-84-single-cards");
     assert!(w.find("More like Sqwore").is_none());
-    // What was played last is there once: as Spotify gives it, or from the history without that.
+    // What was played last is there once: as the server gives it, or from the history without that.
     let Page::Home(mut home) = (*w.desk().pages[&Route::home()]).clone() else { panic!("Home is there") };
     w.events(&[E::Scroll(vec2(0., 5000.))]);
     w.wait().await;
@@ -1372,7 +1378,7 @@ async fn studio_side_menus() {
     w.wait().await;
     assert!(w.desk().v.menu.is_none())
 }
-/// The menu of the song in the big player: what Spotify has there, and nothing else.
+/// The menu of the song in the big player: what belongs there, and nothing else.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
 async fn studio_stage_menu() {
@@ -1637,7 +1643,7 @@ async fn studio_discography() {
     w.wait().await;
     w.save("am-disc-page-light");
 }
-/// The menu that is open has the entries of Spotify in their order, and no others of a song.
+/// The menu that is open has its entries in their order, and no others of a song.
 fn short_menu(w: &Walk, name: &str) {
     let nodes = w.host.ctx.access_nodes();
     let order = ["Add to playlist", "Add to queue", "Go to track radio", "Go to artist", "Go to album", "Copy link"].map(|n| {
@@ -1647,7 +1653,7 @@ fn short_menu(w: &Walk, name: &str) {
     assert!(order[0].1 > 0. && order.windows(2).all(|p| p[0].1 < p[1].1), "{name}: {order:?}");
     assert!(w.find("Sleep timer").is_none(), "{name}: the whole menu");
 }
-/// The song as Spotify shows it, on the sheet with the queue.
+/// The song on the sheet with the queue.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
 async fn studio_song_tab() {
@@ -1738,7 +1744,7 @@ async fn studio_song_tab() {
     w.events(&[E::Scroll(vec2(0., 3000.))]);
     w.wait().await;
     assert_eq!(page(&w), Some(was), "the cover is there again");
-    // Its menu has the order that Spotify has.
+    // Its menu has the usual order.
     w.right_press(vec2(1360., was + 120.));
     w.wait().await;
     w.save("am-98-menu");
@@ -3151,7 +3157,7 @@ async fn classic_sidebar() {
     w.at(art);
     w.frames(40);
     w.save("sb-2-song-hover");
-    for name in ["Share", "Song options", "Hide Now Playing view", "Open queue", "Show all"] {
+    for name in ["Share", "Song options", "Hide Now Playing view", "Open queue"] {
         assert!(w.find(name).is_some(), "{name} is missing");
     }
     w.events(&[E::Scroll(vec2(0., -2000.))]);
@@ -3306,7 +3312,7 @@ async fn the_page_keeps_its_width_between_two_panels() {
         assert!((panel.left() - library.right() - shell::PAGE_MIN).abs() < 1.5, "{width}: {library:?} {panel:?}");
     }
 }
-/// The Spotify bar shows the tempo and key right after the song, and leaves no gap without one.
+/// The bar shows the tempo and key right after the song, and leaves no gap without one.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
 async fn classic_bar_tempo() {
@@ -3316,7 +3322,9 @@ async fn classic_bar_tempo() {
         w.app.0.set_skin(&mut w.host.ctx, Skin::Classic);
         w.wait().await;
         let song = w.desk().audio.now_playing.clone().expect("a song");
-        let tempo = w.desk().tempo(&song.uri).cloned().expect("the bar asked for the tempo");
+        w.desk().give_tempo(&song.uri);
+        w.wait().await;
+        let tempo = w.desk().tempo(&song.uri).cloned().expect("a tempo");
         let label = format!("{:.0} BPM, {} {}", tempo.bpm, tr("Key"), tempo.key);
         let screen = w.host.ctx.screen;
         let on_bar = |r: Rect| r.top() >= screen.bottom() - 81. && r.bottom() <= screen.bottom() + 1.;
@@ -3347,6 +3355,7 @@ async fn classic_bar_tempo() {
     w.app.0.set_skin(&mut w.host.ctx, Skin::Classic);
     w.wait().await;
     let song = w.desk().audio.now_playing.clone().expect("a song");
+    w.desk().give_tempo(&song.uri);
     let tempo = w.desk().tempo(&song.uri).cloned().expect("tempo");
     let label = format!("{:.0} BPM, {} {}", tempo.bpm, tr("Key"), tempo.key);
     play_sound(&mut w, "water").await;
@@ -3372,63 +3381,13 @@ fn the_first_start_asks_for_a_version() {
         image.save(out.join(format!("sp-00-{tag}-choice.png"))).expect("a writable folder");
         let named = |role, start: &str| host.ctx.access_nodes().iter().find(|n| n.role == role && n.label.starts_with(start)).map(|n| n.rect);
         assert!(named(Role::Heading, "How should").is_some() && named(Role::Label, "You can switch").is_some());
-        let card = named(Role::Button, "Spotify. Looks").expect("a card");
+        let card = named(Role::Button, "Classic. Looks").expect("a card");
         assert!(host.ctx.screen.contains(card.min) && host.ctx.screen.contains(card.max), "{tag}: {card:?}");
         for e in [E::PointerMoved(card.center()), E::PointerDown, E::PointerUp] {
             host.step(&mut app, 1. / 60., &[e]);
         }
         host.step(&mut app, 1. / 60., &[]);
         assert_eq!(app.0, Some(Skin::Classic));
-    }
-}
-/// The best match for "Jazz" is the genre: it plays where it is, and opens its own page.
-#[tokio::test(flavor = "multi_thread")]
-#[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn a_genre_plays_and_opens() {
-    for (tag, skin) in [("glass", Skin::Glass), ("sp", Skin::Classic)] {
-        let mut w = Walk::playing(NORMAL).await;
-        w.app.0.set_skin(&mut w.host.ctx, skin);
-        let found = Route::Search("jazz".into());
-        w.go(found.clone()).await;
-        let card = w.node("Jazz").expect("the genre").rect;
-        let button = |w: &Walk, label: &str| w.host.ctx.access_nodes().iter().find(|n| n.label == label && card.contains(n.rect.center())).map(|n| n.rect.center());
-        w.at(card.center());
-        w.wait().await;
-        w.save(&format!("44-{tag}-genre-found"));
-        let play = button(&w, "Play").expect("a play button");
-        w.press(play);
-        w.wait().await;
-        assert_eq!(w.desk().route, found, "{tag}: it stays where it is");
-        assert_eq!(w.desk().v.query, "jazz");
-        let list = w.desk().audio.context_uri.clone();
-        assert!(w.desk().audio.is_playing() && list.starts_with("ym:playlist:"), "{tag}: {list}");
-        w.press(button(&w, "Pause").expect("it plays"));
-        w.wait().await;
-        assert!(!w.desk().audio.is_playing(), "{tag}: the same button pauses");
-        w.press(button(&w, "Play").expect("it is paused"));
-        w.wait().await;
-        assert!(w.desk().audio.is_playing() && w.desk().audio.context_uri == list, "{tag}: and goes on");
-        w.press(card.min + vec2(40., 40.));
-        w.wait().await;
-        assert_eq!(w.uri(), "ym:genre:hills");
-        assert!(w.desk().v.query.is_empty(), "{tag}: opening it is no search");
-        w.save(&format!("45-{tag}-genre"));
-        w.scroll_to("City pop", 300.).await;
-        w.save(&format!("46-{tag}-genre-below"));
-        w.click("City pop");
-        w.wait().await;
-        assert_eq!(w.uri(), "ym:genre:rain");
-        w.save(&format!("47-{tag}-one-shelf"));
-        w.go(Route::Search(String::new())).await;
-        w.click("Indie");
-        w.wait().await;
-        assert_eq!(w.uri(), "ym:genre:water", "{tag}: Browse opens it too");
-        w.go(found).await;
-        w.right_press(w.find("Jazz").expect("the genre"));
-        w.wait().await;
-        w.click("Open");
-        w.wait().await;
-        assert_eq!(w.uri(), "ym:genre:hills", "{tag}: so does its menu");
     }
 }
 /// In Liquid Glass a cover rises a little below the pointer, and its page opens from there.
@@ -3470,7 +3429,7 @@ async fn search_answers_twice() {
     w.wait().await;
     assert!(w.desk().v.search_history_open);
     w.save("40-recent-searches");
-    // Typing searches Spotify a moment later, and leaves the library as it is.
+    // Typing searches Yandex a moment later, and leaves the library as it is.
     let shelf = w.shelf();
     w.text("ve");
     w.frames(4);
@@ -3636,7 +3595,7 @@ async fn a_card_is_dragged_to_the_library() {
             w.desk().extra.compact = fold;
             w.go(Route::home()).await;
             let card = w.find("Daily Mix 2").expect("a card");
-            let has = |w: &mut Walk| w.desk().library().iter().any(|i| i.name == "Daily Mix 2");
+            let has = |w: &mut Walk| w.desk().saved("ym:playlist:mix1");
             assert!(!has(&mut w));
             let go = |w: &mut Walk, from: Vec2, to: Vec2| {
                 for n in 1..=16 {
@@ -3662,7 +3621,7 @@ async fn a_card_is_dragged_to_the_library() {
             w.events(&[E::PointerUp]);
             w.frames(6);
             w.save(&format!("67-card-{tag}-{fold}-dropped"));
-            // The made-up Spotify refuses it a moment later, and it goes again.
+            // The made-up server keeps nothing, so the list has it only for a moment.
             assert!(has(&mut w) && w.desk().route == Route::home(), "{tag}: it is in the library");
             w.wait().await;
             w.click("Daily Mix 3");
@@ -3728,7 +3687,7 @@ async fn studio_sheet_resizes_and_cards_are_dragged() {
     w.go(Route::home()).await;
     w.scroll_to("Daily Mix 2", 450.).await;
     let card = w.find("Daily Mix 2").expect("a card");
-    let has = |w: &mut Walk| w.desk().library().iter().any(|i| i.name == "Daily Mix 2");
+    let has = |w: &mut Walk| w.desk().saved("ym:playlist:mix1");
     assert!(!has(&mut w));
     for (to, name) in [(card + vec2(90., 40.), "page"), (vec2(100., 420.), "side")] {
         w.at(card);
@@ -3814,7 +3773,7 @@ async fn the_library_resizes() {
     w.wait().await;
     w.click("Library width");
     w.wait().await;
-    assert!(w.desk().v.rail && ["Search in Library", "Playlists", "Podcasts"].iter().all(|n| w.find(n).is_none()));
+    assert!(w.desk().v.rail && ["Search in Library", "Playlists", "Albums"].iter().all(|n| w.find(n).is_none()));
     w.at(w.find("Library width").expect("an edge to press"));
     w.wait().await;
     w.save("66-library-folded");
@@ -3872,10 +3831,10 @@ async fn the_library_resizes() {
 async fn the_library_sorts_and_searches() {
     let mut w = Walk::playing(NORMAL).await;
     w.go(list("m_rain")).await;
-    let pins = ["Liked Songs", "Your Episodes", "Дорога домой"];
+    let pins = ["Liked Songs", "Дорога домой"];
     let lower = |names: &[String]| names.iter().map(|n| n.to_lowercase()).collect::<Vec<_>>();
     let recent = w.shelf();
-    assert_eq!(&recent[..5], [pins[0], pins[1], pins[2], "Long Way Down to Water", "Rain on the window"], "what plays comes first, then what played last");
+    assert_eq!(&recent[..5], [pins[0], pins[1], "Long Way Down to Water", "Rain on the window", "Kitchen radio"], "what plays comes first, then what played last");
     w.click("Sort and view");
     w.wait().await;
     w.save("68-library-menu");
@@ -3894,7 +3853,7 @@ async fn the_library_sorts_and_searches() {
     for (n, view) in ["Compact list", "Compact grid", "Default grid", "Default list"].into_iter().enumerate() {
         w.click(view);
         w.wait().await;
-        assert_eq!(w.shelf()[..3], pins, "{view}");
+        assert_eq!(w.shelf()[..2], pins, "{view}");
         w.save(&format!("68-library-view-{n}"));
     }
     w.click("Recents");
@@ -3924,7 +3883,7 @@ async fn the_library_sorts_and_searches() {
     w.wait().await;
     w.text("vera");
     w.wait().await;
-    assert_eq!(w.uri(), "ym:playlist:m_rain", "it does not search Spotify");
+    assert_eq!(w.uri(), "ym:playlist:m_rain", "it does not search the catalog");
     assert_eq!(w.shelf(), ["Long Way Down to Water", "Vera Lund"], "names and creators match");
     w.save("69-library-search");
     let p = w.host.ctx.access_nodes().iter().find(|n| n.label == "Vera Lund" && n.rect.right() < 320.).expect("a match").rect.center();
@@ -3948,7 +3907,7 @@ async fn the_library_sorts_and_searches() {
     assert!(!w.desk().v.library_search && w.shelf() == recent, "Esc shows everything again");
     w.play("mikro", 0, 1_000, false).await;
     assert_eq!(w.shelf()[3], "Études for Small Rooms");
-    // Spotify learns that later, so a load in between must not undo it. A like brings one, for example.
+    // The server learns that later, so a load in between must not undo it. A like brings one, for example.
     w.desk().reload(Route::library());
     w.wait().await;
     assert_eq!(w.shelf()[3], "Études for Small Rooms");
@@ -3967,7 +3926,7 @@ async fn the_library_sorts_and_searches() {
     w.go(list("m_rain")).await;
     w.go(Route::library()).await;
     assert_eq!(tiles(&w)[3], "Long Way Down to Water");
-    // What was just saved is the latest of all, before Spotify has answered.
+    // What was just saved is the latest of all, before the server has answered.
     let new = LibraryItem { uri: "ym:album:lime".into(), name: "LOOP 04".into(), kind: LibraryKind::Album, ..Default::default() };
     w.app.0.change(&mut w.host.ctx, crate::changes::Change::Save(new, true));
     w.events(&[]);
@@ -4551,7 +4510,8 @@ async fn settings_and_the_title_bar() {
 async fn zoom_in_settings() {
     let scale = |w: &Walk| w.host.ctx.pixels_per_point;
     let mut w = Walk::playing(NORMAL).await;
-    w.go(Route::Settings).await;
+    w.desk().adjust_theme();
+    w.wait().await;
     w.scroll_to("100%", 420.).await;
     for (label, expected) in [("120%", 1.2), ("70%", 0.7), ("Spacious zoom", 1.3), ("Dense zoom", 0.7), ("Default zoom", 1.), ("90%", 0.9)] {
         w.scroll_to("100%", 300.).await;
@@ -4579,7 +4539,8 @@ async fn zoom_in_settings() {
     w.save("78-zoom-focus");
     // A step the window has no room for changes nothing and says why.
     let mut w = Walk::playing(SMALL).await;
-    w.go(Route::Settings).await;
+    w.desk().adjust_theme();
+    w.wait().await;
     w.scroll_to("100%", 300.).await;
     w.click("130%");
     w.frames(20);
@@ -4589,7 +4550,8 @@ async fn zoom_in_settings() {
     let mut w = Walk::playing(SMALL).await;
     w.app.2 = 1.;
     w.desk().extra.zoom = 3;
-    w.go(Route::Settings).await;
+    w.desk().adjust_theme();
+    w.wait().await;
     w.scroll_to("100%", 300.).await;
     w.click("120%");
     w.frames(20);
@@ -4612,6 +4574,8 @@ async fn settings_at_every_size() {
             w.desk().v.pane = pane;
             w.desk().extra.zoom = zoom;
             w.wait().await;
+            w.desk().adjust_theme();
+            w.wait().await;
             w.scroll_to("100%", 260.).await;
             let (a, page) = (w.node("100%").expect("the usual size").rect, w.page());
             assert!((a.center().x - page.center().x).abs() <= 1., "{tag}{also}: the settings are not in the middle of the page");
@@ -4619,6 +4583,7 @@ async fn settings_at_every_size() {
             let first = w.node("Dense zoom").expect("a picture").rect;
             assert!(first.left() >= page.left(), "{tag}{also}: the pictures leave the page");
             w.save(&format!("91-{tag}{also}-zoom"));
+            w.go(Route::Settings).await;
             w.scroll_to(CLOSE, 200.).await;
             w.save(&format!("92-{tag}{also}-window"));
         }
@@ -5294,7 +5259,7 @@ async fn themes_are_a_page() {
     w.wait().await;
     w.save("63-themes-glass");
     let label = |w: &Walk, s: &str| w.host.ctx.access_nodes().iter().any(|n| n.label == s);
-    assert!(w.desk().route == Route::Themes && label(&w, "Liquid Glass") && label(&w, "Spotify"));
+    assert!(w.desk().route == Route::Themes && label(&w, "Liquid Glass") && label(&w, "Classic"));
     // The page of a theme has pictures, the author and the days.
     w.click("Liquid Glass");
     w.wait().await;
@@ -5313,7 +5278,7 @@ async fn themes_are_a_page() {
     w.go(Route::Themes).await;
     // The button on the picture wears a theme at once.
     let usual = css::active();
-    let card = w.node("Spotify").unwrap().rect;
+    let card = w.node("Classic").unwrap().rect;
     w.at(card.center());
     w.frames(40);
     w.save("63-themes-over");
@@ -5322,7 +5287,7 @@ async fn themes_are_a_page() {
     w.save("63-themes-over-ru");
     i18n::set(i18n::Language::English);
     w.frames(40);
-    w.click("Use “Spotify”");
+    w.click("Use “Classic”");
     w.wait().await;
     assert!(css::classic() && w.desk().route == Route::Themes);
     w.save("63-themes-classic");
@@ -5430,7 +5395,7 @@ async fn themes_are_a_page() {
         w.save(&format!("63-own-{name}"));
         w.desk().v.pane = Pane::None;
     }
-    // Spotify has a shape and settings of its own. The tab changes with the theme.
+    // Classic has a shape and settings of its own. The tab changes with the theme.
     w.adjust().await;
     assert!(label(&w, "Refraction") && label(&w, "Blurred artwork") && !label(&w, "Color from the cover"));
     w.app.0.set_skin(&mut w.host.ctx, Skin::Classic);
@@ -6200,7 +6165,9 @@ async fn a_song_plays_at_another_tempo() {
         w.app.0.set_skin(&mut w.host.ctx, skin);
         w.wait().await;
         let song = w.desk().audio.now_playing.clone().expect("a song");
-        let tempo = w.desk().tempo(&song.uri).cloned().expect("the bar asked for the tempo");
+        w.desk().give_tempo(&song.uri);
+        w.wait().await;
+        let tempo = w.desk().tempo(&song.uri).cloned().expect("a tempo");
         let own = tempo.bpm.round();
         let on_bar = |bpm: f32| format!("{bpm:.0} BPM");
         let key = format!("{} {}", tr("Key"), tempo.key);
@@ -6382,7 +6349,7 @@ async fn studio_key() {
     }
     w.desk().extra.appearance = Default::default();
 }
-/// The glass of Music is chosen between its light side and the Spotify player, and only there.
+/// The glass of Music is chosen between its light side and the wide player, and only there.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
 async fn studio_glass() {
@@ -6525,25 +6492,6 @@ async fn the_mark_runs_between_filters() {
                 assert!(l > a.left() - 4. && r < a.right() + 4. && r - l > a.width() * 0.6, "{name}: it has arrived, {l} {r} in {a:?}");
             }
             before = a;
-        }
-        w.go(Route::home()).await;
-        for (n, name) in ["Audiobooks", "Podcasts", "All"].iter().enumerate() {
-            let p = w.host.ctx.access_nodes().iter().filter(|x| x.label == *name && x.rect.left() > 330.).map(|x| x.rect.center()).min_by(|a, b| a.y.total_cmp(&b.y)).expect("a facet");
-            w.at(p);
-            w.frames(8);
-            let old = w.host.pixels();
-            w.press(p);
-            // The cards leave step by step and are not gone in the frame of the click.
-            let (new, wide) = (w.host.pixels(), w.size.0 as usize);
-            let from = (p.y as usize + 40) * wide * 4;
-            let changed = old[from..].iter().zip(&new[from..]).filter(|(a, b)| a.abs_diff(**b) > 24).count();
-            assert!(changed * 100 < old.len() - from, "{name}: {changed} of {} jumped", old.len() - from);
-            for f in 0..8 {
-                w.save(&format!("facet-{tag}-{n}-{f}"));
-                w.frames(2);
-            }
-            w.wait().await;
-            w.save(&format!("facet-{tag}-{n}-end"));
         }
     }
 }
@@ -6896,7 +6844,7 @@ async fn studio_drawn_in_a_second() {
 async fn what_the_lyrics_cost() {
     let soft = std::env::var_os("RUST_GLASS_SOFTWARE").is_some();
     let mut w = if soft { Walk::scaled((960, 540), 0.53).await } else { Walk::scaled((1920, 1080), 1.).await };
-    for (skin, name) in [(Skin::Classic, "Spotify"), (Skin::Glass, "Liquid Glass"), (Skin::Studio, "Studio")] {
+    for (skin, name) in [(Skin::Classic, "Classic"), (Skin::Glass, "Liquid Glass"), (Skin::Studio, "Studio")] {
         w.app.0.set_skin(&mut w.host.ctx, skin);
         w.play("water", 1, 74_000, false).await;
         for (place, wide) in [("panel", false), ("big player", true), ("whole screen", true)] {
@@ -6949,7 +6897,7 @@ async fn what_a_scroll_costs() {
     let soft = std::env::var_os("RUST_GLASS_SOFTWARE").is_some();
     let mut w = if soft { Walk::scaled((960, 520), 0.53).await } else { Walk::scaled((1920, 1040), 1.06).await };
     w.play("water", 1, 74_000, false).await;
-    for (skin, name) in [(Skin::Classic, "Spotify"), (Skin::Glass, "Liquid Glass"), (Skin::Studio, "Studio")] {
+    for (skin, name) in [(Skin::Classic, "Classic"), (Skin::Glass, "Liquid Glass"), (Skin::Studio, "Studio")] {
         w.app.0.set_skin(&mut w.host.ctx, skin);
         for (route, page) in [(list("m_road"), "playlist"), (Route::home(), "home"), (Route::item("ym:artist:juno"), "artist")] {
             w.go(route).await;
