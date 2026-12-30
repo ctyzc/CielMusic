@@ -1,0 +1,67 @@
+name: Windows
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Тесты и сборка
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Тесты
+        run: cargo test --locked --workspace
+      - name: Сборка
+        run: cargo build --locked --release -p imusic
+      - name: Упаковка
+        run: ./scripts/package-windows.ps1
+      - name: Запуск
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          New-Item -ItemType Directory -Force shots | Out-Null
+          function Shot($name) {
+            $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+            $p = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($p).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $p.Save("$pwd/shots/$name.png")
+          }
+          # Первый экран программы, потом окно входа. Туда ничего не вводится.
+          foreach ($case in @(@{ name = 'start'; args = @() }, @{ name = 'login'; args = @('--login') })) {
+            $run = @{ FilePath = 'target/release/IMusic.exe'; PassThru = $true }
+            if ($case.args) { $run.ArgumentList = $case.args }
+            $app = Start-Process @run
+            Start-Sleep 20
+            Shot $case.name
+            if ($app.HasExited) { throw "$($case.name): программа закрылась с кодом $($app.ExitCode)" }
+            $app.Refresh()
+            if ($app.MainWindowHandle -eq 0) { throw "$($case.name): окно не открылось" }
+            Stop-Process $app
+            Start-Sleep 2
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-${{ github.run_number }}
+          path: shots
+          retention-days: 7
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IMusic-windows-${{ github.run_number }}
+          path: dist/windows/*.exe
+          retention-days: 14
+          if-no-files-found: error

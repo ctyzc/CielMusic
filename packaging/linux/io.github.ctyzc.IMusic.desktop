@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=IMusic
+GenericName=Music Player
+Comment=Unofficial client for Yandex Music
+Exec=IMusic
+Icon=io.github.ctyzc.IMusic
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+Keywords=music;yandex;player;streaming;
+StartupNotify=true
+StartupWMClass=io.github.ctyzc.IMusic
