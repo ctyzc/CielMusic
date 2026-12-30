@@ -350,7 +350,7 @@ impl ArtworkQuality {
         }
     }
 }
-/// Whether windows of the Apple Music version are light or dark.
+/// Whether windows of the Studio version are light or dark.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Appearance {
     /// As the rest of the system.
@@ -367,11 +367,11 @@ impl Appearance {
 pub enum Skin {
     #[default]
     Glass,
-    Spotify,
-    Apple,
+    Classic,
+    Studio,
 }
 impl Skin {
-    pub const ALL: [(Self, &'static str); 3] = [(Self::Apple, "Studio"), (Self::Spotify, "Classic"), (Self::Glass, "Liquid Glass")];
+    pub const ALL: [(Self, &'static str); 3] = [(Self::Studio, "Studio"), (Self::Classic, "Classic"), (Self::Glass, "Liquid Glass")];
 }
 /// How the line that is being sung lights up.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -408,7 +408,7 @@ impl LibraryView {
     ];
     pub fn icon(self) -> Icon {
         match self {
-            Self::List if css::spotify() => Icon::Listing,
+            Self::List if css::classic() => Icon::Listing,
             _ => Self::ALL[self as usize].2,
         }
     }
@@ -427,7 +427,7 @@ pub enum LibrarySort {
 impl LibrarySort {
     pub const ALL: [(Self, &'static str); 4] = [(Self::Recents, "Recents"), (Self::Added, "Recently added"), (Self::Name, "Alphabetical"), (Self::Creator, "Creator")];
 }
-/// The order of the page of albums or of playlists in the Apple Music version.
+/// The order of the page of albums or of playlists in the Studio version.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct CardOrder {
     pub key: LibrarySort,
@@ -448,7 +448,7 @@ pub type ListLook = PlaylistSortSetting;
 pub enum Sorted {
     /// `plays` tells whether Spotify counted how often these songs were played.
     Songs { uri: String, liked: bool, plays: bool },
-    Cards(apple::Place),
+    Cards(studio::Place),
     /// The discography of an artist.
     Records,
 }
@@ -470,7 +470,7 @@ pub enum PlaylistSort {
     Album,
     Added,
     Duration,
-    /// How often everybody played it. Only the Apple Music version offers it.
+    /// How often everybody played it. Only the Studio version offers it.
     Plays,
 }
 impl PlaylistSort {
@@ -513,7 +513,7 @@ pub const PLAYLIST_SORTS: [PlaylistSort; 6] = [
     PlaylistSort::Added,
     PlaylistSort::Duration,
 ];
-/// An entry that was hidden from the sidebar of the Apple Music version.
+/// An entry that was hidden from the sidebar of the Studio version.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct SideHidden {
@@ -622,33 +622,33 @@ pub struct Extras {
     pub compact: bool,
     pub library_view: LibraryView,
     pub library_sort: LibrarySort,
-    /// Orders of the pages of albums and of playlists in the Apple Music version, once chosen.
+    /// Orders of the pages of albums and of playlists in the Studio version, once chosen.
     pub album_order: Option<CardOrder>,
     pub playlist_order: Option<CardOrder>,
     /// The order of the discography of an artist there, by the day or by the name, and whether it shows
     /// only the covers.
     pub record_order: Option<CardOrder>,
     pub record_grid: bool,
-    /// Parts of the sidebar of the Apple Music version that are folded, by their English titles.
+    /// Parts of the sidebar of the Studio version that are folded, by their English titles.
     pub folded: Vec<String>,
     /// The order of its entries where that was changed, by the name of their part.
     pub side_order: HashMap<String, Vec<String>>,
     /// The entries that were hidden there, the last one at the end.
     pub side_hidden: Vec<SideHidden>,
-    /// Where the columns of songs end in the Apple Music version, as shares of their room: those of a
+    /// Where the columns of songs end in the Studio version, as shares of their room: those of a
     /// list, and those of an album. 0 is the usual place.
     pub song_columns: [[f32; 2]; 2],
     /// Which of these columns are hidden, in a list and on an album: the one behind the title, and the last.
     pub song_hidden: [[bool; 2]; 2],
-    /// Width the listener gave the column of the artists in the Apple Music version. 0 is the usual one.
+    /// Width the listener gave the column of the artists in the Studio version. 0 is the usual one.
     pub artists_width: f32,
     /// Width the listener gave the library. 0 is the usual one.
     pub library_width: f32,
     /// From before every theme had settings of its own, like `plain`, `theme_background` and `glass`.
     /// [`themes::convert`] puts them there.
     #[serde(skip_serializing)]
-    pub spotify_panel: bool,
-    /// The sheet on the right that was open in the Apple Music version, which opens again at the next start.
+    pub classic_panel: bool,
+    /// The sheet on the right that was open in the Studio version, which opens again at the next start.
     #[serde(default)]
     pub side_open: Option<Pane>,
     /// Width the listener gave the panel on the right. 0 is the usual one.
@@ -828,7 +828,7 @@ impl Extras {
 pub type Pages = HashMap<Route, Arc<Page>>;
 #[derive(Default)]
 pub struct View {
-    pub apple: apple::State,
+    pub studio: studio::State,
     pub card_seq: u64,
     pub eq: equalizer::Editor,
     pub edit_when_ready: Option<String>,
@@ -906,7 +906,7 @@ pub struct View {
     pub page_scroll: f32,
     /// The queue as it is after a song was dragged, until the player says so too, and how long to wait.
     pub queue_moved: Option<(Arc<Vec<imusic_player::UpcomingItem>>, f64)>,
-    /// The line of buttons in the head of a list, where the Spotify version puts its sort order.
+    /// The line of buttons in the head of a list, where the Classic version puts its sort order.
     /// What the buttons in the head of a page leave of their line.
     pub head_actions: Rect,
     /// What the sidebar showed last, and what fades out of it since `pane_at`.
@@ -1028,7 +1028,7 @@ pub struct View {
     pub hero_stand: Option<(Route, ImageId, f64)>,
     pub rendering_old: bool,
     pub search_history_open: bool,
-    /// Below the field of the Apple Music version while one types: what Spotify offered, whether it is
+    /// Below the field of the Studio version while one types: what Spotify offered, whether it is
     /// seen, when to ask for more, and the line that the arrow keys went to.
     pub suggestions: imusic_core::catalog::Suggestions,
     pub suggest_open: bool,
@@ -1228,7 +1228,7 @@ fn ago_key(lang: Language, n: i64, unit: &str) -> String {
     match i18n::plural(lang, n.unsigned_abs()) {
         i18n::Plural::One => format!("{{count}} {unit} ago"),
         i18n::Plural::Few => format!("{{count}} {unit}s few ago"),
-        i18n::Plural::Many if matches!(lang, Language::Russian | Language::Polish) => format!("{{count}} {unit}s many ago"),
+        i18n::Plural::Many if lang == Language::Russian => format!("{{count}} {unit}s many ago"),
         i18n::Plural::Many => format!("{{count}} {unit}s ago"),
     }
 }

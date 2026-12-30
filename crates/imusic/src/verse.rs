@@ -11,7 +11,7 @@ use sung::{look_of, looks, rest, rows, Row};
 
 /// Kana above the words, in em of the line.
 const RUBY: f32 = 0.42;
-/// Part of the panel on the right that stays free below the last line in the Apple Music version. The
+/// Part of the panel on the right that stays free below the last line in the Studio version. The
 /// lyrics cannot be scrolled further than that.
 const PANEL_REST: f32 = 0.3;
 /// Lines are this much further apart where kana stand between them.
@@ -172,8 +172,8 @@ impl Desk {
                 spinner(ui, a.center(), 1.);
                 return;
             }
-            if css::apple() {
-                return Self::no_lyrics_apple(ui, a);
+            if css::studio() {
+                return Self::no_lyrics_studio(ui, a);
             }
             center(ui, a, tr("Lyrics unavailable"), 21., Weight::Bold, WHITE);
             if song.uri.starts_with("ym:track:")
@@ -201,9 +201,9 @@ impl Desk {
         let laid_width = ui.ctx.try_get::<f32>(wide_id).filter(|w| (w - width).abs() < 1.).unwrap_or(width);
         ui.ctx.set(wide_id, laid_width);
         // Left aligned on the color of the cover, and what is sung stays white.
-        let flat = big && css::spotify();
+        let flat = big && css::classic();
         // Large and on the left, everything but the line that is sung faint.
-        let music = big && css::apple();
+        let music = big && css::studio();
         // Black text needs a cover that is bright enough, and the big player is dark at the bottom.
         let dark = self.v.expanded || css::see_through() || self.cover_color(Some((&song.art, song.color))).luma() < 0.36;
         let size = if flat {
@@ -220,7 +220,7 @@ impl Desk {
         let centered = big && !flat && !music;
         // How far down the line that is sung stands.
         let full = a.height() - if card.is_some() { 0. } else { 34. };
-        let panel = css::apple() && !big;
+        let panel = css::studio() && !big;
         let focus = if card.is_some() { 0.5 } else if music { 0.36 } else if panel { 0.3 } else { 0.5 };
         let wrap = laid_width * if big { 0.83 } else { 0.90 };
         let style = TextStyle::new(size).weight(Weight::Bold).wrap(wrap).align(if centered {
@@ -274,7 +274,7 @@ impl Desk {
             let fade = (b.height() * 0.22).min(size * 2.7);
             // Dots take no room before and after their time.
             let height = |n: usize| if laid[n].0.line.is_some() || active == Some(n) { laid[n].1 } else { 0. };
-            let (lead, tail) = if synced { (if css::apple() { fade * 0.3 } else { (b.height() - size - pad).max(0.) * focus }, (b.height() - laid.last().unwrap().1).max(0.) * (1. - focus)) } else { (0., 0.) };
+            let (lead, tail) = if synced { (if css::studio() { fade * 0.3 } else { (b.height() - size - pad).max(0.) * focus }, (b.height() - laid.last().unwrap().1).max(0.) * (1. - focus)) } else { (0., 0.) };
             // On a card the button is over the last lines.
             let (lead, tail) = if card.is_some() { (0., 46.) } else { (lead, if panel { b.height() * PANEL_REST } else { tail }) };
             let manual = ui.make_id("manual");
@@ -320,7 +320,7 @@ impl Desk {
             let mut next = laid.get(active.map_or(0, |n| n + 1)).map(|r| r.0.from.saturating_sub(now).max(1));
             let mut wake = |ms: u64| next = Some(next.map_or(ms, |n| n.min(ms)));
             // Two bars next to each other, that of the page and one here, are one too many.
-            ScrollArea::new().id("lines").speed(motion::speed(Move::Lyrics)).bars(!css::apple()).height(b.height()).fade(if card.is_some() { 6. } else if css::apple() { fade * 0.5 } else { fade }, if card.is_some() { 44. } else { fade }).show(ui, |ui| {
+            ScrollArea::new().id("lines").speed(motion::speed(Move::Lyrics)).bars(!css::studio()).height(b.height()).fade(if card.is_some() { 6. } else if css::studio() { fade * 0.5 } else { fade }, if card.is_some() { 44. } else { fade }).show(ui, |ui| {
                 ui.spacing = 0.;
                 ui.space(lead);
                 for (n, (line, full)) in laid.iter().enumerate() {
@@ -334,7 +334,7 @@ impl Desk {
                     let shade = |sung: bool, h: f32| {
                         if !synced {
                             WHITE
-                        } else if css::apple() {
+                        } else if css::studio() {
                             Color::white((0.36 - distance * 0.34).clamp(0.12, 0.36) + 0.2 * h)
                         } else if flat {
                             match (sung, dark) {
@@ -394,7 +394,7 @@ impl Desk {
                                 paper.fade(if sung { 0.4 } else if synced && active.is_some() { 0.9 } else { 1. }).lerp(WHITE, h * 0.5)
                             } else if !synced {
                                 WHITE
-                            } else if css::apple() {
+                            } else if css::studio() {
                                 Color::white((0.36 - distance * 0.34).clamp(0.12, 0.36) + 0.2 * h)
                             } else if flat {
                                 match (sung, dark) {
@@ -461,7 +461,7 @@ impl Desk {
         if card.is_some() {
             return;
         }
-        self.verse_foot(ui, rect(b.left(), a.top() + full + 6., width, 26.), l, flat || css::apple())
+        self.verse_foot(ui, rect(b.left(), a.top() + full + 6., width, 26.), l, flat || css::studio())
     }
 }
 

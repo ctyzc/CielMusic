@@ -245,9 +245,9 @@ fn crop(w: &Walk, name: &str, at: Rect) {
 #[ignore = "needs IMUSIC_FIXTURE and a GPU, and half an hour"]
 async fn audit_of_all_languages() {
     let mut a = Audit::new();
-    for (skin, name) in [(Skin::Glass, "glass"), (Skin::Spotify, "spotify"), (Skin::Apple, "apple")] {
+    for (skin, name) in [(Skin::Glass, "glass"), (Skin::Classic, "classic"), (Skin::Studio, "studio")] {
         for (size, tag) in [(SMALL, "small"), (NORMAL, "normal")] {
-            if !a.wants(name) && a.only.as_ref().is_some_and(|o| o.iter().any(|s| ["glass", "spotify", "apple"].contains(&s.as_str()))) || a.only.as_ref().is_some_and(|o| o.iter().any(|s| ["small", "normal"].contains(&s.as_str())) && !a.wants(tag)) {
+            if !a.wants(name) && a.only.as_ref().is_some_and(|o| o.iter().any(|s| ["glass", "classic", "studio"].contains(&s.as_str()))) || a.only.as_ref().is_some_and(|o| o.iter().any(|s| ["small", "normal"].contains(&s.as_str())) && !a.wants(tag)) {
                 continue;
             }
             a.tag = format!("{name}-{tag}");
@@ -292,7 +292,7 @@ async fn audit(a: &mut Audit, skin: Skin, size: (u32, u32)) {
             ("themes", Route::Themes, 2),
             ("theme", Route::Theme("nord".into()), 2),
         ] {
-            if matches!(route, Route::Records(_)) && skin != Skin::Apple {
+            if matches!(route, Route::Records(_)) && skin != Skin::Studio {
                 continue;
             }
             w.go(route).await;

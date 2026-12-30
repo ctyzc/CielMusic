@@ -12,7 +12,7 @@ fn preview_dark(ui: &mut Ui, a: Rect, skin: Skin) {
     let line = Color::white(0.32);
     let mut p = ui.painter();
     match skin {
-        Skin::Spotify => {
+        Skin::Classic => {
             let panel = Color::hex(0x121212);
             p.fill(a, 6., Color::hex(0));
             p.fill(at(40., 2.5, 26., 4.), Corner::Capsule, Color::hex(0x2a2a2a));
@@ -34,11 +34,11 @@ fn preview_dark(ui: &mut Ui, a: Rect, skin: Skin) {
             p.fill(at(48., 50.7, 3.6, 3.6), Corner::Capsule, Color::WHITE);
             p.fill(at(3., 51., 6., 6.), 1.5, Color::hex(0x8fb4e8));
         }
-        Skin::Apple => {
+        Skin::Studio => {
             p.fill(a, 6., Color::hex(0x1c2a3a));
             p.fill(at(0., 0., 22., 60.), 6., Color::white(0.07));
             for n in 0..6 {
-                p.fill(at(4., 11. + n as f32 * 5.6, 2.6, 2.6), 1., apple::BLUE);
+                p.fill(at(4., 11. + n as f32 * 5.6, 2.6, 2.6), 1., studio::BLUE);
                 p.fill(at(8.5, 11.6 + n as f32 * 5.6, 9., 1.4), 1., line);
             }
             // Whoever is signed in, at the bottom.
@@ -94,9 +94,9 @@ pub fn cards(ui: &mut Ui, a: Rect, on: Option<Skin>) -> Option<Skin> {
     for (n, (skin, name)) in Skin::ALL.into_iter().enumerate() {
         let b = sub(a, n as f32 * (w + 16.), 0., w, a.height());
         let what = match skin {
-            Skin::Spotify => tr("Looks like the desktop app. Lightest on the GPU."),
+            Skin::Classic => tr("Looks like the desktop app. Lightest on the GPU."),
             Skin::Glass => tr("Blurred glass over the artwork."),
-            Skin::Apple => tr("Looks like Music on a Mac."),
+            Skin::Studio => tr("Looks like Music on a Mac."),
         };
         let (r, h) = hit_line(ui, ("skin", n), b, name);
         if let Some(node) = ui.ctx.access_edit(r.id) {
@@ -168,7 +168,7 @@ impl Desk {
         fonts(ctx, skin);
         self.look = Look::of(skin);
         self.look.apply(ctx);
-        if apple::Place::of(&self.route).is_some() {
+        if studio::Place::of(&self.route).is_some() {
             // Only that version has these pages.
             self.switch(Route::home())
         }
@@ -193,10 +193,10 @@ fn a_choice_before_signing_in_keeps_the_other_settings() {
     store_to(&path, Skin::Glass);
     assert_eq!(read(), serde_json::json!({ "skin": Skin::Glass }));
     std::fs::write(&path, r#"{ "zoom": 1, "of a later version": [2] }"#).unwrap();
-    store_to(&path, Skin::Spotify);
-    assert_eq!(read(), serde_json::json!({ "skin": Skin::Spotify, "zoom": 1, "of a later version": [2] }));
+    store_to(&path, Skin::Classic);
+    assert_eq!(read(), serde_json::json!({ "skin": Skin::Classic, "zoom": 1, "of a later version": [2] }));
     let extra: Extras = serde_json::from_value(read()).unwrap();
-    assert_eq!((extra.skin, extra.zoom, extra.lyric_size), (Some(Skin::Spotify), 1, 1));
+    assert_eq!((extra.skin, extra.zoom, extra.lyric_size), (Some(Skin::Classic), 1, 1));
     assert_eq!(serde_json::from_str::<Extras>("{}").unwrap().skin, None, "older settings ask once");
 
     std::fs::write(&path, "{ damaged").unwrap();

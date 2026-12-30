@@ -22,7 +22,7 @@ fn passed(b: Rect, picked: Rect) -> f32 {
 }
 
 impl Desk {
-    pub fn outputs_apple(&mut self, ui: &mut Ui) {
+    pub fn outputs_studio(&mut self, ui: &mut Ui) {
         let a = row(ui, OUTPUT);
         surface(ui, a, 16., 0.);
         ui.painter().icon(vec2(a.left() + 25., a.center().y), 23., Icon::Devices, accent_color());

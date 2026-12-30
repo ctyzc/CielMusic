@@ -326,7 +326,7 @@ impl Desk {
                 self.v.expanded = false;
                 self.v.fullscreen = false;
                 // Not every page has room for the field there.
-                if css::apple() && !matches!(self.route, Route::Search(_)) && !self.v.apple.asks {
+                if css::studio() && !matches!(self.route, Route::Search(_)) && !self.v.studio.asks {
                     self.go(Route::Search(String::new()))
                 }
             }

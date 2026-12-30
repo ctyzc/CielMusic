@@ -7,8 +7,8 @@ const STRIP: f32 = 36.;
 /// Width kept free for the window controls at the right end of the strip.
 const CONTROLS: f32 = 105.;
 pub const OWN_FRAME: bool = !cfg!(target_os = "macos");
-/// Size of a window button in the Apple Music version: as wide as in Windows 11, and as tall as the line with
-/// the buttons of the page, so that all of their signs are in one row. The Spotify version has them in the
+/// Size of a window button in the Studio version: as wide as in Windows 11, and as tall as the line with
+/// the buttons of the page, so that all of their signs are in one row. The Classic version has them in the
 /// line with its search, see [`set_line`].
 const BUTTON: Vec2 = vec2(46., 52.);
 
@@ -65,17 +65,17 @@ thread_local! {
     pub static AS_ELSEWHERE: Cell<bool> = const { Cell::new(false) };
 }
 thread_local! {
-    /// How tall the first line of the Spotify version is.
-    static TALL: Cell<f32> = const { Cell::new(spotify::TOP) };
+    /// How tall the first line of the Classic version is.
+    static TALL: Cell<f32> = const { Cell::new(classic::TOP) };
 }
-/// Tells how tall the line is that the Spotify version has at the top of the window now. The buttons are in
+/// Tells how tall the line is that the Classic version has at the top of the window now. The buttons are in
 /// the middle of it.
 pub fn set_line(tall: f32) {
     TALL.set(tall)
 }
 /// Whether the window buttons are in one line with those of the page.
 fn in_line() -> bool {
-    css::apple() || css::spotify()
+    css::studio() || css::classic()
 }
 /// Whether IMusic draws the window buttons.
 pub fn own_frame() -> bool {
@@ -85,12 +85,12 @@ pub fn own_frame() -> bool {
     }
     OWN_FRAME
 }
-/// Where the Apple Music and the Spotify version have the window buttons: in the upper right corner, equally wide at any
+/// Where the Studio and the Classic version have the window buttons: in the upper right corner, equally wide at any
 /// zoom. Without a size where there are none, on macOS and on a `whole` screen.
 pub fn buttons(ctx: &Context, whole: bool) -> Rect {
     let a = ctx.screen;
     let zoom = ZOOM.load(std::sync::atomic::Ordering::Relaxed).max(1) as f32 / 100.;
-    let size = if own_frame() && !whole { vec2(3. * BUTTON.x / zoom, if css::spotify() { TALL.get() } else { BUTTON.y }) } else { Vec2::ZERO };
+    let size = if own_frame() && !whole { vec2(3. * BUTTON.x / zoom, if css::classic() { TALL.get() } else { BUTTON.y }) } else { Vec2::ZERO };
     rect(a.right() - size.x, a.top(), size.x, size.y)
 }
 
@@ -101,7 +101,7 @@ fn maximize_place(ctx: &Context) -> Rect {
     rect(b.left() + b.width() / 3., b.top(), b.width() / 3., b.height())
 }
 
-/// What a point on the first line of the Apple Music or the Spotify version is on.
+/// What a point on the first line of the Studio or the Classic version is on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Part {
     /// Moves the window.
@@ -125,8 +125,8 @@ struct Line {
 }
 impl Line {
     fn of(ctx: &Context) -> Self {
-        let over_page = !css::spotify();
-        let all = rect(ctx.screen.left(), ctx.screen.top(), ctx.screen.width(), if over_page { apple::TOP } else { TALL.get() });
+        let over_page = !css::classic();
+        let all = rect(ctx.screen.left(), ctx.screen.top(), ctx.screen.width(), if over_page { studio::TOP } else { TALL.get() });
         Self { widgets: ctx.widgets_in(all), buttons: buttons(ctx, false), all, over_page, pixels_per_point: ctx.pixels_per_point }
     }
     fn part(&self, p: Vec2) -> Part {
@@ -348,7 +348,7 @@ fn title_bar(w: &Window, clear: bool, toolbar: bool) {
         let empty = toolbar.then(|| NSToolbar::new(mtm));
         window.setToolbar(empty.as_deref());
     }
-    window.setToolbarStyle(if css::apple() { NSWindowToolbarStyle::Unified } else { NSWindowToolbarStyle::UnifiedCompact });
+    window.setToolbarStyle(if css::studio() { NSWindowToolbarStyle::Unified } else { NSWindowToolbarStyle::UnifiedCompact });
 }
 
 /// The menu of windows. macOS adds its own entries to it, and their shortcuts work only from there:
@@ -387,7 +387,7 @@ pub fn window_menu() {
 #[cfg(not(target_os = "macos"))]
 pub fn window_menu() {}
 
-/// What the sharing menu is asked for: a page of Spotify, and the button that was pressed.
+/// What the sharing menu is asked for: a page of Yandex Music, and the button that was pressed.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub struct Share {
     pub uri: String,
@@ -405,7 +405,6 @@ mod sharing {
 
     pub struct Links {
         link: String,
-        embed: String,
     }
 
     define_class!(
@@ -422,7 +421,6 @@ mod sharing {
                 let mut all = proposed.to_vec();
                 let links = self.ivars();
                 all.extend(copies(crate::i18n::tr("Copy link"), "link", links.link.clone()));
-                all.extend(copies(crate::i18n::tr("Copy embed code"), "chevron.left.forwardslash.chevron.right", links.embed.clone()));
                 NSArray::from_retained_slice(&all)
             }
         }
@@ -431,9 +429,7 @@ mod sharing {
     impl ShareExtras {
         /// Adds the entries of Music below the apps that macOS offers for `link`.
         pub fn new(mtm: MainThreadMarker, link: String) -> Retained<Self> {
-            let source = link.replacen("open.spotify.com/", "open.spotify.com/embed/", 1);
-            let embed = format!(r#"<iframe src="{source}" width="100%" height="352" frameborder="0" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe>"#);
-            let this = Self::alloc(mtm).set_ivars(Links { link, embed });
+            let this = Self::alloc(mtm).set_ivars(Links { link });
             // SAFETY: `init` of NSObject takes nothing and returns the object.
             unsafe { msg_send![super(this), init] }
         }
@@ -579,18 +575,18 @@ fn title_bar_free(w: &Window, free: bool, double: bool) {
 /// Keeps clicks on the clear title bar of macOS from what the page has scrolled below it. The wheel
 /// still reaches the page.
 pub fn cover_title_bar(ui: &mut Ui, tall: f32) {
-    if !OWN_FRAME || css::apple() {
+    if !OWN_FRAME || css::studio() {
         let a = ui.ctx.screen;
         ui.clip = a;
         ui.interact(ui.make_id("title bar"), rect(a.left(), a.top(), a.width(), tall), Sense::Click);
     }
 }
 
-/// The Apple Music version has the traffic lights lower, in a bar as tall as that of Music.
+/// The Studio version has the traffic lights lower, in a bar as tall as that of Music.
 #[cfg(target_os = "macos")]
 pub fn match_skin(w: &Window) {
     static TALL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    if TALL.swap(css::apple(), std::sync::atomic::Ordering::Relaxed) != css::apple() {
+    if TALL.swap(css::studio(), std::sync::atomic::Ordering::Relaxed) != css::studio() {
         native_frame(w, w.fullscreen().is_none())
     }
 }
@@ -958,13 +954,13 @@ fn sign(ui: &mut Ui, kind: Action, m: Vec2, z: f32, square: f32, line: f32, c: C
         }
     }
 }
-/// The window buttons of the Apple Music and the Spotify version, which look like those of Windows 11. They are in one line
+/// The window buttons of the Studio and the Classic version, which look like those of Windows 11. They are in one line
 /// with the buttons of the page, and whatever that line has free moves the window. `active` is whether the
 /// window has the keyboard.
 pub fn strip_in_line(ctx: &mut Context, maximized: bool, native: bool, active: bool) -> Option<Action> {
     /// Red below the pointer, as Windows has it.
     const CLOSE: Color = Color::hex(0xc42b1c);
-    let (a, id) = (ctx.screen, Id::new("chrome-apple"));
+    let (a, id) = (ctx.screen, Id::new("chrome-studio"));
     let line = Line::of(ctx);
     let (place, tall) = (line.buttons, line.all.height());
     let free = ctx.input.pointer.is_some_and(|p| line.part(p) == Part::Caption);
@@ -986,8 +982,8 @@ pub fn strip_in_line(ctx: &mut Context, maximized: bool, native: bool, active: b
     }
     let square = ui.ctx.animate_bool(id.with("max"), maximized, Tuning::SNAP).clamp(0., 1.);
     let unit = place.width() / (3. * BUTTON.x);
-    let ink = if css::spotify() { text_color() } else { Color::WHITE }.fade(if active { 1. } else { 0.4 });
-    let lit = if css::spotify() { text_color() } else { Color::WHITE };
+    let ink = if css::classic() { text_color() } else { Color::WHITE }.fade(if active { 1. } else { 0.4 });
+    let lit = if css::classic() { text_color() } else { Color::WHITE };
     let largest = if maximized { tr("Restore window") } else { tr("Maximize window") };
     for (n, (label, kind)) in [(tr("Minimize window"), Action::Minimize), (largest, Action::Maximize), (tr("Close window"), Action::Close)].into_iter().enumerate() {
         let wide = place.width() / 3.;
@@ -1189,9 +1185,9 @@ mod tests {
     }
 
     #[test]
-    fn spotify_line_moves_the_window_where_it_is_free() {
+    fn classic_line_moves_the_window_where_it_is_free() {
         AS_ELSEWHERE.set(true);
-        css::set_skin(Skin::Spotify);
+        css::set_skin(Skin::Classic);
         let mut c = Context::new();
         for time in [0., 1.] {
             c.begin_frame(vec2(800., 600.), 1., time, &[]);
@@ -1218,14 +1214,14 @@ mod tests {
         c.begin_frame(vec2(800., 600.), 1., 2., &[]);
         assert_eq!(buttons(&c, false).height(), 34.);
         c.end_frame();
-        set_line(spotify::TOP);
+        set_line(classic::TOP);
         css::set_skin(Skin::Glass);
         AS_ELSEWHERE.set(false);
     }
 
-    /// One frame of the Apple Music version as it is on Linux: a button and a dialog's shade on the first
+    /// One frame of the Studio version as it is on Linux: a button and a dialog's shade on the first
     /// line, and a song that has scrolled below it.
-    fn apple_frame(ctx: &mut Context, time: f64, ev: &[E]) -> (Option<Action>, bool) {
+    fn studio_frame(ctx: &mut Context, time: f64, ev: &[E]) -> (Option<Action>, bool) {
         AS_ELSEWHERE.set(true);
         ctx.begin_frame(vec2(800., 600.), 1., time, ev);
         let mut on = |name: &str, order, a: Rect| {
@@ -1243,10 +1239,10 @@ mod tests {
     }
 
     #[test]
-    fn apple_line_moves_the_window_where_it_is_free() {
+    fn studio_line_moves_the_window_where_it_is_free() {
         let mut c = Context::new();
         let at = |x, y| E::PointerMoved(vec2(x, y));
-        apple_frame(&mut c, 0., &[]);
+        studio_frame(&mut c, 0., &[]);
         let part = |x, y| LINE.with_borrow(|l| l.as_ref().map(|l| l.part(vec2(x, y))));
         for (x, y, want) in [
             (100., 20., Part::Caption),
@@ -1262,20 +1258,20 @@ mod tests {
             assert_eq!(part(x, y), Some(want), "{x} {y}");
         }
         // A press on the tool is one, over all of its height.
-        apple_frame(&mut c, 0.9, &[at(578., 12.)]);
-        apple_frame(&mut c, 1., &[]);
-        apple_frame(&mut c, 1.1, &[E::PointerDown]);
-        assert_eq!(apple_frame(&mut c, 1.2, &[E::PointerUp]), (None, true));
+        studio_frame(&mut c, 0.9, &[at(578., 12.)]);
+        studio_frame(&mut c, 1., &[]);
+        studio_frame(&mut c, 1.1, &[E::PointerDown]);
+        assert_eq!(studio_frame(&mut c, 1.2, &[E::PointerUp]), (None, true));
         // Next to it the window moves.
-        apple_frame(&mut c, 2., &[at(450., 40.)]);
-        apple_frame(&mut c, 2.1, &[]);
-        apple_frame(&mut c, 2.2, &[E::PointerDown]);
-        assert_eq!(apple_frame(&mut c, 2.3, &[at(460., 40.)]).0, Some(Action::Move));
+        studio_frame(&mut c, 2., &[at(450., 40.)]);
+        studio_frame(&mut c, 2.1, &[]);
+        studio_frame(&mut c, 2.2, &[E::PointerDown]);
+        assert_eq!(studio_frame(&mut c, 2.3, &[at(460., 40.)]).0, Some(Action::Move));
         for (n, (x, want)) in [(685., Action::Minimize), (731., Action::Maximize), (777., Action::Close)].into_iter().enumerate() {
             let t = 3. + n as f64;
-            apple_frame(&mut c, t, &[at(x, 24.)]);
-            apple_frame(&mut c, t + 0.1, &[E::PointerDown]);
-            assert_eq!(apple_frame(&mut c, t + 0.2, &[E::PointerUp]).0, Some(want));
+            studio_frame(&mut c, t, &[at(x, 24.)]);
+            studio_frame(&mut c, t + 0.1, &[E::PointerDown]);
+            assert_eq!(studio_frame(&mut c, t + 0.2, &[E::PointerUp]).0, Some(want));
         }
     }
 
@@ -1377,7 +1373,7 @@ mod tests {
         let RawWindowHandle::Win32(raw) = w.window_handle().unwrap().as_raw() else { unreachable!() };
         let hwnd = HWND(raw.hwnd.get() as _);
         let mut ctx = Context::new();
-        for (skin, maximized) in [(Skin::Glass, false), (Skin::Glass, true), (Skin::Apple, true), (Skin::Apple, false), (Skin::Spotify, false), (Skin::Spotify, true)] {
+        for (skin, maximized) in [(Skin::Glass, false), (Skin::Glass, true), (Skin::Studio, true), (Skin::Studio, false), (Skin::Classic, false), (Skin::Classic, true)] {
             css::set_skin(skin);
             w.set_maximized(maximized);
             let (size, scale) = (w.inner_size(), w.scale_factor() as f32);

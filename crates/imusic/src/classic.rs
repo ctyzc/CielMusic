@@ -1,6 +1,6 @@
-//! The Spotify version of the window: a bar with the search on top, panels on black below it, and
+//! The Classic version of the window: a bar with the search on top, panels on black below it, and
 //! the player along the bottom. Pages, menus and dialogs are shared with the glass version and look
-//! at [`css::spotify`] where they differ.
+//! at [`css::classic`] where they differ.
 use super::*;
 use menus::Menu;
 use pages::Head;
@@ -49,7 +49,7 @@ pub fn plate_out() -> f32 {
 }
 /// Size of the cover in a page head that is `w` wide.
 pub fn head_cover(w: f32) -> f32 {
-    // Content in the Spotify skin matches its desktop sizes at the physical pixels
+    // Content in the Classic skin matches its desktop sizes at the physical pixels
     // of the layout (the window supplies the larger interface points).
     (115. + 93. * ((w - 444.) / 381.).clamp(0., 1.)).round()
 }
@@ -70,7 +70,7 @@ fn corner() -> f32 {
 }
 
 impl Desk {
-    pub fn spotify_layout(&mut self, ctx: &mut Context) {
+    pub fn classic_layout(&mut self, ctx: &mut Context) {
         let (t, s) = (self.look, ctx.screen);
         let gap = t.gap;
         self.v.library_typing = false;
@@ -133,7 +133,7 @@ impl Desk {
             if !full_page {
                 slab("library", shelf).presence(1. - expand).show(ctx, |ui| {
                     ui.clip = ui.clip.intersect(shelf);
-                    if fold > 0.5 { self.spotify_rail(ui) } else { self.spotify_shelf(ui) }
+                    if fold > 0.5 { self.classic_rail(ui) } else { self.classic_shelf(ui) }
                 });
                 self.library_drop_target(ctx, shelf, corner());
             }
@@ -141,10 +141,10 @@ impl Desk {
         self.library_edge(ctx, shelf, edge, room);
         if !full_page {
             let search_body = matches!(&self.route, Route::Search(q) if !q.is_empty());
-            let body = if css::spotify() && !search_body {
+            let body = if css::classic() && !search_body {
                 main
             } else {
-                main.shrink2(vec2(if css::spotify() { SIDE + 24. } else { SIDE }, 0.))
+                main.shrink2(vec2(if css::classic() { SIDE + 24. } else { SIDE }, 0.))
             };
             let inset = if css::see_through() { side_room() } else { SIDE };
             match song.as_ref().filter(|_| lyrics_mode) {
@@ -177,7 +177,7 @@ impl Desk {
             region(ctx, "player", bar, |ui| {
                 ui.opacity = 1. - expand;
                 picture::plate(ui, "player-glass", bar.shrink2(vec2(0., 6.)), corner() + 4.);
-                self.spotify_bar(ui, bar)
+                self.classic_bar(ui, bar)
             });
         }
         if expand > 0.001 {
@@ -380,7 +380,7 @@ impl Desk {
             self.visit(route)
         }
     }
-    fn spotify_shelf(&mut self, ui: &mut Ui) {
+    fn classic_shelf(&mut self, ui: &mut Ui) {
         let a = ui.available();
         let w = a.width() - 32.;
         let shift = self.download_header(ui, a);
@@ -459,7 +459,7 @@ impl Desk {
         }
         self.items(ui, Rect { min: vec2(a.left(), a.top() + y + 40.), max: a.max }, false)
     }
-    fn spotify_rail(&mut self, ui: &mut Ui) {
+    fn classic_rail(&mut self, ui: &mut Ui) {
         let a = ui.available();
         let b = sub(a, a.width() * 0.5 - 20., 12., 40., 40.);
         let (r, h) = hit(ui, "unfold", b, tr("Open library"));
@@ -514,7 +514,7 @@ impl Desk {
             }
         })
     }
-    fn spotify_bar(&mut self, ui: &mut Ui, a: Rect) {
+    fn classic_bar(&mut self, ui: &mut Ui, a: Rect) {
         let w = a.width();
         let side = w * 0.3;
         let art = sub(a, 12., 12., 56., 56.);
@@ -581,7 +581,7 @@ impl Desk {
         text(ui, rect(b.left() + x, y - 13., w - x, 22.), kind, 12.5, Weight::Medium, WHITE);
         rect(b.left(), a.bottom() - below, w, below)
     }
-    pub fn spotify_head(&mut self, ui: &mut Ui, h: &Head, order: Option<&[usize]>) {
+    pub fn classic_head(&mut self, ui: &mut Ui, h: &Head, order: Option<&[usize]>) {
         let uri = h.rows.uri;
         let kind = match uri.split(':').nth(1) {
             Some("album") => tr("Album"),

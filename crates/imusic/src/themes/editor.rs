@@ -130,7 +130,7 @@ impl Desk {
         for (n, name) in SIZES.into_iter().enumerate() {
             let (var, _, least, most) = css::SIZES[n];
             // The panels, the sidebar and the lines of Music have sizes that belong together.
-            if skin == Skin::Apple && !matches!(var, "--button-radius" | "--cover-radius" | "--cover-size" | "--cover-space") {
+            if skin == Skin::Studio && !matches!(var, "--button-radius" | "--cover-radius" | "--cover-size" | "--cover-space") {
                 continue;
             }
             let usual = usual[n].unwrap_or(least);

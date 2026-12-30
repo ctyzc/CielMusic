@@ -6,7 +6,7 @@ so find out first which one it is:
 
 | | What it is | Who gets it |
 | --- | --- | --- |
-| **A theme** | A whole look, like Spotify, Liquid Glass and Apple Music: where things are, how they are drawn and how they move. It is **written in Rust** and becomes part of the app. | Everyone, with the next version of IMusic, once its pull request is merged. [Part one](#part-one-a-theme) |
+| **A theme** | A whole look, like Spotify, Liquid Glass and Studio: where things are, how they are drawn and how they move. It is **written in Rust** and becomes part of the app. | Everyone, with the next version of IMusic, once its pull request is merged. [Part one](#part-one-a-theme) |
 | **A color theme** | One CSS file that only names colors. Each theme keeps the color theme chosen for it. | Everyone, in the gallery, once its pull request is merged. [Part two](#part-two-a-color-theme) |
 | **A change for oneself** | The settings of the theme in use, under **Themes > Appearance**, such as other corners and sizes. Or Custom CSS, which lies over every theme. | Only the person who made it. No pull request. [CUSTOM_CSS.md](https://github.com/Davidonchik/imusic/blob/main/themes/CUSTOM_CSS.md) |
 
@@ -25,7 +25,7 @@ Do not start with ideas of your own. Ask this in one message, and leave out what
   for oneself.
 - **What is it about?** A mood, a place, a season, a film, a picture, an app they like, or a palette that
   exists.
-- For a theme: **what is in another place, or works in another way**, than in Spotify, Liquid Glass and Apple Music? If
+- For a theme: **what is in another place, or works in another way**, than in Spotify, Liquid Glass and Studio? If
   the answer is only colors, corners and sizes, it is no theme.
 - **Which colors must be in it**, and which must not? One main color is enough.
 - **What should it be called?**
@@ -44,8 +44,8 @@ except for the themes folder. They hold the account.
 Read the [IMusic skill](https://github.com/Davidonchik/imusic/blob/main/.agents/skills/imusic/SKILL.md):
 it has the map of the code, how to build and test it, and the rules every change follows. Then look at how
 the three themes are made. `shell.rs`, `library.rs`, `pages.rs`, `playback.rs` and `stage.rs` draw Liquid
-Glass, `spotify.rs`, `sidebar.rs` and `toolbar.rs` what is different in Spotify, and `apple.rs` what is
-different in Apple Music.
+Glass, `spotify.rs`, `sidebar.rs` and `toolbar.rs` what is different in Spotify, and `studio.rs` what is
+different in Studio.
 
 Show the idea before the work: an [issue](https://github.com/Davidonchik/imusic/issues) with a picture or
 a sketch and a few sentences. Then nobody writes thousands of lines for something that does not fit.
@@ -59,9 +59,9 @@ In the code a theme is a `Skin`. All paths are in `crates/imusic/src`, unless th
 | Place | What goes there |
 | --- | --- |
 | `model.rs` | A new `Skin`, and its name in `Skin::ALL`. The settings keep it by the name in the code. |
-| `<name>.rs` | A new module with the layout, as `spotify_layout` is in `spotify.rs` and `apple_layout` in `apple.rs`. What only your theme has is in there, and not between the lines of the others. |
+| `<name>.rs` | A new module with the layout, as `classic_layout` is in `spotify.rs` and `studio_layout` in `studio.rs`. What only your theme has is in there, and not between the lines of the others. |
 | `shell.rs` | `shell` calls the layout of the theme that is on. |
-| `css.rs` | The colors, as `CustomTheme::spotify()` has them, for `resolve_in`. And a function like `css::spotify()` that tells whether yours is on. |
+| `css.rs` | The colors, as `CustomTheme::spotify()` has them, for `resolve_in`. And a function like `css::classic()` that tells whether yours is on. |
 | `ui_kit.rs` | The sizes, in `Look::usual`. Widgets are shared: reuse them, and add what is missing there. |
 | `skin.rs` | The small picture and the sentence for the first start, where everybody chooses a theme. |
 | `themes/<name>.css` | Not the theme, only what the Themes page and the gallery say about it: the name, the author, a description, `@base` with a name of its own, and the sizes of `Look::usual` in numbers. A test compares the two. |
@@ -69,7 +69,7 @@ In the code a theme is a `Skin`. All paths are in `crates/imusic/src`, unless th
 | `appearance.rs` | Your list of settings in `settings_of`. See [below](#settings-of-its-own). |
 | `lab/walk.rs` | The walks that go through all themes, so that they go through yours too. |
 
-Many places ask `css::spotify()` or `css::apple()`. Whatever is neither is drawn there as in Liquid Glass,
+Many places ask `css::classic()` or `css::studio()`. Whatever is neither is drawn there as in Liquid Glass,
 so go through all of them and decide for yours.
 
 ### Settings of its own
@@ -133,7 +133,7 @@ let haze = self.extra.theme_number("haze") / 100.;
   and the settings, what does not work yet, on which systems you tried it, and that an assistant wrote it,
   if one did.
 - `cargo test --locked --workspace` passes, and so does the **Test** workflow on all three systems.
-- The **Official** mark is for Spotify and Liquid Glass. A theme of somebody else, such as Apple Music,
+- The **Official** mark is for Spotify and Liquid Glass. A theme of somebody else, such as Studio,
   is shown with the name of its author.
 
 Ask the person before you publish anything in their name. A theme comes to everybody with the next version
@@ -258,7 +258,7 @@ Other names are fine when `var()` uses them, such as `--pink: #ff7ab8; --accent:
 A test checks these, and a file that breaks one cannot join the gallery:
 
 1. The background is dark. Lines and lights are drawn in white over it, so a light one does not work.
-   Apple Music has a light side, which is only seen without a color theme.
+   Studio has a light side, which is only seen without a color theme.
 2. `--text` has a contrast of at least 4.5:1 against the background, the panels and the cards.
 3. `--muted`, `--accent`, `--icon-color`, `--button-color` and the pairs `--button-active-color` on
    `--button-active-bg` and `--play-color` on `--play-bg` have at least 3:1.

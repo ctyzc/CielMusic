@@ -338,13 +338,11 @@ pub struct ArtistPage {
     /// Those of all kinds that are played the most, in the order Spotify has.
     pub popular: Vec<Card>,
     pub verified: bool,
-    pub is_registered: bool,
     pub external_links: Vec<ArtistLink>,
     pub top_cities: Vec<ArtistCity>,
     pub gallery: Vec<ImageSet>,
     pub release_count: u64,
     pub early_year: Option<u32>,
-    pub editorial_playlists: Vec<String>,
     /// Some of the records were asked for and did not come.
     pub cut: bool,
     /// Playlists of Spotify with the artist: "This Is", the radio and others, with what they say of themselves.

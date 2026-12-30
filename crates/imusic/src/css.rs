@@ -15,7 +15,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-/// Panels of the Spotify version, and the cards on them.
+/// Panels of the Classic version, and the cards on them.
 pub const PANEL: Color = Color::hex(0x121212);
 pub const CARD: Color = Color::hex(0x1f1f1f);
 
@@ -54,7 +54,7 @@ pub struct CustomTheme {
     pub icon_color: Option<Color>,
     pub icon_hover_bg: Option<Color>,
 
-    /// What the panels of the Spotify version are filled with. It follows from `surface_bg`.
+    /// What the panels of the Classic version are filled with. It follows from `surface_bg`.
     pub panel: Option<Color>,
     pub surface_bg: Option<Color>,
     pub surface_bg_bottom: Option<Color>,
@@ -167,7 +167,7 @@ impl CustomTheme {
         }
     }
     /// Colors of the Spotify desktop app.
-    fn spotify() -> Self {
+    fn classic() -> Self {
         let gray = |hex| Some(Color::hex(hex));
         let (green, clear) = (Some(Color::hex(0x1ed760)), Some(Color::TRANSPARENT));
         Self {
@@ -195,14 +195,14 @@ impl CustomTheme {
     }
     /// Colors of the Music app of macOS. Pages tint themselves, so greys are white with little
     /// opacity here and work on any of them.
-    fn apple() -> Self {
+    fn studio() -> Self {
         let clear = Some(Color::TRANSPARENT);
         let (white, black) = (Some(Color::WHITE), Some(Color::BLACK));
         Self {
-            bg_top: Some(crate::apple::PAGE),
-            bg_bottom: Some(crate::apple::PAGE),
+            bg_top: Some(crate::studio::PAGE),
+            bg_bottom: Some(crate::studio::PAGE),
             bg_glow: clear,
-            accent: Some(if LIGHT.get() { crate::apple::BLUE_LIGHT } else { crate::apple::BLUE }),
+            accent: Some(if LIGHT.get() { crate::studio::BLUE_LIGHT } else { crate::studio::BLUE }),
             text: Some(Color::white(0.96)),
             muted: Some(Color::white(0.56)),
             faint: Some(Color::white(0.36)),
@@ -223,8 +223,8 @@ impl CustomTheme {
     fn of(skin: Skin) -> Self {
         match skin {
             Skin::Glass => Self::default(),
-            Skin::Spotify => Self::spotify(),
-            Skin::Apple => Self::apple(),
+            Skin::Classic => Self::classic(),
+            Skin::Studio => Self::studio(),
         }
     }
     /// On the way to another theme. What neither of them names stays as the usual glass has it.
@@ -279,7 +279,7 @@ thread_local! {
     /// Whether the picture of the theme cannot be read.
     static PICTURE_MISSING: Cell<bool> = const { Cell::new(false) };
     static SKIN: Cell<Skin> = const { Cell::new(Skin::Glass) };
-    /// Whether the window is light, which only the Apple Music version can be.
+    /// Whether the window is light, which only the Studio version can be.
     static LIGHT: Cell<bool> = const { Cell::new(false) };
 }
 
@@ -299,7 +299,7 @@ fn resolve_shown(own: CustomTheme) -> CustomTheme {
 }
 
 pub fn resolve_in(own: CustomTheme, skin: Skin) -> CustomTheme {
-    let flat = skin == Skin::Spotify;
+    let flat = skin == Skin::Classic;
     let mut theme = own.over(CustomTheme::of(skin));
     if flat && own.bg_image.is_some() {
         // The picture is seen through all of it, so nothing is mixed with what is below.
@@ -333,7 +333,7 @@ pub const USUAL_BG: [Color; 2] = [Color::hex(0x4a3a82), Color::hex(0x161430)];
 fn over_theme(own: CustomTheme, palette: CustomTheme) -> CustomTheme {
     let theme = THEME.get();
     let all = own.over(theme).over(palette);
-    if spotify() || apple() || own.has_custom_bg() || BACKDROP.get() && theme.has_custom_bg() {
+    if classic() || studio() || own.has_custom_bg() || BACKDROP.get() && theme.has_custom_bg() {
         return all;
     }
     if BACKDROP.get() {
@@ -346,9 +346,9 @@ fn over_theme(own: CustomTheme, palette: CustomTheme) -> CustomTheme {
 }
 
 fn refresh_active() {
-    // Element colors belong to Spotify and Liquid Glass and fill what their theme leaves open;
+    // Element colors belong to Classic and Liquid Glass and fill what their theme leaves open;
     // the colors of a chosen color theme and custom CSS still win over them.
-    let palette = if apple() {
+    let palette = if studio() {
         CustomTheme::default()
     } else {
         COLORS.with(|cell| cell.borrow().to_theme())
@@ -407,14 +407,14 @@ pub fn set_colors(colors: ThemeColors) {
     refresh_active();
 }
 
-/// Whether the Spotify version of the interface is drawn.
-pub fn spotify() -> bool {
-    SKIN.get() == Skin::Spotify
+/// Whether the Classic version of the interface is drawn.
+pub fn classic() -> bool {
+    SKIN.get() == Skin::Classic
 }
 
-/// Whether the Spotify version is glass over the picture of the theme.
+/// Whether the Classic version is glass over the picture of the theme.
 pub fn see_through() -> bool {
-    spotify() && !PICTURE_MISSING.get() && active().bg_image.is_some()
+    classic() && !PICTURE_MISSING.get() && active().bg_image.is_some()
 }
 pub fn set_picture_missing(on: bool) {
     if PICTURE_MISSING.replace(on) != on {
@@ -422,9 +422,9 @@ pub fn set_picture_missing(on: bool) {
     }
 }
 
-/// Whether the Apple Music version of the interface is drawn.
-pub fn apple() -> bool {
-    SKIN.get() == Skin::Apple
+/// Whether the Studio version of the interface is drawn.
+pub fn studio() -> bool {
+    SKIN.get() == Skin::Studio
 }
 
 pub fn set_skin(skin: Skin) {
@@ -446,7 +446,7 @@ pub fn apply_to_context(ctx: &mut Context, default_accent: Color) {
     if let Some(tint) = t.glass_tint.or(t.glass_opacity) {
         ctx.theme.glass_tint = tint.clamp(0.0, 1.0);
     }
-    // Menus and dialogs of the Spotify version go with the panels of a theme.
+    // Menus and dialogs of the Classic version go with the panels of a theme.
     if t.panel.is_some_and(|c| c != PANEL) && ctx.theme.flat.is_some() {
         ctx.theme.flat = t.surface_bg.map(|c| Color { a: 1., ..c }.lerp(Color::WHITE, 0.03))
     }
@@ -2023,13 +2023,13 @@ mod tests {
     }
 
     #[test]
-    fn the_color_of_panels_fills_the_panels_of_the_spotify_version() {
+    fn the_color_of_panels_fills_the_panels_of_the_classic_version() {
         let _active = ACTIVE_THEME_LOCK
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let skin = SKIN.get();
         set_active(CustomTheme::default());
-        set_skin(Skin::Spotify);
+        set_skin(Skin::Classic);
         assert_eq!((active().panel, active().surface_bg), (Some(PANEL), Some(CARD)));
         set_colors(ThemeColors { panels: Some(0x203040), ..Default::default() });
         assert_eq!(active().panel, Some(Color::hex(0x203040)));
@@ -2048,7 +2048,7 @@ mod tests {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let skin = SKIN.get();
-        set_skin(Skin::Spotify);
+        set_skin(Skin::Classic);
         set_active(CustomTheme { bg_image: Some("wall.jpg"), ..Default::default() });
         assert!(see_through() && active().panel.unwrap().a < 0.1);
         set_picture_missing(true);
@@ -2111,7 +2111,7 @@ mod tests {
     }
 
     #[test]
-    fn color_themes_and_css_win_over_element_colors_but_apple_keeps_its_own() {
+    fn color_themes_and_css_win_over_element_colors_but_studio_keeps_its_own() {
         let _active = ACTIVE_THEME_LOCK
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -2149,15 +2149,15 @@ mod tests {
         });
         assert_eq!(active().accent, Some(Color::hex(0x00ff00)));
 
-        // Element colors belong to Spotify and Liquid Glass, not to the Apple Music theme.
+        // Element colors belong to Classic and Liquid Glass, not to the Studio theme.
         set_active(CustomTheme::default());
         set_theme(CustomTheme::default(), false);
-        set_skin(Skin::Apple);
-        assert_eq!(active().accent, CustomTheme::of(Skin::Apple).accent);
-        assert_eq!(active().button_bg, CustomTheme::of(Skin::Apple).button_bg);
+        set_skin(Skin::Studio);
+        assert_eq!(active().accent, CustomTheme::of(Skin::Studio).accent);
+        assert_eq!(active().button_bg, CustomTheme::of(Skin::Studio).button_bg);
 
         set_colors(ThemeColors::default());
-        assert_eq!(active().accent, CustomTheme::of(Skin::Apple).accent);
+        assert_eq!(active().accent, CustomTheme::of(Skin::Studio).accent);
         set_theme(CustomTheme::default(), false);
         set_active(CustomTheme::default());
         set_skin(skin);

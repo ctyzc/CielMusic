@@ -45,8 +45,8 @@ impl Setting {
 pub fn settings_of(skin: Skin) -> &'static [Setting] {
     match skin {
         Skin::Glass => glass::SETTINGS,
-        Skin::Spotify => spotify::SETTINGS,
-        Skin::Apple => apple::SETTINGS,
+        Skin::Classic => classic::SETTINGS,
+        Skin::Studio => studio::SETTINGS,
     }
 }
 
@@ -335,7 +335,7 @@ mod tests {
         e.set_theme_setting("blurred-artwork", Some(false.into()));
         e.set_theme_setting("background", Some("From the theme".into()));
         e.glass_mut().blur = Some(10);
-        e.skin = Some(Skin::Spotify);
+        e.skin = Some(Skin::Classic);
         assert_eq!((e.theme_number("cover-color"), e.theme_choice("background"), e.glass()), (100., "", Default::default()));
         e.set_theme_setting("cover-color", Some(40f32.into()));
         let mut e: Extras = serde_json::from_str(&serde_json::to_string(&e).unwrap()).unwrap();

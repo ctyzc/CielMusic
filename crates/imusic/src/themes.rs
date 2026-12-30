@@ -34,19 +34,19 @@ const SHAPE: f32 = 0.625;
 
 /// The themes. Their files only say who made them, and in numbers what [`Look::usual`] is.
 const OFFICIAL: [(&str, Skin, &str); 3] = [
-    ("spotify", Skin::Spotify, include_str!("../../../themes/spotify.css")),
+    ("classic", Skin::Classic, include_str!("../../../themes/classic.css")),
     ("liquid-glass", Skin::Glass, include_str!("../../../themes/liquid-glass.css")),
-    ("apple-music", Skin::Apple, include_str!("../../../themes/apple-music.css")),
+    ("studio", Skin::Studio, include_str!("../../../themes/studio.css")),
 ];
-/// Pictures of Apple Music for as long as the gallery has none of it. The test `pictures_of_the_themes` takes them.
+/// Pictures of Studio for as long as the gallery has none of it. The test `pictures_of_the_themes` takes them.
 const MUSIC: [&[u8]; 7] = [
-    include_bytes!("../../../assets/themes/apple-music/1.jpg"),
-    include_bytes!("../../../assets/themes/apple-music/2.jpg"),
-    include_bytes!("../../../assets/themes/apple-music/3.jpg"),
-    include_bytes!("../../../assets/themes/apple-music/4.jpg"),
-    include_bytes!("../../../assets/themes/apple-music/5.jpg"),
-    include_bytes!("../../../assets/themes/apple-music/6.jpg"),
-    include_bytes!("../../../assets/themes/apple-music/7.jpg"),
+    include_bytes!("../../../assets/themes/studio/1.jpg"),
+    include_bytes!("../../../assets/themes/studio/2.jpg"),
+    include_bytes!("../../../assets/themes/studio/3.jpg"),
+    include_bytes!("../../../assets/themes/studio/4.jpg"),
+    include_bytes!("../../../assets/themes/studio/5.jpg"),
+    include_bytes!("../../../assets/themes/studio/6.jpg"),
+    include_bytes!("../../../assets/themes/studio/7.jpg"),
 ];
 const BUNDLED: &str = "bundled:music/";
 /// The picture of Glongq, who made it, until the gallery has that too.
@@ -124,7 +124,7 @@ fn address(path: &str) -> Option<String> {
 impl Theme {
     /// Made by IMusic. One of somebody else only has the name of its author.
     fn is_official(&self) -> bool {
-        matches!(self.base, Some(Skin::Spotify | Skin::Glass))
+        matches!(self.base, Some(Skin::Classic | Skin::Glass))
     }
     pub fn read(id: &str, css: &str) -> Self {
         let say = |key, most| said(css, key, most);
@@ -314,8 +314,8 @@ pub fn convert(e: &mut Extras) {
     if std::mem::take(&mut e.theme_background) {
         keep(Skin::Glass, "background", "From the theme".into())
     }
-    if std::mem::take(&mut e.spotify_panel) {
-        keep(Skin::Apple, "spotify-player", true.into())
+    if std::mem::take(&mut e.classic_panel) {
+        keep(Skin::Studio, "wide-player", true.into())
     }
     if let Some(old) = e.custom.take().as_deref().and_then(open) {
         take_apart(e, old)
@@ -329,7 +329,7 @@ pub fn convert(e: &mut Extras) {
     // other themes start with their own colors.
     if !e.colors.is_empty() {
         let old = std::mem::take(&mut e.colors);
-        e.palettes.entry(official(Skin::Spotify).into()).or_insert(old);
+        e.palettes.entry(official(Skin::Classic).into()).or_insert(old);
     }
 }
 fn take_apart(e: &mut Extras, old: Theme) {
@@ -441,7 +441,7 @@ impl Default for Themes {
                 .iter()
                 .map(|(id, skin, css)| {
                     let mut theme = Theme::read(id, &css.replace("\r\n", "\n"));
-                    if *skin == Skin::Apple {
+                    if *skin == Skin::Studio {
                         theme.facts.pictures = (0..MUSIC.len()).map(|n| format!("{BUNDLED}{n}")).collect();
                         theme.facts.avatar = address(GLONGQ).unwrap_or_default()
                     }
@@ -592,7 +592,7 @@ struct State {
 
 /// The window in a few strokes, in the colors and shapes of a theme.
 fn picture(ui: &mut Ui, a: Rect, own: CustomTheme, skin: Skin) {
-    let (t, flat) = (css::resolve_in(own, skin), skin == Skin::Spotify);
+    let (t, flat) = (css::resolve_in(own, skin), skin == Skin::Classic);
     let k = a.width() / 100.;
     let at = |x: f32, y: f32, w: f32, h: f32| sub(a, x * k, y * k, w * k, h * k);
     // Without a background of its own the glass lies on the cover of the song.
@@ -1125,7 +1125,7 @@ impl Desk {
             ui.opacity *= 0.45
         }
         let top = t.bg_top.unwrap_or(css::USUAL_BG[0]);
-        let bottom = if css::spotify() { top } else { t.bg_bottom.unwrap_or(css::USUAL_BG[1]) };
+        let bottom = if css::classic() { top } else { t.bg_bottom.unwrap_or(css::USUAL_BG[1]) };
         let (words, accent) = (t.text.unwrap_or(WHITE), t.accent.unwrap_or(ACCENT));
         let play = t.play_bg.unwrap_or(words);
         let ground = top.lerp(bottom, 0.5);
@@ -1273,7 +1273,7 @@ impl Desk {
             ui.space(12.)
         }
         // A background of the theme is only seen when it is wanted.
-        if state.on && self.themes.colors(&theme).has_custom_bg() && !css::spotify() && !css::apple() {
+        if state.on && self.themes.colors(&theme).has_custom_bg() && !css::classic() && !css::studio() {
             let query = std::mem::take(&mut self.v.settings_query);
             let w = ui.available_width().min(TEXT);
             ui.vertical(w, |ui| self.theme_setting(ui, "background"));
@@ -1549,7 +1549,7 @@ mod tests {
         }
         let all = Themes::default().official;
         assert!(all.iter().all(|t| !t.author.is_empty() && !t.about.is_empty()));
-        let music = all.iter().find(|t| t.base == Some(Skin::Apple)).unwrap();
+        let music = all.iter().find(|t| t.base == Some(Skin::Studio)).unwrap();
         assert!(!music.is_official() && music.facts.pictures.len() == MUSIC.len() && music.facts.avatar == GLONGQ, "it is there before the gallery has it");
     }
     #[test]
@@ -1558,9 +1558,9 @@ mod tests {
         let sizes = |e: &Extras, id: &str| e.shapes.get(id).map_or(Vec::new(), |s| s.iter().map(|(k, v)| (k.clone(), *v)).collect());
         // The shape goes to the settings of the theme, as far as it differs, and the colors to the color themes.
         let mut e = Extras { skin: Some(Skin::Glass), ..Default::default() };
-        take_apart(&mut e, of(" * @base spotify", "--radius: 4px; --gap: 8px; --row-height: 60px; --blur: 3px; --accent: #ff0000"));
-        assert_eq!((e.skin, e.color_theme(), e.glass()), (Some(Skin::Spotify), Some("mine"), Default::default()));
-        assert_eq!(sizes(&e, "spotify"), [("--radius".to_owned(), 4.), ("--row-height".to_owned(), 60.)]);
+        take_apart(&mut e, of(" * @base classic", "--radius: 4px; --gap: 8px; --row-height: 60px; --blur: 3px; --accent: #ff0000"));
+        assert_eq!((e.skin, e.color_theme(), e.glass()), (Some(Skin::Classic), Some("mine"), Default::default()));
+        assert_eq!(sizes(&e, "classic"), [("--radius".to_owned(), 4.), ("--row-height".to_owned(), 60.)]);
         let own = shape(&e);
         assert_eq!((own.radius, own.gap, own.row_height), (Some(4.), None, Some(60.)));
         assert_eq!(shape(&Extras { skin: Some(Skin::Glass), ..e.clone() }), CustomTheme::default(), "the other theme stays as it was");
@@ -1591,7 +1591,7 @@ mod tests {
         let mut e = Extras { skin: Some(Skin::Glass), theme: Some("nord".into()), ..Default::default() };
         convert(&mut e);
         assert_eq!((e.color_theme(), e.theme.is_none()), (Some("nord"), true));
-        e.skin = Some(Skin::Spotify);
+        e.skin = Some(Skin::Classic);
         assert_eq!(e.color_theme(), None);
         e.set_color_theme(Some("dracula"));
         assert_eq!((e.color_theme(), e.theme_colors.len()), (Some("dracula"), 2));
@@ -1604,7 +1604,7 @@ mod tests {
         assert_eq!((back.color_theme(), back.theme_colors.len()), (Some("nord"), 2));
     }
     #[test]
-    fn element_colors_belong_to_each_theme_and_old_ones_stay_on_spotify() {
+    fn element_colors_belong_to_each_theme_and_old_ones_stay_on_classic() {
         let accent = |e: &Extras| e.palette().and_then(|p| p.accent);
         let mut e = Extras {
             skin: Some(Skin::Glass),
@@ -1614,9 +1614,9 @@ mod tests {
         convert(&mut e);
         assert_eq!(accent(&e), None);
         e.set_palette(crate::css::ThemeColors { accent: Some(0x112233), ..Default::default() });
-        e.skin = Some(Skin::Spotify);
+        e.skin = Some(Skin::Classic);
         assert_eq!(accent(&e), Some(0x35b964));
-        e.skin = Some(Skin::Apple);
+        e.skin = Some(Skin::Studio);
         assert_eq!(accent(&e), None);
         e.skin = Some(Skin::Glass);
         assert_eq!(accent(&e), Some(0x112233));
@@ -1624,21 +1624,21 @@ mod tests {
         assert!(!saved.contains("\"colors\""));
         let back: Extras = serde_json::from_str(&saved).unwrap();
         assert_eq!(back.palettes.len(), 2);
-        assert_eq!(back.palettes.get("spotify").and_then(|p| p.accent), Some(0x35b964));
+        assert_eq!(back.palettes.get("classic").and_then(|p| p.accent), Some(0x35b964));
         // Clearing all colors of a theme leaves nothing of it.
         e.set_palette(Default::default());
         assert!(!e.palettes.contains_key("liquid-glass"));
     }
     #[test]
     fn what_was_changed_before_themes_had_settings_stays() {
-        let old = r#"{ "skin": "Glass", "plain": true, "theme_background": true, "spotify_panel": true, "glass": { "blur": 10, "round": 50 }, "shapes": { "liquid-glass": { "--radius": 8.0, "--gap": 6.0 } } }"#;
+        let old = r#"{ "skin": "Glass", "plain": true, "theme_background": true, "classic_panel": true, "glass": { "blur": 10, "round": 50 }, "shapes": { "liquid-glass": { "--radius": 8.0, "--gap": 6.0 } } }"#;
         let mut e: Extras = serde_json::from_str(old).unwrap();
         convert(&mut e);
         for _ in 0..2 {
             assert_eq!((shape(&e).radius, shape(&e).gap), (Some(23.), Some(6.)));
             assert!(!e.theme_switch("blurred-artwork") && e.theme_choice("background") == "From the theme" && e.glass().blur == Some(10));
-            e.skin = Some(Skin::Apple);
-            assert!(e.theme_switch("spotify-player") && e.glass().blur == Some(10));
+            e.skin = Some(Skin::Studio);
+            assert!(e.theme_switch("wide-player") && e.glass().blur == Some(10));
             // They go their own ways from here, also after the next start.
             *e.glass_mut() = Default::default();
             e.glasses.insert("liquid-glass".into(), glass::GlassStyle { blur: Some(10), ..Default::default() });
@@ -1746,7 +1746,7 @@ mod tests {
             "avatar":"https://avatars.githubusercontent.com/u/1?v=4&s=96","created":"2026-12-25","changed":"2026-12-26",
             "pictures":["pictures/good/1.jpg?12ab","https://example.com/x.jpg","../up.jpg","/up.jpg"]},
             {"id":"other","css":":root{--text:#fff}","avatar":"https://example.com/me.png"},
-            {"id":"spotify","css":":root{--radius:0}","pictures":["pictures/spotify/1.jpg?0a1b"]}]}"##;
+            {"id":"classic","css":":root{--radius:0}","pictures":["pictures/classic/1.jpg?0a1b"]}]}"##;
         let themes = gallery(index).unwrap();
         let facts = &themes[0].facts;
         assert_eq!((facts.pictures.as_slice(), facts.created.as_str()), ([format!("{BRANCH}pictures/good/1.jpg?12ab")].as_slice(), "2026-12-25"));
@@ -1754,8 +1754,8 @@ mod tests {
         // An official theme takes its pictures from there, and nothing else.
         let mut all = Themes::default();
         all.fill(themes);
-        let spotify = all.find("spotify").unwrap();
-        assert_eq!((spotify.facts.pictures.len(), spotify.colors.radius), (1, Some(8.)));
+        let classic = all.find("classic").unwrap();
+        assert_eq!((classic.facts.pictures.len(), classic.colors.radius), (1, Some(8.)));
         assert_eq!((all.official.len(), all.listed().len(), all.shared.len()), (OFFICIAL.len(), 3, 2));
     }
     #[test]

@@ -820,13 +820,13 @@ fn track_lyrics_route(uri: &str) -> Option<Route> {
 /// only from an enabled widget; the adapter rechecks the current restrictions.
 fn mini_background(ctx: &mut Context, glow: ImageId, wall: Option<ImageId>, tint: u32) {
     background_bleed(ctx, glow, glow_color(tint), 64.);
-    if css::spotify() {
+    if css::classic() {
         return;
     }
     let Some(wall) = wall else { return };
     let theme = css::active();
     // The Music version has a color for pages, and the player lies on its cover.
-    let alpha = if css::apple() { theme.wallpaper_opacity.unwrap_or(1.).clamp(0., 1.) } else { theme.wallpaper_alpha() };
+    let alpha = if css::studio() { theme.wallpaper_opacity.unwrap_or(1.).clamp(0., 1.) } else { theme.wallpaper_alpha() };
     if alpha <= 0.001 {
         return;
     }

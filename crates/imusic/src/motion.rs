@@ -20,7 +20,7 @@ pub enum Move {
 
 /// How many times as fast as in the other versions. What is large glides, and menus are there quickly.
 pub fn speed(m: Move) -> f32 {
-    if !css::apple() {
+    if !css::studio() {
         return 1.;
     }
     match m {
@@ -46,13 +46,13 @@ pub fn tune(m: Move, base: Tuning) -> Tuning {
 
 #[test]
 fn only_music_has_a_pace_of_its_own() {
-    for skin in [Skin::Glass, Skin::Spotify] {
+    for skin in [Skin::Glass, Skin::Classic] {
         css::set_skin(skin);
         for m in [Move::Page, Move::Panel, Move::Lyrics, Move::Menus, Move::Covers, Move::Shelves] {
             assert_eq!((secs(m, 0.26), tune(m, Tuning::SMOOTH)), (0.26, Tuning::SMOOTH), "{m:?} in {skin:?}")
         }
     }
-    css::set_skin(Skin::Apple);
+    css::set_skin(Skin::Studio);
     assert_eq!((secs(Move::Shelves, 0.3), tune(Move::Shelves, Tuning::new(0.17, 1.))), (0.6, Tuning::new(0.34, 1.)));
     css::set_skin(Skin::Glass)
 }

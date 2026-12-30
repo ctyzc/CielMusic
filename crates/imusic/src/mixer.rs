@@ -241,7 +241,7 @@ pub fn key_chip(ui: &mut Ui, a: Rect, t: &Tempo) {
     ui.painter().text(b.center() - l.size * 0.5, &l, Color::BLACK)
 }
 
-/// The record-shaped transport on mixed playlists in the Spotify skin.
+/// The record-shaped transport on mixed playlists in the Classic skin.
 pub fn mix_play(ui: &mut Ui, a: Rect, playing: bool, loading: bool) -> bool {
     let (r, h) = hit(ui, "context", a, if playing { tr("Pause") } else { tr("Play") });
     let b = PressEffect::update(ui.ctx, &r, 1.).rect.expand(1.2 * h);
@@ -415,12 +415,12 @@ impl Desk {
 
     // ----- in the playlist -----
 
-    /// Mix behind the buttons at the top of the Spotify version, and whether there was room for it.
+    /// Mix behind the buttons at the top of the Classic version, and whether there was room for it.
     /// The order of the list takes what is left of that line, so this comes first.
     pub fn mix_beside(&mut self, ui: &mut Ui, uri: &str) -> bool {
         let a = self.v.head_actions;
         let w = ui.ctx.measure(tr("Mix"), 14., Weight::Semibold).x + 51.;
-        if !css::spotify() || a.width() < w {
+        if !css::classic() || a.width() < w {
             return false;
         }
         if mix_button(ui, sub(a, 0., (a.height() - 32.) * 0.5, w, 32.), self.mixes(uri)) {
@@ -436,7 +436,7 @@ impl Desk {
         }
         let w = ui.ctx.measure(tr("Mix"), 14., Weight::Semibold).x + 51.;
         let free = self.v.head_actions;
-        let a = if !css::spotify() && free.width() >= w {
+        let a = if !css::classic() && free.width() >= w {
             free
         } else {
             let a = row(ui, 36.);
@@ -444,7 +444,7 @@ impl Desk {
             a
         };
         let on = self.mixes(uri);
-        let clicked = if css::spotify() {
+        let clicked = if css::classic() {
             mix_button(ui, sub(a, 0., 0., w, 32.), on)
         } else {
             pill(ui, "mix", sub(a, a.width() - w, (a.height() - 36.) * 0.5, w, 36.), tr("Mix"), Some(Icon::Crossfade), on)
@@ -453,11 +453,11 @@ impl Desk {
             self.request_mix_action(MixAction::Toggle(uri.into()), ui.ctx)
         }
     }
-    /// Turns Mix on and off, next to what else changes the whole list. In the Spotify version it may be
+    /// Turns Mix on and off, next to what else changes the whole list. In the Classic version it may be
     /// `above` already, see [`Self::mix_beside`].
     pub fn mix_tools(&mut self, ui: &mut Ui, l: &PlaylistPage, own: bool, above: bool) {
         let on = self.mixes(&l.uri);
-        if !css::spotify() {
+        if !css::classic() {
             let a = self.v.head_actions;
             let w = ui.ctx.measure(tr("Mix"), 14., Weight::Semibold).x + 51.;
             if pill(ui, "mix", sub(a, a.width() - w, 1., w, 36.), tr("Mix"), Some(Icon::Crossfade), on) {

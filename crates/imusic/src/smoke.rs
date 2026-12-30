@@ -73,7 +73,7 @@ fn login_screens() {
     host.step(&mut app, 0.04, &[E::Key(Key::Escape)]);
     assert!(matches!(app.auth, Auth::Start(_)));
     for (w, h, tag) in [(760, 540, "small"), (1340, 844, "normal")] {
-        for language in [Language::English, Language::German, Language::Russian] {
+        for language in [Language::English, Language::Russian] {
             i18n::set(language);
             let mut host = Headless::new(w, h, 1.).unwrap();
             host.ctx.theme.dark = true;

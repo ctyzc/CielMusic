@@ -8,10 +8,10 @@ const ACTIVE: f32 = 82.;
 const ROUND: f32 = 22.;
 const INSIDE: f32 = 17.;
 
-/// Room for `n` lines on one piece of glass, with their words `x` from its edge. The version of Spotify has them on the bare panel.
+/// Room for `n` lines on one piece of glass, with their words `x` from its edge. The Classic version has them on the bare panel.
 fn lines(ui: &mut Ui, key: &str, n: usize, h: f32, x: f32) -> Rect {
     let g = row(ui, n as f32 * h);
-    if !css::spotify() {
+    if !css::classic() {
         card(ui, key, g, ROUND, 0.);
         for i in 1..n {
             let y = g.top() + i as f32 * h;
@@ -32,8 +32,8 @@ fn mark(ui: &mut Ui, b: Rect, hover: f32, down: f32, on: f32) {
 
 impl Desk {
     pub fn devices(&mut self, ui: &mut Ui) {
-        if css::apple() {
-            return self.outputs_apple(ui);
+        if css::studio() {
+            return self.outputs_studio(ui);
         }
         let a = row(ui, ACTIVE);
         card(ui, "this-computer", a, ROUND, 0.);

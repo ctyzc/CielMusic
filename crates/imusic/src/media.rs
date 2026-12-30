@@ -552,7 +552,7 @@ mod linux {
             use imusic_core::catalog::{AlbumRef, ArtistRef, ImageSource, Track};
             let data = std::env::temp_dir().join(format!("imusic-mpris-{}", std::process::id()));
             std::env::set_var("XDG_DATA_HOME", &data);
-            std::env::set_var("SPOTIFY_ACCESS_TOKEN", "test-token");
+            std::env::set_var("IMUSIC_ACCESS_TOKEN", "test-token");
             let rt = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
@@ -1265,7 +1265,7 @@ mod macos {
         }
 
         #[test]
-        fn normalize_art_url_handles_spotify_uris_and_https() {
+        fn normalize_art_url_handles_classic_uris_and_https() {
             assert_eq!(
                 normalize_art_url("ym:image:ab67616d0000b273"),
                 Some("https://i.scdn.co/image/ab67616d0000b273".into())
@@ -1340,7 +1340,7 @@ fn fetch_art_bytes(client: &reqwest::blocking::Client, url: &str) -> Option<Vec<
     }
     let resp = client
         .get(url)
-        .header("User-Agent", "Spotify/1.3.14.3042")
+        .header("User-Agent", concat!("IMusic/", env!("CARGO_PKG_VERSION")))
         .send()
         .ok()?;
     if !resp.status().is_success() {

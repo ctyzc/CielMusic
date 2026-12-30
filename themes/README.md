@@ -2,7 +2,7 @@
 
 | | What it is | Who gets it |
 | --- | --- | --- |
-| **A theme** | A whole look, like Spotify, Liquid Glass and Apple Music. Written in Rust, a part of the app | Everyone, with the next version of IMusic |
+| **A theme** | A whole look, like Spotify, Liquid Glass and Studio. Written in Rust, a part of the app | Everyone, with the next version of IMusic |
 | **A color theme** | One CSS file in this folder that only names colors. It changes the colors of the theme it is used with; every theme keeps the one chosen for it. | Everyone, in the gallery of the app |
 | **A change for yourself** | The settings of the theme in use, and Custom CSS over every theme | Only you |
 
@@ -16,7 +16,7 @@ and [AGENTS.md](AGENTS.md#part-one-a-theme) says where it goes and what it has t
 [settings of its own](AGENTS.md#settings-of-its-own). It is a lot of work, so show the idea in an
 [issue](https://github.com/Davidonchik/imusic/issues) first.
 
-[`spotify.css`](spotify.css), [`liquid-glass.css`](liquid-glass.css) and [`apple-music.css`](apple-music.css)
+[`classic.css`](classic.css), [`liquid-glass.css`](liquid-glass.css) and [`studio.css`](studio.css)
 are not the themes themselves. They say who made them and what their sizes are.
 
 ## Suggest a color theme

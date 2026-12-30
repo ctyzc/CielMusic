@@ -1,5 +1,5 @@
 //! The picture that a color theme puts behind the whole window. It lies next to the theme's file, and
-//! its place is `--bg-image: url("name.jpg")`. The Spotify version becomes clear glass over it.
+//! its place is `--bg-image: url("name.jpg")`. The Classic version becomes clear glass over it.
 use super::*;
 use rust_glass::paint::Painter;
 use std::path::Path;
@@ -141,8 +141,8 @@ fn a_theme_with_a_picture_is_see_through() {
     let t = read(":root { --bg-image: url(\"wall.jpg\"); --surface-bg: rgba(255, 255, 255, 0.02) }");
     assert_eq!(t.bg_image, Some("wall.jpg"));
     assert_eq!(read(":root { --bg-image: url(\"https://x.org/wall.jpg\") }").bg_image, None);
-    let shown = css::resolve_in(t, Skin::Spotify);
+    let shown = css::resolve_in(t, Skin::Classic);
     assert!(shown.panel.unwrap().a < 0.1 && shown.surface_bg.unwrap().a < 0.2);
-    let solid = css::resolve_in(css::CustomTheme { bg_image: None, ..t }, Skin::Spotify);
+    let solid = css::resolve_in(css::CustomTheme { bg_image: None, ..t }, Skin::Classic);
     assert!(solid.panel.unwrap().a > 0.99, "without one the panels stay as they were");
 }

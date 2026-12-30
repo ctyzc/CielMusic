@@ -461,7 +461,7 @@ impl Desk {
                 text(ui, low.translate(by), i18n::label(&s.artist_names), size * 0.87, Weight::Regular, MUTED);
             }
             if let Some(fr) = format_rect {
-                let format_color = |lossless: bool| if lossless { crate::ui_kit::SPOTIFY_GREEN } else { MUTED };
+                let format_color = |lossless: bool| if lossless { crate::ui_kit::GREEN } else { MUTED };
                 if let Some((line, lossless)) = old_format.as_ref() {
                     ui.opacity = base * (1. - x);
                     text(ui, fr.translate(vec2(-26. * x * self.v.bar_sign, 0.)), line, size * 0.74, Weight::Regular, format_color(*lossless));
@@ -518,7 +518,7 @@ impl Desk {
                 line,
                 size * 0.74,
                 Weight::Regular,
-                if *lossless { crate::ui_kit::SPOTIFY_GREEN } else { MUTED },
+                if *lossless { crate::ui_kit::GREEN } else { MUTED },
             );
         }
         ui.clip = clip.intersect(outer);
@@ -554,7 +554,7 @@ impl Desk {
             RepeatMode::Context => (Icon::Repeat, tr("Repeating all")),
             RepeatMode::Track => (Icon::RepeatOne, tr("Repeating this song")),
         };
-        let flat = css::spotify();
+        let flat = css::classic();
         let (shuffle, shuffles) = self.shuffle_look(true);
         let mix_on = self.extra.global_mix.on;
         for (dx, i, label, on) in [
@@ -667,16 +667,16 @@ impl Desk {
             return;
         }
         // Over the settings there is no room for the sheet in Music. They open on the main page then.
-        if css::apple() && self.route == Route::Settings && !self.v.expanded && matches!(pane, Pane::Lyrics | Pane::Queue) {
+        if css::studio() && self.route == Route::Settings && !self.v.expanded && matches!(pane, Pane::Lyrics | Pane::Queue) {
             self.go(Route::home());
             self.v.pane = Pane::None
         }
         self.v.pane = if self.v.pane == pane { Pane::None } else { pane };
         match self.v.pane {
-            // The Apple Music version has no button to look for new ones, and does so each time.
-            Pane::AudioOutput if css::apple() || self.v.outputs.is_none() => self.jobs.outputs(),
+            // The Studio version has no button to look for new ones, and does so each time.
+            Pane::AudioOutput if css::studio() || self.v.outputs.is_none() => self.jobs.outputs(),
             // This version has no button to ask for lyrics once more, so opening them does.
-            Pane::Lyrics if css::apple() => {
+            Pane::Lyrics if css::studio() => {
                 if let Some(t) = &self.audio.now_playing {
                     self.errors.remove(&Route::Lyrics(t.uri.clone()));
                 }
@@ -711,9 +711,9 @@ impl Desk {
     pub fn more_button(&mut self, ui: &mut Ui, a: Rect, volume: bool) {
         self.v.more = a;
         self.v.more_has_volume = volume;
-        if css::apple() {
+        if css::studio() {
             let at = a.center();
-            if apple::glyph(ui, "more", at, a.height() * 0.72, Icon::Ellipsis, tr("More controls"), 0.8, false).clicked() {
+            if studio::glyph(ui, "more", at, a.height() * 0.72, Icon::Ellipsis, tr("More controls"), 0.8, false).clicked() {
                 self.popup(ui.ctx, Menu::Controls)
             }
             return;
@@ -777,8 +777,8 @@ impl Desk {
                 }
             }
             for (i, label, pane) in [(Icon::TrackDetails, "Song details", Pane::Details), (Icon::Speaker, "Audio output", Pane::AudioOutput)] {
-                // In the Spotify version the edge of the window opens the song.
-                if pane == Pane::Details && css::spotify() {
+                // In the Classic version the edge of the window opens the song.
+                if pane == Pane::Details && css::classic() {
                     continue;
                 }
                 if ui.add(MenuItem::new(tr(label)).icon(i).checked(self.v.pane == pane)).clicked() {
@@ -875,9 +875,9 @@ impl Desk {
     pub fn queue_row(&mut self, ui: &mut Ui, id: Id, b: Rect, i: &RecentItem, explicit: bool, end: &str, h: f32, (picked, on): (bool, bool)) {
         let negative = if picked { ui.ctx.set_negative(false) } else { ui.ctx.negative() };
         let muted = if picked { Color::white(0.8) } else { MUTED };
-        ui.painter().fill(b, if css::apple() { 8. } else { 12. }, if picked { apple::picked_color(self.v.apple.bright) } else { Color::white(0.085 * h) });
+        ui.painter().fill(b, if css::studio() { 8. } else { 12. }, if picked { studio::picked_color(self.v.studio.bright) } else { Color::white(0.085 * h) });
         self.cover(ui, queue_cover(b), &i.art, false, Icon::Music);
-        if css::apple() {
+        if css::studio() {
             self.cover_play(ui, queue_cover(b), h, on)
         }
         if self.audio.is_suggested(&i.uri) {
@@ -888,7 +888,7 @@ impl Desk {
         text(ui, sub(b, 54., 4., b.width() - 54. - room, 22.), title, 14.5, Weight::Semibold, WHITE);
         let x = if explicit { 54. + explicit_badge(ui, sub(b, 54., 25., 17., 18.)) } else { 54. };
         let by = sub(b, x, 25., (b.width() - x - room + 2.).max(10.), 18.);
-        if i.artists.is_empty() || !css::apple() {
+        if i.artists.is_empty() || !css::studio() {
             text(ui, by, i18n::label(&strip_html(&i.subtitle)), 13.5, Weight::Regular, muted)
         } else {
             let t = Track { artists: i.artists.clone(), artist_names: i.subtitle.clone(), ..Default::default() };
@@ -905,7 +905,7 @@ impl Desk {
         entries: &mut Vec<QueueEntry>,
         clear: bool,
     ) {
-        let flat = css::spotify();
+        let flat = css::classic();
         if flat {
             let b = sidebar::side_title(ui, label, 52.);
             let more = tr("Clear");
@@ -918,7 +918,7 @@ impl Desk {
         }
         let b = if flat { Rect::default() } else { row(ui, 32.) };
         // Music has none next to what comes.
-        let clear = clear && !css::apple();
+        let clear = clear && !css::studio();
         if !flat && b.intersects(&ui.clip) {
             text(
                 ui,
@@ -945,7 +945,7 @@ impl Desk {
             return;
         }
         // As in the lists of that version: the cover plays, and a click elsewhere only picks the line.
-        let picks = css::apple();
+        let picks = css::studio();
         let before: Vec<usize> = entries.iter().map(|e| e.snapshot).collect();
         let old_keys: Vec<String> = entries.iter().map(|e| e.key.clone()).collect();
         // The names of artists in the lines, which lie below what drags a line.
@@ -963,7 +963,7 @@ impl Desk {
             if flat {
                 return self.side_row(ui, b, &recent_item_from_track(t), t.explicit, h, false);
             }
-            let picked = picks && self.v.apple.line.as_ref().is_some_and(|l| l.0 == id && l.1 == entry.key);
+            let picked = picks && self.v.studio.line.as_ref().is_some_and(|l| l.0 == id && l.1 == entry.key);
             let by = ui.make_id((id, &entry.key, "by"));
             let from = self.v.right_targets.len();
             self.queue_row(ui, by, b, &recent_item_from_track(t), t.explicit, &format_ms(t.duration_ms), h, (picked, false));
@@ -1031,7 +1031,7 @@ impl Desk {
             // The keyboard and screen readers play at once.
             let on_cover = !r.released || ui.ctx.input.pointer.is_some_and(|p| queue_cover(r.rect).contains(p));
             if picks && clicked && !r.double_clicked && !on_cover {
-                self.v.apple.line = Some((id.into(), entry.key.clone(), entry.snapshot))
+                self.v.studio.line = Some((id.into(), entry.key.clone(), entry.snapshot))
             } else if (clicked || picks && r.double_clicked) && !menu {
                 self.player.play_upcoming(entry.snapshot)
             }
@@ -1090,7 +1090,7 @@ impl Desk {
                 UpcomingSource::Autoplay(_) => autoplay.push(entry),
             }
         }
-        let flat = css::spotify();
+        let flat = css::classic();
         if !user.is_empty() {
             let label = if flat { tr("Next in queue") } else { tr("Added by you") };
             self.queue_group(ui, "queue-user", label, &mut user, true);

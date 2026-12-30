@@ -34,7 +34,7 @@ pub fn player_slide(ctx: &mut Context, open: bool) -> f32 {
     let seen = ctx.get::<f64>(id.with("at"));
     // It starts with the first frame that knows of it, however long nothing moved before.
     let elapsed = if s.velocity == 0. { (ctx.time - seen).min(1. / 60.) } else { ctx.time - seen };
-    let pace = if css::apple() { PLAYER_SLIDE } else { SLIDE };
+    let pace = if css::studio() { PLAYER_SLIDE } else { SLIDE };
     if s.step(target, ctx.tuning(pace), elapsed as f32) {
         ctx.request_repaint()
     }
@@ -268,13 +268,13 @@ impl Desk {
         self.lab_keys(ctx);
         let show_news = self.begin(ctx);
         self.apply_look(ctx);
-        if css::spotify() {
+        if css::classic() {
             let all = ctx.screen;
             ctx.background().fill(all, 0., css::active().bg_top.unwrap_or(Color::BLACK));
             self.theme_picture(ctx);
-            self.spotify_layout(ctx)
-        } else if css::apple() {
-            self.apple_layout(ctx)
+            self.classic_layout(ctx)
+        } else if css::studio() {
+            self.studio_layout(ctx)
         } else {
             self.backdrop(ctx, g);
             if self.extra.theme_choice("background") == "From the theme" {
@@ -483,7 +483,7 @@ impl Desk {
     pub fn inspector_edge(&mut self, ctx: &mut Context, inspector: Rect, r: Option<Response>, max: f32) {
         let gap = self.look.gap;
         // The sheet of Music has no gap, and next to it is the scroll bar of the page.
-        let sheet = css::apple();
+        let sheet = css::studio();
         let (out, inside) = if sheet { (3., 5.) } else { (gap, 4.) };
         let a = rect(inspector.left() - out, inspector.top(), out + inside, inspector.height());
         self.v.inspector_edge = if r.is_some() { a } else { Rect::default() };
@@ -504,7 +504,7 @@ impl Desk {
         ui.focusable(r.id)
     }
     /// Resizes the library while its edge is held, or with the arrow keys. A press without a drag
-    /// folds it to covers and opens it again. The Spotify version has a button for the first.
+    /// folds it to covers and opens it again. The Classic version has a button for the first.
     fn pull_library(&mut self, ctx: &mut Context, room: f32) -> Response {
         let id = Id::new("library-edge");
         let layer = ctx.layer(id, Order::Bar);
@@ -512,7 +512,7 @@ impl Desk {
         let (folded, open) = (self.v.rail, self.library_width(room));
         let now = if folded { RAIL } else { open };
         // Opening it is not a wish for the width it happens to have in this window.
-        let (mut fold, mut unfold, edge_folds) = (false, false, !css::spotify());
+        let (mut fold, mut unfold, edge_folds) = (false, false, !css::classic());
         let mut to = ctx.take_access_number(id).map(|w| w as f32);
         if r.pressed {
             self.v.library_pull = now;
@@ -562,12 +562,12 @@ impl Desk {
         let mut ui = Ui::new(ctx, layer, r.id, a);
         let t = ui.ctx.animate_bool(r.id.with("hover"), r.hovered || r.held, Tuning::SNAP);
         // In glass a short grip is always there: nothing else folds and opens the library.
-        let (rest, faint) = if css::spotify() { (1., 0.) } else { (t, 0.16) };
+        let (rest, faint) = if css::classic() { (1., 0.) } else { (t, 0.16) };
         let tall = a.height() - 2. * self.look.radius;
         let line = Rect::from_center_size(vec2(shelf.right() + gap * 0.5, a.center().y), vec2(3., lerp(44f32.min(tall), tall, rest)));
         ui.painter().fill(line, Corner::Capsule, Color::white(lerp(faint, 0.32, t)));
         ui.focus_ring(r.id, line, 5.);
-        if let Some(p) = r.pointer.filter(|_| r.hovered && !r.held && (self.v.rail || !css::spotify())) {
+        if let Some(p) = r.pointer.filter(|_| r.hovered && !r.held && (self.v.rail || !css::classic())) {
             let label = if self.v.rail { tr("Open library") } else { tr("Show covers only") };
             beside(&mut ui, r.id, Rect::from_center_size(vec2(line.right(), p.y), Vec2::ZERO), label)
         }
@@ -636,7 +636,7 @@ impl Desk {
         let transition = self.v.transition;
         let reveal = matches!(transition, Transition::Reveal);
         let waits = p.is_none() && self.loading.contains_key(&self.route);
-        if reveal && self.v.entered < 0. && !(css::apple() && waits) {
+        if reveal && self.v.entered < 0. && !(css::studio() && waits) {
             self.v.entered = ctx.time;
         }
         let t = if ctx.theme.reduce_motion || !reveal {
@@ -691,7 +691,7 @@ impl Desk {
             }
             _ => None,
         };
-        let holds = css::apple() && reveal && self.v.prev_route.is_some();
+        let holds = css::studio() && reveal && self.v.prev_route.is_some();
         if holds {
             self.hold_page(ctx, waits)
         }
@@ -712,7 +712,7 @@ impl Desk {
                 inn,
                 1. - out,
             ),
-            None => (0., 0., 0., 0., 1., if holds { self.v.apple.held } else { 0. }),
+            None => (0., 0., 0., 0., 1., if holds { self.v.studio.held } else { 0. }),
         };
         // A page that opens from a card comes in from the side, under the flying cover.
         if matches!(transition, Transition::Morph) && slide.is_some() {
@@ -751,15 +751,15 @@ impl Desk {
         // Between the library and the page a cover flies over the glass, not under it.
         let over = self.v.cover_morph.as_ref().is_some_and(|m| [m.from, m.to].iter().any(|r| r.width() > 1. && r.left() < body.left() - GUTTER));
         region(ctx, "content", body, |ui| {
-            let clip = if css::apple() {
+            let clip = if css::studio() {
                 // Below the sheet shelves go on.
-                let b = body.expand2(vec2(apple::PAD, 0.));
+                let b = body.expand2(vec2(studio::PAD, 0.));
                 Rect { max: vec2(b.right().max(ui.ctx.screen.right()), b.bottom()), ..b }
-            } else if !css::spotify() {
+            } else if !css::classic() {
                 body.expand(42.)
             } else if matches!(&self.route, Route::Search(q) if !q.is_empty()) {
                 // Only the results of a search leave a margin on the page.
-                body.expand2(vec2(spotify::SIDE, 0.))
+                body.expand2(vec2(classic::SIDE, 0.))
             } else {
                 body
             };
@@ -795,7 +795,7 @@ impl Desk {
                 self.draw_cover_morph(ui, Some(body), hero, p.is_some(), page_scroll, new_by)
             }
             if !self.v.fullscreen {
-                chrome::cover_title_bar(ui, if css::apple() { apple::TOP } else { chrome::top_inset(0.) })
+                chrome::cover_title_bar(ui, if css::studio() { studio::TOP } else { chrome::top_inset(0.) })
             }
         });
         if over {
@@ -803,7 +803,7 @@ impl Desk {
             let (layer, all) = (ctx.layer(id, Order::Window), ctx.screen);
             self.draw_cover_morph(&mut Ui::new(ctx, layer, id, all), None, hero, p.is_some(), page_scroll, new_by)
         }
-        let spinner_alpha = if css::apple() {
+        let spinner_alpha = if css::studio() {
             // Quick pages come without it, and it never lies on one.
             self.v.loading_done = None;
             match self.v.loading_since.filter(|_| p.is_none() && !(holds && self.turns_page())) {
@@ -841,9 +841,9 @@ impl Desk {
         };
         if spinner_alpha > 0.002 && !ctx.theme.reduce_motion {
             let mut spin_body = body;
-            if css::apple() {
-                let right = self.v.apple.sheet - apple::PAD;
-                if self.v.apple.sheet > 0. && spin_body.left() < right && spin_body.right() > right {
+            if css::studio() {
+                let right = self.v.studio.sheet - studio::PAD;
+                if self.v.studio.sheet > 0. && spin_body.left() < right && spin_body.right() > right {
                     spin_body.max.x = right.max(spin_body.left() + 80.);
                 }
             }
@@ -856,20 +856,20 @@ impl Desk {
     fn old_page(&mut self, ui: &mut Ui, (mut body, opacity): (Rect, f32), insets: (f32, f32), fade: (f32, f32), holds: bool) {
         let Some(route) = self.v.prev_route.clone().filter(|_| opacity > 0.001) else { return };
         let page = self.v.prev_page.clone();
-        if page.is_none() && !route.is_local() && apple::Place::of(&route).is_none() {
+        if page.is_none() && !route.is_local() && studio::Place::of(&route).is_none() {
             return;
         }
         let bright = holds || self.v.flight.as_ref().is_some_and(|f| f.back);
-        if css::apple() {
+        if css::studio() {
             (body.min.x, body.max.x) = self.swap_room()
         }
         ui.add_enabled(bright, |ui| {
             ui.opacity = opacity / if bright { 1. } else { OFF };
             self.v.rendering_old = true;
-            self.v.apple.held_scroll = self.page_view(ui, &route, page.as_deref(), body, insets, fade);
+            self.v.studio.held_scroll = self.page_view(ui, &route, page.as_deref(), body, insets, fade);
             self.v.rendering_old = false;
         });
-        if css::apple() {
+        if css::studio() {
             self.swap_room();
         }
     }
@@ -882,7 +882,7 @@ impl Desk {
         let hint = short.as_ref().map_or(hint, |t| t.as_str());
         let submit = !self.pick_suggestion(ui.ctx) && submit;
         let field = TextEdit::new(&mut self.v.query).search().hint(hint).width(w);
-        let r = ui.add(if css::apple() { field.bare() } else { field });
+        let r = ui.add(if css::studio() { field.bare() } else { field });
         ui.ctx.access_label(r.id, tr("Search"));
         (self.v.search_rect, self.v.search_id) = (r.rect, Some(r.id));
         let sent = std::mem::take(&mut self.v.focus_search);
@@ -895,7 +895,7 @@ impl Desk {
         self.v.editing |= r.focused;
         // Where the field got the keyboard with its page, the list of what was searched would only
         // cover that page. It comes with a click.
-        let asked = if css::apple() { r.focused && ui.ctx.input.pressed && ui.ctx.input.pointer.is_some_and(|p| r.rect.contains(p)) } else { r.focused && !had };
+        let asked = if css::studio() { r.focused && ui.ctx.input.pressed && ui.ctx.input.pointer.is_some_and(|p| r.rect.contains(p)) } else { r.focused && !had };
         if asked && self.v.query.trim().is_empty() {
             self.v.search_history_open = true
         }
@@ -904,7 +904,7 @@ impl Desk {
             self.v.search_history_open = false;
             self.v.suggest_pick = None;
             // Music only offers something while one types, and searches with Enter.
-            if css::apple() && !typed.is_empty() && Route::link(&typed).is_none() {
+            if css::studio() && !typed.is_empty() && Route::link(&typed).is_none() {
                 self.v.search_at = None;
                 self.v.suggest_open = true;
                 self.v.suggest_at = Some(ui.ctx.time + SUGGEST_AFTER)
@@ -912,7 +912,7 @@ impl Desk {
                 self.v.suggest_open = false;
                 self.v.search_at = Some(ui.ctx.time + 0.31)
             }
-        } else if css::apple() && asked && !typed.is_empty() {
+        } else if css::studio() && asked && !typed.is_empty() {
             self.v.suggest_open = true;
             if self.v.suggestions.query != typed {
                 self.v.suggest_at = Some(ui.ctx.time)
@@ -996,9 +996,9 @@ impl Desk {
             self.go(route)
         }
     }
-    /// Below the search field of the Apple Music version: what was opened before while it is empty, and
+    /// Below the search field of the Studio version: what was opened before while it is empty, and
     /// what Spotify offers while one types.
-    fn search_list_apple(&mut self, ctx: &mut Context) {
+    fn search_list_studio(&mut self, ctx: &mut Context) {
         const WORD: f32 = 24.;
         const THING: f32 = 63.;
         const EDGE: f32 = 16.;
@@ -1125,7 +1125,7 @@ impl Desk {
                     let wide = b.width() - 70. - if hints { EDGE } else { 50. };
                     let end = split(ui, sub(b, 70., 14., wide - if *rated { 18. } else { 0. }, 20.), title);
                     if *rated {
-                        apple::explicit(ui, b.left() + 70. + end, b.top() + 24.);
+                        studio::explicit(ui, b.left() + 70. + end, b.top() + 24.);
                     }
                     // Spotify calls it a track.
                     let below = match item.subtitle.strip_prefix("Track") {
@@ -1169,8 +1169,8 @@ impl Desk {
     }
     /// What was opened from the search before, below its field while that is empty.
     pub fn recent_searches(&mut self, ctx: &mut Context) {
-        if css::apple() {
-            return self.search_list_apple(ctx);
+        if css::studio() {
+            return self.search_list_studio(ctx);
         }
         const LINE: f32 = 52.;
         let t = ctx.animate_bool(Id::new("recent-searches"), self.v.search_history_open, motion::tune(Move::Menus, Tuning::SNAP));

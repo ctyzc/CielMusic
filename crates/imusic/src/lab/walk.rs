@@ -24,7 +24,7 @@ impl App for Demo {
         self.0.pump_hotkeys(ctx);
         self.0.tick(ctx);
         self.0.shell(ctx, self.1);
-        if chrome::AS_ELSEWHERE.get() && (css::apple() || css::spotify()) {
+        if chrome::AS_ELSEWHERE.get() && (css::studio() || css::classic()) {
             chrome::strip_in_line(ctx, false, false, true);
         }
         self.0.copy_debug_info(ctx, None, info);
@@ -212,7 +212,7 @@ impl Walk {
     }
     /// The edge of the page, where no slider takes the wheel.
     fn margin(&self) -> Vec2 {
-        vec2(if css::spotify() { self.app.0.v.library_edge.right() + 14. } else if css::apple() { apple::SIDE + apple::PAD + 10. } else { self.page().left() + 2. }, 200.)
+        vec2(if css::classic() { self.app.0.v.library_edge.right() + 14. } else if css::studio() { studio::SIDE + studio::PAD + 10. } else { self.page().left() + 2. }, 200.)
     }
     /// Scrolls the page until the control is `y` below the top of the window.
     async fn scroll_to(&mut self, label: &str, y: f32) {
@@ -352,7 +352,7 @@ async fn every_page() {
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
 async fn every_language() {
     let mut w = Walk::playing(NORMAL).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Spotify);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Classic);
     for language in i18n::Language::ALL {
         i18n::set(language);
         w.desk().extra.language = Some(language);
@@ -420,14 +420,14 @@ async fn every_size() {
         assert!(!w.desk().v.expanded && !w.desk().v.fullscreen);
     }
 }
-/// In the Spotify version Mix stands behind the three dots, and the order of a list does not lie on the
+/// In the Classic version Mix stands behind the three dots, and the order of a list does not lie on the
 /// arrow behind it, however long its name is.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
 async fn mix_stands_with_the_buttons() {
     use crate::i18n;
     for language in [i18n::Language::English, i18n::Language::Russian] {
-        for (skin, size, tag) in [(Skin::Spotify, NORMAL, "sp"), (Skin::Spotify, SMALL, "sp-small"), (Skin::Glass, NORMAL, "glass"), (Skin::Glass, SMALL, "glass-small")] {
+        for (skin, size, tag) in [(Skin::Classic, NORMAL, "sp"), (Skin::Classic, SMALL, "sp-small"), (Skin::Glass, NORMAL, "glass"), (Skin::Glass, SMALL, "glass-small")] {
             let mut w = Walk::new(size).await;
             w.app.0.set_skin(&mut w.host.ctx, skin);
             i18n::set(language);
@@ -441,7 +441,7 @@ async fn mix_stands_with_the_buttons() {
                     assert_eq!(mix.len(), 1, "{tag} {name}: {mix:?}");
                     let dots = page(&w, [i18n::tr("More options"); 2]);
                     let beside = dots.iter().any(|d| (d.center().y - mix[0].center().y).abs() < 1. && d.right() <= mix[0].left());
-                    assert!(skin != Skin::Spotify || size != NORMAL || beside, "{tag} {name}: {mix:?} and {dots:?}");
+                    assert!(skin != Skin::Classic || size != NORMAL || beside, "{tag} {name}: {mix:?} and {dots:?}");
                 }
                 let combos: Vec<Rect> = w.host.ctx.access_nodes().iter().filter(|n| matches!(n.role, rust_glass::accessibility::Role::ComboBox)).map(|n| n.rect).collect();
                 let arrows = page(&w, [i18n::tr("Descending"), i18n::tr("Ascending")]);
@@ -460,9 +460,9 @@ async fn albums_can_mix_in_every_theme() {
     i18n::set(i18n::Language::English);
     let album = "ym:album:water";
     for (skin, size, tag) in [
-        (Skin::Spotify, NORMAL, "spotify"),
+        (Skin::Classic, NORMAL, "classic"),
         (Skin::Glass, SMALL, "glass-small"),
-        (Skin::Apple, NORMAL, "apple"),
+        (Skin::Studio, NORMAL, "studio"),
     ] {
         let mut w = Walk::new(size).await;
         w.app.0.set_skin(&mut w.host.ctx, skin);
@@ -487,7 +487,7 @@ async fn albums_can_mix_in_every_theme() {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
 async fn songs_are_mixed() {
-    for (skin, size, tag) in [(Skin::Spotify, NORMAL, "sp"), (Skin::Glass, NORMAL, "glass"), (Skin::Spotify, SMALL, "sp-small"), (Skin::Glass, SMALL, "glass-small")] {
+    for (skin, size, tag) in [(Skin::Classic, NORMAL, "sp"), (Skin::Glass, NORMAL, "glass"), (Skin::Classic, SMALL, "sp-small"), (Skin::Glass, SMALL, "glass-small")] {
         let mut w = Walk::playing(size).await;
         w.app.0.set_skin(&mut w.host.ctx, skin);
         w.desk().extra.mixes.remove("ym:playlist:m_road");
@@ -628,7 +628,7 @@ async fn songs_are_mixed() {
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
 async fn a_mix_plays_through() {
     let mut w = Walk::new(NORMAL).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Spotify);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Classic);
     w.desk().extra.reduce = true;
     let route = list("m_road");
     w.go(route.clone()).await;
@@ -717,9 +717,9 @@ impl App for Choice {
 }
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn spotify_version() {
+async fn classic_version() {
     let mut w = Walk::playing(NORMAL).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Spotify);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Classic);
     for (name, route) in [
         ("01-home", Route::home()),
         ("02-playlist", list("m_road")),
@@ -764,11 +764,11 @@ async fn spotify_version() {
 }
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_version() {
-    use apple::Place;
+async fn studio_version() {
+    use studio::Place;
     // As large as the window of Music that it was measured against.
     let mut w = Walk::new((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.appearance = Appearance::Dark;
     w.wait().await;
     w.save("am-00-idle");
@@ -860,11 +860,11 @@ async fn apple_version() {
 }
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_version_at_every_size() {
+async fn studio_version_at_every_size() {
     let titles: HashSet<String> = fixture::all_tracks().into_iter().map(|t| t.title).collect();
     for (size, tag, rows) in [(SMALL, "small", 2), ((1000, 640), "medium", 3), (WIDE, "wide", 9), ((2560, 1400), "huge", 16)] {
         let mut w = Walk::playing(size).await;
-        w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+        w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.appearance = Appearance::Dark;
         w.wait().await;
         w.save(&format!("am-60-{tag}-home"));
@@ -880,7 +880,7 @@ async fn apple_version_at_every_size() {
         w.desk().v.pane = Pane::None;
         w.go(Route::item("ym:artist:juno")).await;
         w.save(&format!("am-63-{tag}-artist"));
-        w.go(apple::Place::Artists.route()).await;
+        w.go(studio::Place::Artists.route()).await;
         w.save(&format!("am-64-{tag}-artists"));
         w.go(Route::Search("vera".into())).await;
         w.save(&format!("am-65-{tag}-search"));
@@ -898,9 +898,9 @@ async fn apple_version_at_every_size() {
 /// An artist and an album open from their cards on Home, and close again, frame by frame.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_pages_open() {
+async fn studio_pages_open() {
     let mut w = Walk::new((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.appearance = Appearance::Dark;
     w.wait().await;
     for (name, tag) in [("Juno Vale", "artist"), ("Long Way Down to Water", "album")] {
@@ -924,9 +924,9 @@ async fn apple_pages_open() {
 /// Shelves of Home with a single card stand in one row.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_single_cards() {
+async fn studio_single_cards() {
     let mut w = Walk::new((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.appearance = Appearance::Light;
     w.wait().await;
     let Page::Home(mut home) = (*w.desk().pages[&Route::home()]).clone() else { panic!("Home is there") };
@@ -956,11 +956,11 @@ async fn apple_single_cards() {
 /// All artists are a grid first, and a click on one shows the records.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_artists() {
+async fn studio_artists() {
     let mut w = Walk::new((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.appearance = Appearance::Light;
-    w.go(apple::Place::Artists.route()).await;
+    w.go(studio::Place::Artists.route()).await;
     w.save("am-85-all-artists");
     let face = w.host.ctx.access_nodes().iter().find(|n| n.label == "Juno Vale" && n.rect.left() > 500.).expect("an artist in the grid").rect.center();
     w.press(face);
@@ -1017,9 +1017,9 @@ async fn apple_artists() {
 /// The chips above the liked songs show only the songs of a mood, and Play takes those.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_moods() {
+async fn studio_moods() {
     let mut w = Walk::new((1200, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.appearance = Appearance::Dark;
     w.go(Route::item(LIKED)).await;
     w.wait().await;
@@ -1061,7 +1061,7 @@ async fn apple_moods() {
     w.save("am-moods-end");
     assert!(w.find("Electronic").is_some() && w.find("Scroll right").is_none() && w.find("Scroll left").is_some());
     w.desk().extra.appearance = Appearance::Light;
-    w.go(apple::Place::Songs.route()).await;
+    w.go(studio::Place::Songs.route()).await;
     w.wait().await;
     w.save("am-moods-songs-light");
     assert!(w.find("Sad").is_some());
@@ -1119,9 +1119,9 @@ async fn glass_moods() {
 /// The cover of a page opens large over a dark window, leans to the pointer and goes away again.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_cover_view() {
+async fn studio_cover_view() {
     let mut w = Walk::new((1200, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     for (n, look) in [Appearance::Dark, Appearance::Light].into_iter().enumerate() {
         w.desk().extra.appearance = look;
         for (tag, route) in [("album", Route::item("ym:album:water")), ("list", list("m_road"))] {
@@ -1155,10 +1155,10 @@ async fn apple_cover_view() {
 /// The plays in the discography go below the titles when the sheet opens, and do not jump there.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_plays_below() {
+async fn studio_plays_below() {
     for wide in [1000, 1100, 1200, 1300] {
         let mut w = Walk::new((wide, 939)).await;
-        w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+        w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
         w.desk().extra.appearance = Appearance::Dark;
         w.go(Route::Records("ym:artist:juno".into())).await;
         w.save(&format!("am-plays-{wide}-shut"));
@@ -1179,13 +1179,13 @@ async fn apple_plays_below() {
 /// other checks here. On the usual color behind it both look the same.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_see_through() {
+async fn studio_see_through() {
     const SIZE: (u32, u32) = (1496, 939);
     let mut seen = Vec::new();
     for clear in [false, true] {
         let host = if clear { Headless::new_see_through(SIZE.0, SIZE.1, 1.) } else { Headless::new(SIZE.0, SIZE.1, 1.) };
         let mut w = Walk::hosted(SIZE, host.expect("a GPU")).await;
-        w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+        w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
         for (name, look, route) in [
             ("home", Appearance::Dark, Route::home()),
             ("home-light", Appearance::Light, Route::home()),
@@ -1219,11 +1219,11 @@ async fn apple_see_through() {
 /// asked for again.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_records_stay() {
+async fn studio_records_stay() {
     let mut w = Walk::new((1496, 560)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.appearance = Appearance::Dark;
-    w.go(apple::Place::Artists.route()).await;
+    w.go(studio::Place::Artists.route()).await;
     let face = w.host.ctx.access_nodes().iter().find(|n| n.label == "Juno Vale" && n.rect.left() > 500.).expect("an artist in the grid").rect.center();
     w.press(face);
     w.wait().await;
@@ -1266,7 +1266,7 @@ async fn apple_records_stay() {
 /// The page with all records of an artist gets narrower just as they do next to the column of the artists.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_records_narrow() {
+async fn studio_records_narrow() {
     // The first record: its cover, its title, and the title and the menu of its first song, from the left
     // end of the records.
     let seen = |w: &Walk, from: f32| {
@@ -1282,12 +1282,12 @@ async fn apple_records_narrow() {
     // keep the same distance to the edge, which is 5 more on the right.
     for wide in [1240., 1440., 1496., 1700.] {
         let mut ways = Vec::new();
-        for (tag, window, route) in [("tab", wide, apple::Place::Artists.route()), ("page", wide - 296., Route::Records("ym:artist:juno".into()))] {
+        for (tag, window, route) in [("tab", wide, studio::Place::Artists.route()), ("page", wide - 296., Route::Records("ym:artist:juno".into()))] {
             let mut w = Walk::new((window as u32, 939)).await;
-            w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+            w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
             w.desk().extra.appearance = Appearance::Dark;
             w.go(route).await;
-            let mut from = apple::SIDE + 5.;
+            let mut from = studio::SIDE + 5.;
             if tag == "tab" {
                 let face = w.host.ctx.access_nodes().iter().find(|n| n.label == "Juno Vale" && n.rect.left() > 500.).expect("an artist in the grid").rect.center();
                 w.press(face);
@@ -1333,9 +1333,9 @@ async fn apple_records_narrow() {
 /// stays closed where it was closed.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_sheet_returns() {
+async fn studio_sheet_returns() {
     let mut w = Walk::new((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     for (song, pane) in [(false, Pane::Queue), (true, Pane::Queue), (false, Pane::Lyrics), (false, Pane::None)] {
         w.desk().extra.set_theme_setting("spotify-player", Some(song.into()));
         w.go(list("m_road")).await;
@@ -1378,10 +1378,10 @@ fn menu_order(w: &Walk, name: &str, entries: &[&str]) {
 /// What was found stands below each other little by little while the sheet comes.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_search_sheet() {
+async fn studio_search_sheet() {
     for (query, tag) in [("ода", "found"), ("", "empty")] {
         let mut w = Walk::playing((1496, 939)).await;
-        w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+        w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
         w.desk().extra.appearance = Appearance::Dark;
         w.go(Route::Search(query.into())).await;
         w.save(&format!("am-search-{tag}-a"));
@@ -1397,10 +1397,10 @@ async fn apple_search_sheet() {
 /// Next to the sheet they do not change their places while it moves.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_search_widths() {
+async fn studio_search_widths() {
     for wide in [1496, 1340, 1200, 1100, 1000] {
         let mut w = Walk::playing((wide, 860)).await;
-        w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+        w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
         w.desk().extra.appearance = Appearance::Dark;
         w.go(Route::Search("ода".into())).await;
         w.save(&format!("search-{wide}-a"));
@@ -1419,10 +1419,10 @@ async fn apple_search_widths() {
 /// and below the head otherwise. The rest comes when asked for, and it is short again on the next visit.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_about() {
+async fn studio_about() {
     for (tag, route) in [("list", list("m_rain")), ("show", Route::item("ym:show:pod_city"))] {
         let mut w = Walk::playing((1200, 860)).await;
-        w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+        w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
         w.desk().extra.appearance = Appearance::Dark;
         w.go(route.clone()).await;
         let page = w.desk().pages[&route].clone();
@@ -1485,13 +1485,13 @@ async fn apple_about() {
 /// Previews: the button in the glass, the window, the next song and the one before, and what played goes on.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_previews() {
+async fn studio_previews() {
     let label = "Scroll through previews of tracks from this album";
     for (size, look) in [((1496, 939), Appearance::Dark), ((1496, 939), Appearance::Light), ((900, 640), Appearance::Dark)] {
         let tag = format!("feed-{}-{look:?}", size.0);
         let mut w = Walk::new(size).await;
         w.play("water", 1, 74_000, false).await;
-        w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+        w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
         w.desk().extra.appearance = look;
         w.go(Route::item("ym:album:ferry")).await;
         w.save(&format!("{tag}-a"));
@@ -1567,9 +1567,9 @@ async fn apple_previews() {
 /// the first frame as in the last, so no title folds on its own.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_search_enters() {
+async fn studio_search_enters() {
     let mut w = Walk::playing((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.appearance = Appearance::Dark;
     w.desk().flip(Pane::Queue);
     let search = Route::Search(String::new());
@@ -1577,7 +1577,7 @@ async fn apple_search_enters() {
     let Some(Page::Browse(cards)) = w.desk().pages.get(&search).map(|p| (**p).clone()) else { panic!("no tiles") };
     let title = i18n::label(&cards[0].title).to_owned();
     let wide = |w: &Walk| w.node(&title).map(|n| n.rect.width());
-    for from in [Route::Home(String::new()), apple::Place::Albums.route()] {
+    for from in [Route::Home(String::new()), studio::Place::Albums.route()] {
         w.go(from.clone()).await;
         // The field at the top has the same name.
         let entry = w.host.ctx.access_nodes().iter().find(|n| n.label == "Search" && n.rect.right() < 260.).expect("an entry in the sidebar").rect.center();
@@ -1610,10 +1610,10 @@ async fn apple_search_enters() {
 /// in the player at the bottom only changes.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_sparks() {
+async fn studio_sparks() {
     let mut w = Walk::scaled((2992, 1878), 2.).await;
     w.play("water", 1, 74_000, true).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.appearance = Appearance::Dark;
     // A song is only kept when the list it goes to is there.
     w.go(Route::item(LIKED)).await;
@@ -1660,13 +1660,13 @@ async fn apple_sparks() {
 /// others fill the page up to it. Whoever scrolled down keeps looking at the same covers.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_grids() {
-    use apple::Place;
+async fn studio_grids() {
+    use studio::Place;
     // The second window is as wide in points as a zoomed one on a small screen.
     for (size, tag) in [((1496, 939), "wide"), ((1153, 744), "zoomed")] {
         for (page, route) in [("albums", Place::Albums.route()), ("added", Place::Added.route()), ("artists", Place::Artists.route()), ("cards", Route::Cards("cards-lab".into()))] {
             let mut w = Walk::playing(size).await;
-            w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+            w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
             w.desk().extra.appearance = Appearance::Dark;
             w.go(Route::home()).await;
             let kind = if page == "artists" { LibraryKind::Artist } else { LibraryKind::Album };
@@ -1733,19 +1733,19 @@ async fn apple_grids() {
 /// it does not, or the other way around.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_page_leaves() {
+async fn studio_page_leaves() {
     let mut w = Walk::playing((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.appearance = Appearance::Dark;
     w.desk().flip(Pane::Queue);
     let pages = [
-        ("artists", apple::Place::Artists.route()),
+        ("artists", studio::Place::Artists.route()),
         ("album", Route::item("ym:album:water")),
-        ("albums", apple::Place::Albums.route()),
+        ("albums", studio::Place::Albums.route()),
         ("artist", Route::item("ym:artist:juno")),
-        ("artists", apple::Place::Artists.route()),
-        ("songs", apple::Place::Songs.route()),
-        ("artists", apple::Place::Artists.route()),
+        ("artists", studio::Place::Artists.route()),
+        ("songs", studio::Place::Songs.route()),
+        ("artists", studio::Place::Artists.route()),
         ("home", Route::home()),
     ];
     for (_, r) in &pages {
@@ -1782,12 +1782,12 @@ async fn apple_page_leaves() {
 /// What an episode says about itself: with its paragraphs, all of it when asked for, and word for word.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_episode_words() {
+async fn studio_episode_words() {
     let show = Route::item("ym:show:pod_city");
     let episode = Route::item("ym:episode:pod_city0");
     for (size, tag) in [((1496, 939), "wide"), ((900, 640), "small")] {
         let mut w = Walk::new(size).await;
-        w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+        w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
         w.desk().extra.appearance = Appearance::Dark;
         w.go(show.clone()).await;
         w.save(&format!("words-{tag}-1-show"));
@@ -1826,9 +1826,9 @@ async fn apple_episode_words() {
 /// window waits for a frame with the player.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_whole_screen_at_once() {
+async fn studio_whole_screen_at_once() {
     let mut w = Walk::playing((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.wait().await;
     let place = |w: &Walk| w.node("Close player").map(|n| n.rect.center());
     w.desk().full_screen();
@@ -1852,9 +1852,9 @@ async fn apple_whole_screen_at_once() {
 /// big player. The rest of the line still picks it.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_queue_artists() {
+async fn studio_queue_artists() {
     let mut w = Walk::playing((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.appearance = Appearance::Dark;
     w.go(list("m_road")).await;
     let Page::List(l) = (*w.desk().pages[&list("m_road")]).clone() else { panic!("a playlist") };
@@ -1885,10 +1885,10 @@ async fn apple_queue_artists() {
 /// Who made a song, in a window as large as that about an artist. Only the artist leads anywhere.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_credits() {
+async fn studio_credits() {
     for (size, look) in [((1496, 939), Appearance::Dark), ((1496, 939), Appearance::Light), ((900, 640), Appearance::Dark)] {
         let mut w = Walk::playing(size).await;
-        w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+        w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
         w.desk().extra.appearance = look;
         w.go(if look == Appearance::Light { Route::home() } else { list("m_road") }).await;
         let song = w.desk().audio.now_playing.clone().unwrap();
@@ -1913,9 +1913,9 @@ async fn apple_credits() {
 /// line above them to the playlist.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_song_leads() {
+async fn studio_song_leads() {
     let mut w = Walk::new((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.set_theme_setting("spotify-player", Some(true.into()));
     w.desk().flip(Pane::Queue);
     w.go(list("m_road")).await;
@@ -1941,9 +1941,9 @@ async fn apple_song_leads() {
 /// artist, whose link and player for a page are one step further.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_side_menus() {
+async fn studio_side_menus() {
     let mut w = Walk::playing((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.appearance = Appearance::Dark;
     w.desk().extra.set_theme_setting("spotify-player", Some(true.into()));
     w.desk().flip(Pane::Queue);
@@ -1990,9 +1990,9 @@ async fn apple_side_menus() {
 /// The menu of the song in the big player: what Spotify has there, and nothing else.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_stage_menu() {
+async fn studio_stage_menu() {
     let mut w = Walk::playing((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.appearance = Appearance::Dark;
     w.desk().expand_player();
     w.wait().await;
@@ -2024,12 +2024,12 @@ async fn apple_stage_menu() {
 /// A radio opens its page and does not play by itself. The page of an artist has it on a shelf too.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_radio() {
+async fn studio_radio() {
     let mut w = Walk::playing((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.appearance = Appearance::Dark;
     let radio = Route::item(fixture::RADIO);
-    w.go(apple::Place::Radio.route()).await;
+    w.go(studio::Place::Radio.route()).await;
     let song = w.desk().audio.now_playing.clone().map(|t| t.uri);
     for way in ["asked for", "known"] {
         w.click("Juno Vale Radio");
@@ -2050,9 +2050,9 @@ async fn apple_radio() {
 /// when another song was paused or plays before it.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_home_play() {
+async fn studio_home_play() {
     let mut w = Walk::playing((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.go(Route::home()).await;
     let Page::Home(home) = (*w.desk().pages[&Route::home()]).clone() else { panic!("Home is there") };
     let uris: Vec<String> = home.sections.iter().flat_map(|s| &s.cards).filter(|c| c.uri.starts_with("ym:album:") && c.uri != "ym:album:water").map(|c| c.uri.clone()).collect();
@@ -2063,7 +2063,7 @@ async fn apple_home_play() {
             continue;
         }
         let title = home.sections.iter().flat_map(|s| &s.cards).find(|c| c.uri == uri).unwrap().title.clone();
-        let Some(card) = w.host.ctx.access_nodes().iter().find(|n| n.label == title && n.rect.left() > apple::SIDE && n.rect.right() < 1400. && n.rect.top() > 60. && n.rect.height() > 150. && n.rect.bottom() < 840.).map(|n| n.rect) else { continue };
+        let Some(card) = w.host.ctx.access_nodes().iter().find(|n| n.label == title && n.rect.left() > studio::SIDE && n.rect.right() < 1400. && n.rect.top() > 60. && n.rect.height() > 150. && n.rect.bottom() < 840.).map(|n| n.rect) else { continue };
         tried += 1;
         w.at(card.center());
         w.frames(30);
@@ -2103,10 +2103,10 @@ async fn apple_home_play() {
 /// shelves and the cards of songs.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_leads() {
+async fn studio_leads() {
     /// Where the title of a shelf is. The sidebar and the buttons above may have the same name.
     fn title(w: &Walk, name: &str, high: f32) -> Option<Rect> {
-        let all = w.host.ctx.access_nodes().iter().filter(|n| n.label == name && n.rect.left() > apple::SIDE && n.rect.height() == high);
+        let all = w.host.ctx.access_nodes().iter().filter(|n| n.label == name && n.rect.left() > studio::SIDE && n.rect.height() == high);
         all.map(|n| n.rect).next()
     }
     async fn open(w: &mut Walk, name: &str) {
@@ -2126,7 +2126,7 @@ async fn apple_leads() {
         w.wait().await;
     }
     let mut w = Walk::playing((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.appearance = Appearance::Dark;
     let genre = Route::Genre("ym:genre:water".into());
 
@@ -2211,7 +2211,7 @@ async fn apple_leads() {
     w.go(search.clone()).await;
     let Page::Search(found) = (*w.desk().pages[&search]).clone() else { panic!("a search") };
     let Some(TopResult::Track(song)) = found.top else { panic!("a song is the best match") };
-    let card = |w: &Walk| w.host.ctx.access_nodes().iter().find(|n| n.label == song.title && n.rect.left() > apple::SIDE && n.rect.height() > 120.).map(|n| n.rect).expect("the best match");
+    let card = |w: &Walk| w.host.ctx.access_nodes().iter().find(|n| n.label == song.title && n.rect.left() > studio::SIDE && n.rect.height() > 120.).map(|n| n.rect).expect("the best match");
     let before = w.desk().audio.now_playing.as_ref().map(|t| t.uri.clone());
     let at = card(&w);
     w.press(vec2(at.left() + 30., at.bottom() - 14.));
@@ -2219,7 +2219,7 @@ async fn apple_leads() {
     w.save("am-leads-song");
     assert_eq!(w.desk().route, Route::item("ym:album:arcade"));
     assert_eq!(w.desk().audio.now_playing.as_ref().map(|t| t.uri.clone()), before, "nothing else plays");
-    let line = w.desk().v.apple.line.clone().expect("a line is picked");
+    let line = w.desk().v.studio.line.clone().expect("a line is picked");
     assert_eq!(line.1, song.uri);
     w.go(search).await;
     let at = card(&w);
@@ -2233,9 +2233,9 @@ async fn apple_leads() {
 /// The name of an album in a list of songs has the menu of the album, and the rest of the line that of the song.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_album_in_a_list() {
+async fn studio_album_in_a_list() {
     let mut w = Walk::playing((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.appearance = Appearance::Dark;
     let road = list("m_road");
     w.go(road.clone()).await;
@@ -2269,10 +2269,10 @@ async fn apple_album_in_a_list() {
 /// own, and the menus there.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_discography() {
+async fn studio_discography() {
     let route = Route::item("ym:artist:juno");
     let mut w = Walk::playing((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.appearance = Appearance::Dark;
     w.go(route.clone()).await;
     w.save("am-disc-artist");
@@ -2291,7 +2291,7 @@ async fn apple_discography() {
     assert!(w.find("Song options").is_some_and(|p| p.y < title), "below the newest record and the top songs");
     let covers = |w: &Walk| {
         let row = w.find("Popular releases").expect("the buttons").y;
-        let mut all: Vec<_> = w.host.ctx.access_nodes().iter().filter(|n| n.rect.top() > row && n.rect.top() < row + 60. && n.rect.height() > 150. && n.rect.left() > apple::SIDE).map(|n| (n.rect.left() as i32, n.label.clone())).collect();
+        let mut all: Vec<_> = w.host.ctx.access_nodes().iter().filter(|n| n.rect.top() > row && n.rect.top() < row + 60. && n.rect.height() > 150. && n.rect.left() > studio::SIDE).map(|n| (n.rect.left() as i32, n.label.clone())).collect();
         all.sort();
         all.into_iter().map(|c| c.1).collect::<Vec<_>>()
     };
@@ -2367,7 +2367,7 @@ async fn apple_discography() {
         assert!(!w.host.ctx.access_nodes().iter().any(|n| n.label == gone && n.rect.width() < 26. && n.rect.left() > 700. && n.rect.top() > 60. && n.rect.bottom() < 860.), "{gone} is still there")
     }
     let titles = |w: &Walk| {
-        let mut all: Vec<_> = w.host.ctx.access_nodes().iter().filter(|n| n.rect.height() > 150. && n.rect.left() > apple::SIDE && !n.label.is_empty() && n.rect.width() > 150. && n.rect.height() - n.rect.width() < 60. && n.rect.width() <= n.rect.height()).map(|n| (n.rect.top() as i32, n.rect.left() as i32, n.label.clone())).collect();
+        let mut all: Vec<_> = w.host.ctx.access_nodes().iter().filter(|n| n.rect.height() > 150. && n.rect.left() > studio::SIDE && !n.label.is_empty() && n.rect.width() > 150. && n.rect.height() - n.rect.width() < 60. && n.rect.width() <= n.rect.height()).map(|n| (n.rect.top() as i32, n.rect.left() as i32, n.label.clone())).collect();
         all.sort();
         all.into_iter().map(|c| c.2).collect::<Vec<_>>()
     };
@@ -2421,9 +2421,9 @@ fn short_menu(w: &Walk, name: &str) {
 /// The song as Spotify shows it, on the sheet with the queue.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_song_tab() {
+async fn studio_song_tab() {
     let mut w = Walk::new((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.host.ctx.theme.scroll_bars = true;
     w.desk().extra.appearance = Appearance::Dark;
     w.play("water", 1, 74_000, true).await;
@@ -2523,7 +2523,7 @@ async fn apple_song_tab() {
     short_menu(&w, "the button");
     w.tap(Key::Escape);
     w.wait().await;
-    w.go(apple::Place::Songs.route()).await;
+    w.go(studio::Place::Songs.route()).await;
     w.right_press(vec2(700., 460.));
     w.wait().await;
     w.save("am-98-menu-liked");
@@ -2597,9 +2597,9 @@ async fn apple_song_tab() {
 /// The volume opens in the player under the pointer and closes when that leaves.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_volume() {
+async fn studio_volume() {
     let mut w = Walk::playing((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     for (tag, look) in [("dark", Appearance::Dark), ("light", Appearance::Light)] {
         w.desk().extra.appearance = look;
         w.desk().player.set_volume(0.6);
@@ -2638,9 +2638,9 @@ async fn apple_volume() {
 /// the columns are dragged. The song in the player has a heart too, and leads to where it plays from.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_song_lines() {
+async fn studio_song_lines() {
     let mut w = Walk::playing((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     let line = |w: &Walk, n: usize| {
         let h = if w.desk_ref().route.uri().starts_with("ym:album:") { 46. } else { 52. };
         w.host.ctx.access_nodes().iter().filter(|x| x.rect.height() == h && x.rect.width() > 700.).nth(n).expect("a line").rect
@@ -2656,15 +2656,15 @@ async fn apple_song_lines() {
             w.wait().await;
             w.save(&format!("am-90-{page}-{tag}-picked"));
             assert_eq!(song(&w), before, "{page}: one click plays");
-            assert!(w.desk().v.apple.line_is(2), "{page}: the line is not picked");
+            assert!(w.desk().v.studio.line_is(2), "{page}: the line is not picked");
             w.press(vec2(a.left() + 500., 60.));
-            assert!(w.desk().v.apple.line.is_none(), "{page}: a click on nothing leaves the line");
+            assert!(w.desk().v.studio.line.is_none(), "{page}: a click on nothing leaves the line");
             w.press(a.center() + vec2(-120., 0.));
             w.wait().await;
-            assert!(w.desk().v.apple.line_is(2), "{page}: it cannot be picked again");
+            assert!(w.desk().v.studio.line_is(2), "{page}: it cannot be picked again");
             w.go(Route::home()).await;
             w.go(route.clone()).await;
-            assert!(w.desk().v.apple.line.is_none(), "{page}: another page leaves the line");
+            assert!(w.desk().v.studio.line.is_none(), "{page}: another page leaves the line");
             // Not a second click on the same place.
             w.press(a.center() + vec2(-120., 0.));
             w.wait().await;
@@ -2685,7 +2685,7 @@ async fn apple_song_lines() {
             if page == "album" {
                 assert_ne!(song(&w), before, "{page}: the button does not play");
             } else {
-                assert!(song(&w) == before && w.desk().v.apple.line_is(3), "{page}: the number plays");
+                assert!(song(&w) == before && w.desk().v.studio.line_is(3), "{page}: the number plays");
                 let a = line(&w, 4);
                 w.press(vec2(a.left() + 60., a.center().y));
                 w.wait().await;
@@ -2743,7 +2743,7 @@ async fn apple_song_lines() {
     w.desk().download = Some(offline::ActiveDownload { uri: a.uri, title: a.title, done: 2, total: songs.len(), canceling: false, cancel: Default::default(), songs });
     w.frames(30);
     w.save("am-90-loads");
-    w.go(apple::Place::Albums.route()).await;
+    w.go(studio::Place::Albums.route()).await;
     w.frames(30);
     w.save("am-90-loads-albums");
     w.desk().download = None;
@@ -2766,14 +2766,14 @@ async fn apple_song_lines() {
 /// The buttons next to the field at the top, with their menus, and what the pages show for them.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_tools() {
+async fn studio_tools() {
     let mut w = Walk::playing((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     for (tag, light) in [("dark", false), ("light", true)] {
         w.desk().extra.appearance = if light { Appearance::Light } else { Appearance::Dark };
         w.desk().extra.album_order = None;
         // Albums: the menu, the one next to it, and an order.
-        w.go(apple::Place::Albums.route()).await;
+        w.go(studio::Place::Albums.route()).await;
         w.click("Sort");
         w.wait().await;
         assert!(w.find("All albums").is_some() && w.find("Only favourites").is_none());
@@ -2873,11 +2873,11 @@ async fn apple_tools() {
 /// The window buttons that IMusic draws on Windows and Linux: nothing lies below them.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_window_buttons() {
+async fn studio_window_buttons() {
     chrome::AS_ELSEWHERE.set(true);
     for (size, tag) in [((1496, 939), "wide"), ((760, 540), "small")] {
         let mut w = Walk::playing(size).await;
-        w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+        w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
         w.wait().await;
         let free = |w: &Walk, what: &str| {
             let all = w.host.ctx.access_nodes();
@@ -2895,10 +2895,10 @@ async fn apple_window_buttons() {
         for (name, light) in [("dark", false), ("light", true)] {
             w.desk().extra.appearance = if light { Appearance::Light } else { Appearance::Dark };
             for (page, route) in [
-                ("albums", apple::Place::Albums.route()),
+                ("albums", studio::Place::Albums.route()),
                 ("album", Route::item("ym:album:ferry")),
                 ("artist", Route::item("ym:artist:juno")),
-                ("artists", apple::Place::Artists.route()),
+                ("artists", studio::Place::Artists.route()),
                 ("search", Route::Search(String::new())),
                 ("settings", Route::Settings),
             ] {
@@ -2943,7 +2943,7 @@ async fn apple_window_buttons() {
         w.wait().await;
         w.desk().extra.mixes.remove("ym:playlist:m_road");
         // The buttons of the page take a press over all of their height.
-        let sort = apple::Place::Albums.route();
+        let sort = studio::Place::Albums.route();
         w.go(sort).await;
         let p = w.top("Sort");
         w.press(vec2(p.x, 11.));
@@ -2962,14 +2962,14 @@ async fn apple_window_buttons() {
     }
     chrome::AS_ELSEWHERE.set(false)
 }
-/// The Spotify version has the window buttons in the line with the search, and nothing lies below them.
+/// The Classic version has the window buttons in the line with the search, and nothing lies below them.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn spotify_window_buttons() {
+async fn classic_window_buttons() {
     chrome::AS_ELSEWHERE.set(true);
     for (size, tag) in [(WIDE, "wide"), ((1440, 844), "usual"), (NORMAL, "normal"), ((1000, 640), "medium"), (SMALL, "small")] {
         let mut w = Walk::playing(size).await;
-        w.app.0.set_skin(&mut w.host.ctx, Skin::Spotify);
+        w.app.0.set_skin(&mut w.host.ctx, Skin::Classic);
         w.wait().await;
         let line = |w: &Walk, what: &str| {
             let all = w.host.ctx.access_nodes();
@@ -3005,9 +3005,9 @@ async fn spotify_window_buttons() {
 /// Pages in the color of their covers are lighter in the light look, and as they were in the dark one.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_page_colors() {
+async fn studio_page_colors() {
     let mut w = Walk::playing((1200, 760)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     for (page, route) in [
         ("liked", Route::item(LIKED)),
         ("water", Route::item("ym:album:water")),
@@ -3023,7 +3023,7 @@ async fn apple_page_colors() {
         for (n, look, name) in [(0, Appearance::Dark, "dark"), (1, Appearance::Light, "light")] {
             w.desk().extra.appearance = look;
             w.go(route.clone()).await;
-            let c = w.desk().v.apple.tint.unwrap_or_else(|| panic!("{page} has a color"));
+            let c = w.desk().v.studio.tint.unwrap_or_else(|| panic!("{page} has a color"));
             seen[n] = c.r + c.g + c.b;
             w.save(&format!("am-color-{page}-{name}"));
         }
@@ -3033,9 +3033,9 @@ async fn apple_page_colors() {
 /// The big player comes up from the lower edge, and covers go on below the sidebar.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_moves() {
+async fn studio_moves() {
     let mut w = Walk::playing((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     for (tag, light) in [("dark", false), ("light", true)] {
         w.desk().extra.appearance = if light { Appearance::Light } else { Appearance::Dark };
         w.go(Route::home()).await;
@@ -3104,9 +3104,9 @@ async fn apple_moves() {
 /// The picture of an artist, and what becomes of it while the page is scrolled.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_artist_photo() {
+async fn studio_artist_photo() {
     let mut w = Walk::new((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.appearance = Appearance::Light;
     w.go(Route::item("ym:artist:juno")).await;
     w.save("am-86-photo-0");
@@ -3125,9 +3125,9 @@ async fn apple_artist_photo() {
 /// The covers of the categories stand with the same margin on all sides.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_browse() {
+async fn studio_browse() {
     let mut w = Walk::new((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.appearance = Appearance::Light;
     w.go(Route::Search(String::new())).await;
     w.save("am-87-browse");
@@ -3162,7 +3162,7 @@ async fn apple_browse() {
     drop(w);
     for size in [(1000, 700), (760, 540)] {
         let mut w = Walk::new(size).await;
-        w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+        w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
         w.desk().extra.appearance = Appearance::Dark;
         w.go(Route::Search(String::new())).await;
         let many = (0..30).map(|i| imusic_core::catalog::BrowseCard { uri: format!("ym:genre:{i}"), title: names[i % names.len()].into(), ..cards[i % cards.len()].clone() });
@@ -3177,14 +3177,14 @@ async fn apple_browse() {
 /// "New" opens the shelf with new releases as a page, which is not Home once more.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_new_releases() {
+async fn studio_new_releases() {
     let mut w = Walk::new((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.appearance = Appearance::Light;
     w.wait().await;
     w.click("New");
     w.wait().await;
-    assert_eq!(w.desk().route, apple::Place::New.route());
+    assert_eq!(w.desk().route, studio::Place::New.route());
     assert!(w.find("Top picks for you").is_none());
     w.save("am-83-new");
     // Those of followed artists and the shelf of Home with the same records.
@@ -3204,10 +3204,10 @@ async fn apple_new_releases() {
 /// of the song. The player makes room for them.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_lyrics_open() {
+async fn studio_lyrics_open() {
     let mut w = Walk::new((1496, 939)).await;
     w.host.ctx.theme.scroll_bars = true;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.appearance = Appearance::Dark;
     w.play("water", 1, 0, true).await;
     let cards = |w: &Walk| w.host.ctx.access_nodes().iter().filter(|n| n.rect.height() > 200. && n.rect.left() > 200. && n.rect.right() < 1100.).map(|n| (n.label.clone(), n.rect)).collect::<Vec<_>>();
@@ -3302,9 +3302,9 @@ async fn apple_lyrics_open() {
 /// The words that are sung move as evenly while the sheet or the big player comes as they do later.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_words_while_opening() {
+async fn studio_words_while_opening() {
     let mut w = Walk::scaled((2992, 1878), 2.).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.appearance = Appearance::Dark;
     w.desk().extra.lyric_mode = LyricMode::Fill;
     w.desk().extra.zoom = 1;
@@ -3329,7 +3329,7 @@ async fn apple_words_while_opening() {
             let at = Instant::now();
             w.frames(1);
             let line = w.host.ctx.access_nodes().iter().rev().find(|n| n.label.starts_with(words)).map(|n| n.rect);
-            let from = if big { w.node("Close player").map(|n| n.rect.min) } else { Some(vec2(w.desk_ref().v.apple.sheet, 0.)) };
+            let from = if big { w.node("Close player").map(|n| n.rect.min) } else { Some(vec2(w.desk_ref().v.studio.sheet, 0.)) };
             if let (Some(line), Some(from)) = (line, from) {
                 seen.push([line.left() - from.x, line.top() - from.y, line.width()])
             }
@@ -3352,9 +3352,9 @@ async fn apple_words_while_opening() {
 /// at the card they were scrolled to. In the queue only the cover plays a song.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_sheet_room() {
+async fn studio_sheet_room() {
     let mut w = Walk::playing((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.appearance = Appearance::Dark;
     let route = Route::item("ym:artist:juno");
     w.go(route.clone()).await;
@@ -3405,7 +3405,7 @@ async fn apple_sheet_room() {
     // An album, whose times stay in view.
     for (size, tag) in [((1496, 939), "wide"), ((1200, 800), "small")] {
         w = Walk::playing(size).await;
-        w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+        w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
         w.desk().extra.appearance = Appearance::Dark;
         w.go(Route::item("ym:album:ferry")).await;
         let lines = |w: &Walk| w.host.ctx.access_nodes().iter().filter(|n| n.rect.height() == 46. && n.rect.width() > 300.).map(|n| n.rect).collect::<Vec<_>>();
@@ -3453,7 +3453,7 @@ async fn apple_sheet_room() {
     w.wait().await;
     w.save("am-97-queue-picked");
     assert_eq!(song(&w), before, "one click on a line of the queue plays");
-    assert!(w.desk().v.apple.line_is(1), "the line is not picked");
+    assert!(w.desk().v.studio.line_is(1), "the line is not picked");
     w.at(first.min + vec2(23., 24.));
     w.wait().await;
     w.save("am-97-queue-cover");
@@ -3477,7 +3477,7 @@ async fn apple_sheet_room() {
     w.press(line(1.));
     w.wait().await;
     w.save("am-97-played-picked");
-    assert!(song(&w) == now && w.desk().v.apple.line_is(1), "one click only picks");
+    assert!(song(&w) == now && w.desk().v.studio.line_is(1), "one click only picks");
     w.press(vec2(sheet.left() + 37., line(1.).y));
     w.wait().await;
     assert_ne!(song(&w), now, "the cover does not play");
@@ -3491,7 +3491,7 @@ async fn apple_sheet_room() {
 /// the first of them.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_artist_swipes() {
+async fn studio_artist_swipes() {
     let route = Route::item("ym:artist:juno");
     // The songs from the left to the right, and the start of the page.
     let songs = |w: &Walk| {
@@ -3501,7 +3501,7 @@ async fn apple_artist_swipes() {
     };
     for (size, tag, beside) in [((1870, 1100), "large", true), ((1496, 939), "wide", true), ((1000, 760), "one", false)] {
         let mut w = Walk::playing(size).await;
-        w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+        w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
         w.desk().extra.appearance = Appearance::Dark;
         w.go(route.clone()).await;
         let Some(Page::Artist(mut p)) = w.desk().pages.get(&route).map(|p| (**p).clone()) else { panic!("an artist") };
@@ -3603,11 +3603,11 @@ async fn apple_artist_swipes() {
 /// The panels for devices, the audio output and the song that plays.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_narrow_lists() {
+async fn studio_narrow_lists() {
     for (page, route) in [("album", Route::item("ym:album:ferry")), ("list", list("m_road"))] {
         for wide in [1496, 1200, 1100, 1000, 900, 760] {
             let mut w = Walk::playing((wide, 760)).await;
-            w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+            w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
             w.desk().extra.appearance = Appearance::Dark;
             w.go(route.clone()).await;
             w.save(&format!("am-95-{page}-{wide}"));
@@ -3623,7 +3623,7 @@ async fn apple_narrow_lists() {
         }
     }
     let mut w = Walk::playing((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.appearance = Appearance::Dark;
     w.go(Route::home()).await;
     w.click("Connect");
@@ -3642,19 +3642,19 @@ async fn apple_narrow_lists() {
 /// page itself and of the player is there or in the menu next to it, and none lies on another.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_tools_stay() {
+async fn studio_tools_stay() {
     let pages = [
         ("liked", Route::item(LIKED), "Find in playlist", &["Sort", "Shuffle", "Download", "More options", "Mix"][..]),
         ("list", list("m_road"), "Find in playlist", &["Sort", "Shuffle", "Mix"]),
         ("rain", list("m_rain"), "Find in playlist", &["Sort", "Shuffle", "Mix"]),
         ("album", Route::item("ym:album:ferry"), "Find in album", &["Shuffle"]),
-        ("albums", apple::Place::Albums.route(), "Find in albums", &["Sort"]),
-        ("artists", apple::Place::Artists.route(), "Find in artists", &[]),
+        ("albums", studio::Place::Albums.route(), "Find in albums", &["Sort"]),
+        ("artists", studio::Place::Artists.route(), "Find in artists", &[]),
         ("search", Route::Search("ода".into()), "Search", &[]),
     ];
     for wide in [712, 760, 940, 1072, 1496] {
         let mut w = Walk::playing((wide, 760)).await;
-        w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+        w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
         w.desk().extra.appearance = Appearance::Dark;
         for (name, route, field, buttons) in &pages {
             w.go(route.clone()).await;
@@ -3703,27 +3703,27 @@ async fn apple_tools_stay() {
         }
     }
 }
-/// Above the pages of Apple Music are the way back and forward, Home and the search, in the same place on every
+/// Above the pages of Studio are the way back and forward, Home and the search, in the same place on every
 /// page with room for it.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_search_is_on_pages() {
+async fn studio_search_is_on_pages() {
     let field = |w: &Walk| w.host.ctx.access_nodes().iter().find(|n| n.label == "Search" && n.rect.left() > 200. && n.rect.top() < 40.).map(|n| n.rect);
     let home = |w: &Walk| w.host.ctx.access_nodes().iter().find(|n| n.label == "Home" && n.rect.left() > 200. && n.rect.top() < 40.).map(|n| n.rect);
     let mut w = Walk::playing((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     for (tag, look) in [("dark", Appearance::Dark), ("light", Appearance::Light)] {
         w.desk().extra.appearance = look;
         let mut places = Vec::new();
         for (name, route, there) in [
             ("home", Route::home(), true),
-            ("new", apple::Place::New.route(), true),
-            ("radio", apple::Place::Radio.route(), true),
+            ("new", studio::Place::New.route(), true),
+            ("radio", studio::Place::Radio.route(), true),
             ("artist", Route::item("ym:artist:juno"), true),
             ("genre", Route::Genre("ym:genre:hills".into()), true),
             ("profile", Route::Profile, true),
             ("list", list("m_rain"), true),
-            ("albums", apple::Place::Albums.route(), true),
+            ("albums", studio::Place::Albums.route(), true),
             ("search", Route::Search(String::new()), true),
             ("settings", Route::Settings, false),
             ("themes", Route::Themes, false),
@@ -3780,7 +3780,7 @@ async fn apple_search_is_on_pages() {
     w.text("glass");
     w.wait().await;
     w.save("am-99-find");
-    assert!(w.desk().v.apple.find == "glass" && w.desk().v.query.is_empty() && field(&w).is_some());
+    assert!(w.desk().v.studio.find == "glass" && w.desk().v.query.is_empty() && field(&w).is_some());
     // The shortcut takes the field above the page, and where there is none that of the search.
     w.go(Route::home()).await;
     w.key(Key::Char('k'), true, false);
@@ -3793,7 +3793,7 @@ async fn apple_search_is_on_pages() {
     assert!(w.desk().v.searching && matches!(w.desk().route, Route::Search(_)));
     // Where there is no room next to the buttons of a page the symbol leads there.
     let mut w = Walk::playing(SMALL).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.go(Route::home()).await;
     w.save("am-99-small");
     assert!(field(&w).unwrap().width() > 200.);
@@ -3816,11 +3816,11 @@ async fn apple_search_is_on_pages() {
 /// is in its menu.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_tools_open() {
+async fn studio_tools_open() {
     // Where only its symbol is there, a click opens the field with the keyboard in it, over the buttons next
     // to it. They are back when it is empty again.
     let mut w = Walk::playing((760, 760)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.appearance = Appearance::Dark;
     w.go(list("m_road")).await;
     w.desk().flip(Pane::Queue);
@@ -3833,7 +3833,7 @@ async fn apple_tools_open() {
     w.text("zzz");
     w.wait().await;
     w.save("tools-open");
-    assert_eq!(w.desk().v.apple.find, "zzz");
+    assert_eq!(w.desk().v.studio.find, "zzz");
     assert!(w.find("Sort").is_none() && lines(&w) == 0, "the field lies over the others, and finds");
     w.click("Clear text");
     w.wait().await;
@@ -3844,7 +3844,7 @@ async fn apple_tools_open() {
     assert!(w.find("Sort").is_some() && w.find("Share").is_some() && w.find("Find in playlist").is_some());
     // With more room the buttons next to it move over.
     let mut w = Walk::playing((1000, 760)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.appearance = Appearance::Dark;
     w.desk().flip(Pane::Queue);
     w.wait().await;
@@ -3863,7 +3863,7 @@ async fn apple_tools_open() {
     w.wait().await;
     // The menu of the player has what is not in it.
     let mut w = Walk::playing((940, 760)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().flip(Pane::Queue);
     w.wait().await;
     let low = |w: &Walk| w.host.ctx.access_nodes().iter().filter(|n| n.label == "Shuffle" && n.rect.top() > 600.).count();
@@ -3944,9 +3944,9 @@ async fn equally_loud() {
 /// The devices of Connect in the sheet, with this one playing. The button next to the volume opens them.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_devices() {
+async fn studio_devices() {
     let mut w = Walk::playing((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.appearance = Appearance::Dark;
     w.go(Route::home()).await;
     w.desk().extra.no_connect = false;
@@ -3986,11 +3986,11 @@ async fn apple_devices() {
 /// A podcast and an episode: sorted and searched from the top of the page, and played at another speed.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_podcast_pages() {
+async fn studio_podcast_pages() {
     // The buttons for more episodes stay until those are there, in both orders.
     for (order, first, button) in [(EpisodeSort::Oldest, 0, "Newer"), (EpisodeSort::Newest, 0, "Older"), (EpisodeSort::Newest, 40, "Newer")] {
         let mut w = Walk::new((1496, 939)).await;
-        w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+        w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
         let show = |at| Route::Item("ym:show:pod_city".into(), at);
         w.go(show(first)).await;
         w.desk().extra.show_sort.insert("ym:show:pod_city".into(), order);
@@ -4024,12 +4024,12 @@ async fn apple_podcast_pages() {
 }
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_podcasts() {
+async fn studio_podcasts() {
     let show = Route::item("ym:show:pod_city");
     let episode = Route::item("ym:episode:pod_city0");
     for (size, tag) in [((1496, 939), "wide"), ((900, 640), "small")] {
         let mut w = Walk::new(size).await;
-        w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+        w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
         w.desk().extra.appearance = Appearance::Dark;
         w.desk().extra.show_sort.clear();
         w.desk().extra.pace = None;
@@ -4096,12 +4096,12 @@ async fn apple_podcasts() {
 /// stopped. One that was played to its end begins anew.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_episode_heard() {
+async fn studio_episode_heard() {
     let show = Route::item("ym:show:pod_city");
     let first = Route::item("ym:episode:pod_city0");
     for (size, look, tag) in [((1496, 939), Appearance::Dark, "wide"), ((900, 640), Appearance::Light, "small")] {
         let mut w = Walk::new(size).await;
-        w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+        w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
         w.desk().extra.appearance = look;
         w.desk().extra.heard.clear();
         w.go(show.clone()).await;
@@ -4129,9 +4129,9 @@ async fn apple_episode_heard() {
 /// is not there while nothing is hidden.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_side_hides() {
+async fn studio_side_hides() {
     let mut w = Walk::playing((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.appearance = Appearance::Dark;
     w.go(Route::home()).await;
     let spot = |w: &Walk, name: &str| w.host.ctx.access_nodes().iter().find(|n| n.label == name && n.rect.right() < 200. && n.rect.height() == 32.).map(|n| n.rect.center());
@@ -4188,10 +4188,10 @@ async fn apple_side_hides() {
 /// On Home the sheet lies over the shelves. Their last card can be pulled out from below it.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_shelves_end() {
+async fn studio_shelves_end() {
     for (size, tag) in [((1496, 939), "wide"), ((1000, 700), "small")] {
         let mut w = Walk::playing(size).await;
-        w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+        w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
         w.desk().extra.appearance = Appearance::Dark;
         w.go(Route::home()).await;
         w.click("Queue");
@@ -4224,9 +4224,9 @@ async fn apple_shelves_end() {
 /// entry is tall changes nothing.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_side_order() {
+async fn studio_side_order() {
     let mut w = Walk::playing((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.appearance = Appearance::Dark;
     w.go(Route::home()).await;
     let spot = |w: &Walk, name: &str| w.host.ctx.access_nodes().iter().find(|n| n.label == name && n.rect.right() < 200. && n.rect.height() == 32.).unwrap_or_else(|| panic!("no entry {name}")).rect.center();
@@ -4287,9 +4287,9 @@ async fn apple_side_order() {
 /// A song of the queue that is dragged stays where it is let go, whatever the pointer does next.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_queue_drag() {
+async fn studio_queue_drag() {
     let mut w = Walk::playing((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.appearance = Appearance::Dark;
     w.go(Route::home()).await;
     w.click("Queue");
@@ -4349,16 +4349,16 @@ async fn apple_queue_drag() {
     }
     w.events(&[E::PointerUp]);
     w.wait().await;
-    assert!(order(&w) == before && w.desk().audio.now_playing.clone().expect("a song").uri == song && w.desk().v.apple.line.is_none());
+    assert!(order(&w) == before && w.desk().audio.now_playing.clone().expect("a song").uri == song && w.desk().v.studio.line.is_none());
 }
 /// What the pointer does in the bars: the line of the player grows, the field of the search shows what
 /// was searched only when it is clicked, and the parts of the sidebar fold.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_bars() {
+async fn studio_bars() {
     let mut w = Walk::playing((1496, 939)).await;
     w.host.ctx.theme.scroll_bars = true;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.appearance = Appearance::Dark;
     w.wait().await;
     w.save("am-82-line");
@@ -4409,9 +4409,9 @@ async fn apple_bars() {
 }
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_menus() {
+async fn studio_menus() {
     let mut w = Walk::playing((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.appearance = Appearance::Dark;
     w.wait().await;
     // The entries of the sidebar lead to their pages, and the buttons back again.
@@ -4423,7 +4423,7 @@ async fn apple_menus() {
     assert_eq!(w.desk().route, Route::home());
     w.click("Back");
     w.wait().await;
-    assert_eq!(w.desk().route, apple::Place::Playlists.route());
+    assert_eq!(w.desk().route, studio::Place::Playlists.route());
     w.click("Forward");
     w.wait().await;
     // The field at the top finds songs of the page.
@@ -4436,7 +4436,7 @@ async fn apple_menus() {
     let rows = w.host.ctx.access_nodes().iter().filter(|n| n.rect.height() == 52. && n.rect.width() > 700.).count();
     assert_eq!(rows, 1, "one song has that name");
     w.go(Route::item("ym:album:water")).await;
-    assert!(w.desk().v.apple.find.is_empty(), "the next page starts without a filter");
+    assert!(w.desk().v.studio.find.is_empty(), "the next page starts without a filter");
     w.at(vec2(700., 460.));
     w.wait().await;
     w.save("am-71-hover");
@@ -4472,7 +4472,7 @@ async fn apple_menus() {
     assert!((a.position_ms as f32 / a.duration_ms as f32 - 0.5).abs() < 0.03, "at {} of {}", a.position_ms, a.duration_ms);
     for (size, open, tag) in [((320, 420), false, "cover"), ((420, 150), false, "line"), ((380, 620), true, "lyrics")] {
         let mut w = Walk::playing(size).await;
-        w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+        w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
         w.wait().await;
         let glow = w.app.1;
         w.host.settle(&mut Small(&mut w.app.0, glow, open), 1.);
@@ -4491,11 +4491,11 @@ async fn apple_menus() {
 }
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn spotify_sidebar() {
+async fn classic_sidebar() {
     // Pixels and points of a maximized window on a 2560 by 1440 screen.
     let mut w = Walk::scaled((2560, 1440), 1.112).await;
     w.host.ctx.theme.scroll_bars = true;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Spotify);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Classic);
     w.play("water", 1, 74_000, true).await;
     w.go(list("m_road")).await;
     w.desk().v.pane = Pane::Details;
@@ -4566,7 +4566,7 @@ fn sung_page() -> Page {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
 async fn lyrics_are_sung() {
-    for (skin, tag) in [(Skin::Spotify, "flat"), (Skin::Glass, "glass")] {
+    for (skin, tag) in [(Skin::Classic, "flat"), (Skin::Glass, "glass")] {
         let mut w = Walk::scaled((1700, 1060), 1.25).await;
         w.app.0.set_skin(&mut w.host.ctx, skin);
         w.play("water", 1, 0, true).await;
@@ -4574,7 +4574,7 @@ async fn lyrics_are_sung() {
         w.desk().pages.insert(Route::Lyrics(uri.clone()), Arc::new(sung_page()));
         w.desk().extra.lyric_mode = LyricMode::Fill;
         (w.desk().extra.no_furigana, w.desk().extra.lyric_latin) = (false, false);
-        w.desk().v.pane = if skin == Skin::Spotify { Pane::Lyrics } else { Pane::None };
+        w.desk().v.pane = if skin == Skin::Classic { Pane::Lyrics } else { Pane::None };
         w.desk().v.expanded = skin == Skin::Glass;
         w.desk().v.stage.mode = 1;
         w.wait().await;
@@ -4603,9 +4603,9 @@ async fn lyrics_are_sung() {
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
 async fn podcast_order_can_be_chosen() {
     for (skin, size, tag) in [
-        (Skin::Spotify, NORMAL, "spotify"),
+        (Skin::Classic, NORMAL, "classic"),
         (Skin::Glass, NORMAL, "glass"),
-        (Skin::Spotify, SMALL, "spotify-small"),
+        (Skin::Classic, SMALL, "spotify-small"),
         (Skin::Glass, SMALL, "glass-small"),
     ] {
         let mut w = Walk::new(size).await;
@@ -4650,12 +4650,12 @@ async fn podcast_order_can_be_chosen() {
 }
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn spotify_version_at_every_size() {
+async fn classic_version_at_every_size() {
     let titles: HashSet<String> = fixture::all_tracks().into_iter().map(|t| t.title).collect();
     // The title bar of macOS leaves no room for a song in the smallest window.
     for (size, tag, rows) in [(SMALL, "small", !cfg!(target_os = "macos") as usize), ((1000, 640), "medium", 2), (WIDE, "wide", 7), ((2560, 1400), "huge", 14)] {
         let mut w = Walk::playing(size).await;
-        w.app.0.set_skin(&mut w.host.ctx, Skin::Spotify);
+        w.app.0.set_skin(&mut w.host.ctx, Skin::Classic);
         w.wait().await;
         w.save(&format!("sp-30-{tag}-home"));
         w.go(list("m_late")).await;
@@ -4699,7 +4699,7 @@ async fn spotify_version_at_every_size() {
 async fn the_song_closes_to_a_strip() {
     let mut w = Walk::scaled((2560, 1440), 1.112).await;
     w.host.ctx.theme.scroll_bars = true;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Spotify);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Classic);
     w.play("water", 1, 74_000, true).await;
     w.go(list("m_road")).await;
     let screen = w.host.ctx.screen;
@@ -4761,7 +4761,7 @@ async fn the_song_closes_to_a_strip() {
 async fn the_page_keeps_its_width_between_two_panels() {
     for width in [1140, 1200, 1340] {
         let mut w = Walk::playing((width, 844)).await;
-        w.app.0.set_skin(&mut w.host.ctx, Skin::Spotify);
+        w.app.0.set_skin(&mut w.host.ctx, Skin::Classic);
         w.desk().extra.library_width = 700.;
         w.desk().v.library_open = true;
         w.desk().v.pane = Pane::Details;
@@ -4776,11 +4776,11 @@ async fn the_page_keeps_its_width_between_two_panels() {
 /// The Spotify bar shows the tempo and key right after the song, and leaves no gap without one.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn spotify_bar_tempo() {
+async fn classic_bar_tempo() {
     for (size, fits) in [(NORMAL, true), (SMALL, true), ((520, 480), false)] {
         let tag = format!("{}x{}", size.0, size.1);
         let mut w = Walk::playing(size).await;
-        w.app.0.set_skin(&mut w.host.ctx, Skin::Spotify);
+        w.app.0.set_skin(&mut w.host.ctx, Skin::Classic);
         w.wait().await;
         let song = w.desk().audio.now_playing.clone().expect("a song");
         let tempo = w.desk().tempo(&song.uri).cloned().expect("the bar asked for the tempo");
@@ -4811,7 +4811,7 @@ async fn spotify_bar_tempo() {
         w.save(&format!("sp-bar-{tag}"));
     }
     let mut w = Walk::playing(SMALL).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Spotify);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Classic);
     w.wait().await;
     let song = w.desk().audio.now_playing.clone().expect("a song");
     let tempo = w.desk().tempo(&song.uri).cloned().expect("tempo");
@@ -4845,14 +4845,14 @@ fn the_first_start_asks_for_a_version() {
             host.step(&mut app, 1. / 60., &[e]);
         }
         host.step(&mut app, 1. / 60., &[]);
-        assert_eq!(app.0, Some(Skin::Spotify));
+        assert_eq!(app.0, Some(Skin::Classic));
     }
 }
 /// The best match for "Jazz" is the genre: it plays where it is, and opens its own page.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
 async fn a_genre_plays_and_opens() {
-    for (tag, skin) in [("glass", Skin::Glass), ("sp", Skin::Spotify)] {
+    for (tag, skin) in [("glass", Skin::Glass), ("sp", Skin::Classic)] {
         let mut w = Walk::playing(NORMAL).await;
         w.app.0.set_skin(&mut w.host.ctx, skin);
         let found = Route::Search("jazz".into());
@@ -5287,7 +5287,7 @@ async fn the_inspector_resizes() {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
 async fn a_card_is_dragged_to_the_library() {
-    for (skin, tag) in [(Skin::Glass, "glass"), (Skin::Spotify, "sp")] {
+    for (skin, tag) in [(Skin::Glass, "glass"), (Skin::Classic, "sp")] {
         for fold in [false, true] {
             let mut w = Walk::playing(NORMAL).await;
             w.app.0.set_skin(&mut w.host.ctx, skin);
@@ -5333,9 +5333,9 @@ async fn a_card_is_dragged_to_the_library() {
 /// What the other two themes can do with the panel on the right and with cards, in Music.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_sheet_resizes_and_cards_are_dragged() {
+async fn studio_sheet_resizes_and_cards_are_dragged() {
     let mut w = Walk::playing((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.appearance = Appearance::Dark;
     w.go(Route::item("ym:artist:juno")).await;
     assert!(w.find("Panel width").is_none(), "nothing to drag while it is closed");
@@ -5350,7 +5350,7 @@ async fn apple_sheet_resizes_and_cards_are_dragged() {
         }
         w.events(&[E::PointerUp]);
     };
-    assert_eq!(w.desk().v.apple.sheet, 1496. - 276.);
+    assert_eq!(w.desk().v.studio.sheet, 1496. - 276.);
     w.at(w.find("Panel width").unwrap());
     w.wait().await;
     w.save("am-98-sheet-edge");
@@ -5359,8 +5359,8 @@ async fn apple_sheet_resizes_and_cards_are_dragged() {
         drag(&mut w, dx);
         w.wait().await;
         assert!((w.desk().extra.side_width - width).abs() < 1.5, "{name}: {}", w.desk().extra.side_width);
-        assert!((w.desk().v.apple.sheet - (1496. - width)).abs() < 1.5, "{name}");
-        for (route, tag) in [(Route::item("ym:artist:juno"), "artist"), (list("m_rain"), "list"), (Route::home(), "home"), (apple::Place::Albums.route(), "albums")] {
+        assert!((w.desk().v.studio.sheet - (1496. - width)).abs() < 1.5, "{name}");
+        for (route, tag) in [(Route::item("ym:artist:juno"), "artist"), (list("m_rain"), "list"), (Route::home(), "home"), (studio::Place::Albums.route(), "albums")] {
             w.go(route).await;
             w.save(&format!("am-98-sheet-{name}-{tag}"));
         }
@@ -5373,12 +5373,12 @@ async fn apple_sheet_resizes_and_cards_are_dragged() {
     // A window without room for a wider one keeps the usual width.
     drag(&mut w, -900.);
     let mut small = Walk::playing(SMALL).await;
-    small.app.0.set_skin(&mut small.host.ctx, Skin::Apple);
+    small.app.0.set_skin(&mut small.host.ctx, Skin::Studio);
     small.desk().extra.side_width = 420.;
     small.go(Route::home()).await;
     small.desk().v.pane = Pane::Queue;
     small.wait().await;
-    assert_eq!(small.desk().v.apple.sheet, SMALL.0 as f32 - 276.);
+    assert_eq!(small.desk().v.studio.sheet, SMALL.0 as f32 - 276.);
     small.save("am-98-sheet-small");
     drop(small);
 
@@ -5409,13 +5409,13 @@ async fn apple_sheet_resizes_and_cards_are_dragged() {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
 async fn a_page_under_the_lyrics_does_not_come_back() {
-    for (skin, tag) in [(Skin::Spotify, "sp"), (Skin::Glass, "glass"), (Skin::Apple, "am")] {
+    for (skin, tag) in [(Skin::Classic, "sp"), (Skin::Glass, "glass"), (Skin::Studio, "am")] {
         let mut w = Walk::playing(NORMAL).await;
         w.app.0.set_skin(&mut w.host.ctx, skin);
         for back in [false, true] {
             w.go(Route::home()).await;
             w.go(list("m_rain")).await;
-            if skin == Skin::Spotify {
+            if skin == Skin::Classic {
                 w.desk().v.pane = Pane::Lyrics
             } else {
                 w.desk().v.expanded = true
@@ -5435,7 +5435,7 @@ async fn a_page_under_the_lyrics_does_not_come_back() {
             w.wait().await;
             assert!(w.desk().route == Route::home() && !w.desk().v.expanded && w.desk().v.pane != Pane::Lyrics);
         }
-        if skin == Skin::Apple {
+        if skin == Skin::Studio {
             continue;
         }
         // One that is in sight still goes as it did.
@@ -5837,7 +5837,7 @@ async fn tuner_changes_the_layout_while_it_runs() {
 async fn profile_looks_the_same_at_every_size() {
     for size in [(1800, 1000), NORMAL, (1100, 800), (900, 760)] {
         let mut w = Walk::playing(size).await;
-        w.app.0.set_skin(&mut w.host.ctx, Skin::Spotify);
+        w.app.0.set_skin(&mut w.host.ctx, Skin::Classic);
         w.go(Route::User("ym:user:loop".into())).await;
         let tag = format!("profile-{}", size.0);
         w.save(&tag);
@@ -5868,9 +5868,9 @@ async fn profile_looks_the_same_at_every_size() {
 }
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn spotify_library_header() {
+async fn classic_library_header() {
     let mut w = Walk::playing(NORMAL).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Spotify);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Classic);
     w.desk().extra.library_width = 360.;
     w.at(vec2(900., 500.));
     w.wait().await;
@@ -5930,7 +5930,7 @@ async fn spotify_library_header() {
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
 async fn profile_header_covers_the_page() {
     let mut w = Walk::playing(NORMAL).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Spotify);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Classic);
     w.go(Route::User("ym:user:mira".into())).await;
     w.save("prof-0-top");
     w.at(vec2(900., 500.));
@@ -5944,9 +5944,9 @@ async fn profile_header_covers_the_page() {
 /// The menu of another listener has what Spotify offers there, in that order, and blocking asks first.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_person() {
+async fn studio_person() {
     let mut w = Walk::playing((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.appearance = Appearance::Dark;
     w.go(Route::User("ym:user:loop".into())).await;
     w.desk().v.people.insert("loop".into(), Person { hidden: Some(false), blocked: false, known: true });
@@ -5983,7 +5983,7 @@ async fn apple_person() {
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
 async fn two_voices_are_sung_together() {
     let mut w = Walk::playing(NORMAL).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Spotify);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Classic);
     let uri = w.desk().audio.now_playing.as_ref().unwrap().uri.clone();
     let line = |start_ms: u64, end_ms: u64, words: &str| lyrics::LyricLine {
         start_ms,
@@ -6285,7 +6285,7 @@ async fn equalizer_in_small_windows() {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
 async fn settings_and_the_title_bar() {
-    for (skin, tag) in [(Skin::Glass, "glass"), (Skin::Spotify, "flat"), (Skin::Apple, "apple")] {
+    for (skin, tag) in [(Skin::Glass, "glass"), (Skin::Classic, "flat"), (Skin::Studio, "studio")] {
         let mut w = Walk::playing((1496, 939)).await;
         w.app.0.set_skin(&mut w.host.ctx, skin);
         w.go(list("m_road")).await;
@@ -6293,7 +6293,7 @@ async fn settings_and_the_title_bar() {
         if !chrome::OWN_FRAME {
             // Rows of the page are below the title bar now.
             // Only that of Music begins at the top of the window.
-            w.at(vec2(760., if skin == Skin::Apple { 24. } else { 500. }));
+            w.at(vec2(760., if skin == Skin::Studio { 24. } else { 500. }));
             for _ in 0..6 {
                 w.events(&[E::Scroll(vec2(0., -80.))]);
             }
@@ -6307,9 +6307,9 @@ async fn settings_and_the_title_bar() {
             w.press(vec2(760., 24.));
             w.wait().await;
             assert_eq!((w.desk().audio.now_playing.clone().expect("a song").uri, &w.desk().route), (song, &list("m_road")), "{tag}: a click went through the title bar");
-            if skin == Skin::Apple {
+            if skin == Skin::Studio {
                 let back = w.find("Back").expect("a way back");
-                assert!(back.y < apple::TOP);
+                assert!(back.y < studio::TOP);
                 w.at(back);
                 w.frames(2);
                 assert!(!title(&w), "a double click on Back would change the window");
@@ -6320,7 +6320,7 @@ async fn settings_and_the_title_bar() {
         w.save(&format!("9e-settings-{tag}-lyrics"));
         w.click("Profile and settings");
         w.frames(2);
-        if skin != Skin::Apple {
+        if skin != Skin::Studio {
             // There the settings are a page like the others.
             assert!(w.desk().route == Route::Settings);
             continue;
@@ -6343,7 +6343,7 @@ async fn settings_and_the_title_bar() {
 async fn devices_get_names() {
     use crate::connect::{ClusterView, ConnectState, DeviceKind, DeviceView};
     let label = |w: &Walk, s: &str| w.host.ctx.access_nodes().iter().any(|n| n.label == s);
-    for (skin, tag) in [(Skin::Glass, "glass"), (Skin::Spotify, "spotify")] {
+    for (skin, tag) in [(Skin::Glass, "glass"), (Skin::Classic, "classic")] {
         let mut w = Walk::playing(NORMAL).await;
         w.app.0.set_skin(&mut w.host.ctx, skin);
         w.desk().extra.device_names.clear();
@@ -6428,7 +6428,7 @@ async fn devices_play_on_their_own() {
     use crate::connect::{ClusterView, ConnectState, DeviceKind, DeviceView};
     let label = |w: &Walk, s: &str| w.host.ctx.access_nodes().iter().any(|n| n.label == s);
     let (sync, again) = ("Sync with Connect", "Try again");
-    for (skin, size, tag) in [(Skin::Glass, NORMAL, "glass"), (Skin::Spotify, NORMAL, "spotify"), (Skin::Apple, NORMAL, "music"), (Skin::Glass, SMALL, "small")] {
+    for (skin, size, tag) in [(Skin::Glass, NORMAL, "glass"), (Skin::Classic, NORMAL, "classic"), (Skin::Studio, NORMAL, "music"), (Skin::Glass, SMALL, "small")] {
         let mut w = Walk::new(size).await;
         w.app.0.set_skin(&mut w.host.ctx, skin);
         w.play("water", 1, 74_000, false).await;
@@ -6953,7 +6953,7 @@ async fn glass_layout() {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
 async fn pages_change_without_a_flash() {
-    for (skin, tag) in [(Skin::Glass, "glass"), (Skin::Spotify, "sp")] {
+    for (skin, tag) in [(Skin::Glass, "glass"), (Skin::Classic, "sp")] {
         for (name, loaded) in [("Recents", true), ("Recents", false), ("Local files", true), ("Daily Mix 2", false), ("Daily Mix 2", true), ("Show all", true)] {
             let mut w = Walk::playing(NORMAL).await;
             w.app.0.set_skin(&mut w.host.ctx, skin);
@@ -7053,7 +7053,7 @@ async fn menus_read_without_blur() {
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
 async fn both_versions_have_one_size() {
     let mut sizes = Vec::new();
-    for (skin, tag) in [(Skin::Glass, "glass"), (Skin::Spotify, "spotify")] {
+    for (skin, tag) in [(Skin::Glass, "glass"), (Skin::Classic, "classic")] {
         let mut w = Walk::playing((1147, 722)).await;
         w.app.0.set_skin(&mut w.host.ctx, skin);
         w.wait().await;
@@ -7078,7 +7078,7 @@ async fn both_versions_have_one_size() {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
 async fn covers_and_lyrics_move_to_their_places() {
-    for (skin, tag) in [(Skin::Glass, "glass"), (Skin::Spotify, "spotify")] {
+    for (skin, tag) in [(Skin::Glass, "glass"), (Skin::Classic, "classic")] {
         let mut w = Walk::playing(NORMAL).await;
         w.app.0.set_skin(&mut w.host.ctx, skin);
         w.wait().await;
@@ -7271,7 +7271,7 @@ async fn keys_for_other_windows() {
     for (n, size) in [SMALL, WIDE].into_iter().enumerate() {
         let mut w = Walk::playing(size).await;
         if n == 1 {
-            w.app.0.set_skin(&mut w.host.ctx, Skin::Spotify);
+            w.app.0.set_skin(&mut w.host.ctx, Skin::Classic);
         }
         crate::i18n::set(crate::i18n::Language::Russian);
         w.desk().extra.hotkeys = true;
@@ -7432,13 +7432,13 @@ async fn library_search_opens_in_its_line() {
         assert_eq!(w.uri(), Route::home().uri(), "{tag}: the page is left alone")
     }
 }
-/// The same in the Spotify version, where the magnifier is on the left and stays there.
+/// The same in the Classic version, where the magnifier is on the left and stays there.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn spotify_library_search_opens_in_its_line() {
+async fn classic_library_search_opens_in_its_line() {
     for (width, tag) in [(0., "usual"), (420., "wide"), (280., "narrow")] {
         let mut w = Walk::new(NORMAL).await;
-        w.app.0.set_skin(&mut w.host.ctx, Skin::Spotify);
+        w.app.0.set_skin(&mut w.host.ctx, Skin::Classic);
         w.desk().extra.library_width = width;
         w.at(Vec2::ZERO);
         w.wait().await;
@@ -7528,7 +7528,7 @@ async fn themes_are_a_page() {
     w.frames(40);
     w.click("Use “Spotify”");
     w.wait().await;
-    assert!(css::spotify() && w.desk().route == Route::Themes);
+    assert!(css::classic() && w.desk().route == Route::Themes);
     w.save("63-themes-spotify");
     assert!(!label(&w, "From the theme"), "there is no cover behind the panels");
     let card = w.node("Liquid Glass").unwrap().rect;
@@ -7536,7 +7536,7 @@ async fn themes_are_a_page() {
     w.frames(40);
     w.click("Use “Liquid Glass”");
     w.wait().await;
-    assert!(!css::spotify() && css::active() == usual);
+    assert!(!css::classic() && css::active() == usual);
     // A theme without a background of its own shows the usual one instead of the music.
     w.click("From the theme");
     w.wait().await;
@@ -7637,9 +7637,9 @@ async fn themes_are_a_page() {
     // Spotify has a shape and settings of its own. The tab changes with the theme.
     w.adjust().await;
     assert!(label(&w, "Refraction") && label(&w, "Blurred artwork") && !label(&w, "Color from the cover"));
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Spotify);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Classic);
     w.wait().await;
-    assert_eq!(w.desk().look, Look::usual(Skin::Spotify));
+    assert_eq!(w.desk().look, Look::usual(Skin::Classic));
     assert!(label(&w, "Color from the cover") && !label(&w, "Refraction") && !label(&w, "Blurred artwork") && !label(&w, "Reset theme settings"));
     w.scroll_up().await;
     w.save("63-appearance-spotify");
@@ -7729,12 +7729,12 @@ async fn themes_are_a_page() {
     w.wait().await;
     assert!(!mine.exists() && folder.join("removed/my-colors.css").is_file(), "work of one's own is kept");
     assert!(w.desk().route == Route::Themes && w.desk().extra.color_theme().is_none());
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Spotify);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Classic);
     w.wait().await;
     // A file from anywhere. Its name may be that of an official theme.
     let dropped = std::env::temp_dir().join(format!("imusic-drop-{}", std::process::id()));
     std::fs::create_dir_all(&dropped).unwrap();
-    let file = dropped.join("Spotify.css");
+    let file = dropped.join("Classic.css");
     std::fs::write(&file, "/** @name Rainy Night */\n:root { --accent: #88aaff; --bg-top: #101828; --bg-bottom: #080c14 }").unwrap();
     {
         let Walk { app, host, .. } = &mut w;
@@ -7763,7 +7763,7 @@ async fn themes_are_a_page() {
     drop(&mut w, "/** @name Ivy\n * @base glass\n * @colors nord */\n:root { --radius: 3px }");
     w.wait().await;
     assert!(w.desk().extra.color_theme() == Some("ivy-2") && css::active().accent == nord.accent);
-    assert!(css::spotify() && w.desk().look == Look::usual(Skin::Spotify));
+    assert!(css::classic() && w.desk().look == Look::usual(Skin::Classic));
     drop(&mut w, "/** @name Sharp\n * @base glass */\n:root { --radius: 3px }");
     w.wait().await;
     assert!(w.desk().extra.color_theme() == Some("ivy-2") && !folder.join("ivy-3.css").exists(), "there is no color in it");
@@ -7808,7 +7808,7 @@ async fn themes_are_a_page() {
     w.save("63-themes-small");
     w.scroll_to("New color theme", 300.).await;
     w.save("63-themes-small-below");
-    w.go(Route::Theme("spotify".into())).await;
+    w.go(Route::Theme("classic".into())).await;
     w.save("63-theme-page-small");
     let _ = std::fs::remove_dir_all(&folder);
     css::set_theme(Default::default(), false);
@@ -7843,7 +7843,7 @@ async fn pictures_of_the_themes() {
         let mut views = vec![(list("m_rain"), Pane::None), (Route::home(), Pane::None), (Route::item("ym:artist:juno"), Pane::Queue), (Route::home(), Pane::Lyrics)];
         // That version has a light side too, and writes the name of the listener below its sidebar.
         let account = w.desk().pages.get(&Route::Profile).cloned();
-        if css::apple() {
+        if css::studio() {
             // Home shows most of it, so that comes first.
             views.swap(0, 1);
             views.push((Route::home(), Pane::None));
@@ -7874,7 +7874,7 @@ async fn pictures_of_the_themes() {
         save_theme_picture(&w, id, count + 1);
         // The settings of the theme: corners, sizes and what belongs to the version.
         w.adjust().await;
-        let (anchor, at) = if css::apple() { ("Corners of buttons", 260.) } else { ("Corners of the panels", 230.) };
+        let (anchor, at) = if css::studio() { ("Corners of buttons", 260.) } else { ("Corners of the panels", 230.) };
         w.scroll_to(anchor, at).await;
         w.at(Vec2::ZERO);
         w.wait().await;
@@ -7893,14 +7893,14 @@ async fn pictures_of_the_themes() {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
 async fn update_views_in_every_theme() {
-    for skin in [Skin::Glass, Skin::Spotify, Skin::Apple] {
+    for skin in [Skin::Glass, Skin::Classic, Skin::Studio] {
         let tag = match skin {
             Skin::Glass => "glass",
-            Skin::Spotify => "spotify",
-            Skin::Apple => "apple",
+            Skin::Classic => "classic",
+            Skin::Studio => "studio",
         };
         for (appearance, mode) in [(Appearance::Dark, "dark"), (Appearance::Light, "light")] {
-            if skin != Skin::Apple && appearance == Appearance::Light {
+            if skin != Skin::Studio && appearance == Appearance::Light {
                 continue;
             }
             let mut w = Walk::playing((1340, 844)).await;
@@ -7974,12 +7974,12 @@ async fn screenshots_for_readme() {
     w.wait().await;
     w.save("equalizer");
 
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.go(Route::home()).await;
     w.desk().v.pane = Pane::None;
     w.at(Vec2::ZERO);
     w.wait().await;
-    w.save("apple-music");
+    w.save("studio");
     w.app.0.set_skin(&mut w.host.ctx, Skin::Glass);
     css::set_theme(Default::default(), false);
     css::set_backdrop(false, false);
@@ -8075,7 +8075,7 @@ async fn the_line_above_the_page() {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
 async fn dialogs_have_buttons_of_their_kind() {
-    for (skin, tag) in [(Skin::Glass, "glass"), (Skin::Spotify, "spotify")] {
+    for (skin, tag) in [(Skin::Glass, "glass"), (Skin::Classic, "classic")] {
         let mut w = Walk::playing(NORMAL).await;
         w.app.0.set_skin(&mut w.host.ctx, skin);
         let edit = Menu::Edit { uri: String::new(), name: "Road trip".into(), desc: String::new(), folder: false };
@@ -8111,7 +8111,7 @@ async fn dialogs_have_buttons_of_their_kind() {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
 async fn recent_searches_and_the_dj_share_the_window() {
-    for (skin, tag) in [(Skin::Glass, "glass"), (Skin::Spotify, "spotify")] {
+    for (skin, tag) in [(Skin::Glass, "glass"), (Skin::Classic, "classic")] {
         for size in [(900, 640), NORMAL, (1900, 1000)] {
             let mut w = Walk::playing(size).await;
             w.app.0.set_skin(&mut w.host.ctx, skin);
@@ -8143,7 +8143,7 @@ async fn recent_searches_and_the_dj_share_the_window() {
         }
     }
 }
-/// Next to the search of the Spotify version a name slides out over the buttons behind it, and
+/// Next to the search of the Classic version a name slides out over the buttons behind it, and
 /// they are still found below it.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
@@ -8151,7 +8151,7 @@ async fn names_slide_out_next_to_the_search() {
     const PLACES: [&str; 3] = ["Themes", "Recents", "Local files"];
     for (size, tag) in [((760, 540), "small"), (NORMAL, "normal"), (WIDE, "wide")] {
         let mut w = Walk::playing(size).await;
-        w.app.0.set_skin(&mut w.host.ctx, Skin::Spotify);
+        w.app.0.set_skin(&mut w.host.ctx, Skin::Classic);
         w.wait().await;
         assert!(w.node("Mini player").is_none() && w.node("Full screen").is_none(), "{tag}: they are in the menu");
         let places = |w: &Walk| PLACES.map(|name| w.node(name).unwrap_or_else(|| panic!("{tag}: no {name:?}")).rect);
@@ -8200,7 +8200,7 @@ async fn names_slide_out_next_to_the_search() {
 async fn a_panel_does_not_move_the_page() {
     for ppp in [1., 1.09, 1.1, 1.25] {
         let mut w = Walk::scaled((1500, 900), ppp).await;
-        w.app.0.set_skin(&mut w.host.ctx, Skin::Spotify);
+        w.app.0.set_skin(&mut w.host.ctx, Skin::Classic);
         w.play("water", 1, 74_000, true).await;
         for (route, name) in [(Route::home(), "Daily Mix 1"), (list("kitchen"), "The Other Shore"), (Route::Search("water".into()), "All")] {
             w.go(route).await;
@@ -8223,7 +8223,7 @@ async fn a_panel_does_not_move_the_page() {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
 async fn covers_land_without_a_jolt() {
-    for (skin, ppp) in [(Skin::Spotify, 1.), (Skin::Spotify, 1.09), (Skin::Glass, 1.), (Skin::Glass, 1.25)] {
+    for (skin, ppp) in [(Skin::Classic, 1.), (Skin::Classic, 1.09), (Skin::Glass, 1.), (Skin::Glass, 1.25)] {
         for name in ["Daily Mix 3", "Juno Vale"] {
             let mut w = Walk::scaled((1500, 1000), ppp).await;
             w.app.0.set_skin(&mut w.host.ctx, skin);
@@ -8262,7 +8262,7 @@ async fn covers_land_without_a_jolt() {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
 async fn lyrics_stay_while_the_player_moves() {
-    for (skin, full, size) in [(Skin::Spotify, true, NORMAL), (Skin::Glass, true, NORMAL), (Skin::Glass, false, NORMAL), (Skin::Spotify, false, SMALL), (Skin::Glass, false, SMALL)] {
+    for (skin, full, size) in [(Skin::Classic, true, NORMAL), (Skin::Glass, true, NORMAL), (Skin::Glass, false, NORMAL), (Skin::Classic, false, SMALL), (Skin::Glass, false, SMALL)] {
         let mut w = Walk::playing(size).await;
         w.app.0.set_skin(&mut w.host.ctx, skin);
         if full { w.desk().full_screen() } else { w.desk().expand_player() }
@@ -8302,7 +8302,7 @@ async fn lyrics_stay_while_the_player_moves() {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
 async fn menus_grow_and_flow_back() {
-    for (skin, tag) in [(Skin::Glass, "glass"), (Skin::Spotify, "sp")] {
+    for (skin, tag) in [(Skin::Glass, "glass"), (Skin::Classic, "sp")] {
         let mut w = Walk::playing(NORMAL).await;
         w.app.0.set_skin(&mut w.host.ctx, skin);
         w.go(list("m_rain")).await;
@@ -8357,7 +8357,7 @@ async fn menus_grow_and_flow_back() {
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
 async fn the_menu_of_the_player_flows_back() {
     use rust_glass::widgets::popup::popup_cover;
-    for (skin, tag) in [(Skin::Glass, "glass"), (Skin::Spotify, "sp")] {
+    for (skin, tag) in [(Skin::Glass, "glass"), (Skin::Classic, "sp")] {
         let mut w = Walk::playing(NORMAL).await;
         w.app.0.set_skin(&mut w.host.ctx, skin);
         w.wait().await;
@@ -8397,7 +8397,7 @@ async fn the_menu_of_the_player_flows_back() {
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
 async fn a_song_goes_into_another_key() {
     use crate::transpose::MusicKey;
-    for (tag, skin) in [("glass", Skin::Glass), ("sp", Skin::Spotify)] {
+    for (tag, skin) in [("glass", Skin::Glass), ("sp", Skin::Classic)] {
         let mut w = Walk::playing(NORMAL).await;
         w.app.0.set_skin(&mut w.host.ctx, skin);
         w.wait().await;
@@ -8518,7 +8518,7 @@ async fn every_entry_of_a_menu_has_a_symbol_of_its_own() {
             let twin = all[..n].iter().find(|(i, _)| i == icon && *icon != Icon::Trash);
             assert!(twin.is_none(), "{name}: {label:?} looks like {:?}", twin.unwrap().1);
         }
-        for (tag, skin) in [("glass", Skin::Glass), ("sp", Skin::Spotify), ("am", Skin::Apple)] {
+        for (tag, skin) in [("glass", Skin::Glass), ("sp", Skin::Classic), ("am", Skin::Studio)] {
             w.app.0.set_skin(&mut w.host.ctx, skin);
             w.at(vec2(500., 120.));
             w.app.0.popup(&mut w.host.ctx, menu.clone());
@@ -8534,7 +8534,7 @@ async fn every_entry_of_a_menu_has_a_symbol_of_its_own() {
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
 async fn a_song_plays_at_another_tempo() {
     use crate::{song_tempo::percent, transpose::MusicKey};
-    for (tag, skin) in [("glass", Skin::Glass), ("sp", Skin::Spotify)] {
+    for (tag, skin) in [("glass", Skin::Glass), ("sp", Skin::Classic)] {
         let mut w = Walk::playing(NORMAL).await;
         w.app.0.set_skin(&mut w.host.ctx, skin);
         w.wait().await;
@@ -8672,9 +8672,9 @@ async fn a_song_plays_at_another_tempo() {
 /// Music has no key on its player. The menu there leads to it.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_key() {
+async fn studio_key() {
     let mut w = Walk::playing((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     let song = w.desk().audio.now_playing.clone().expect("a song");
     for (tag, light) in [("dark", false), ("light", true)] {
         w.desk().extra.appearance = if light { Appearance::Light } else { Appearance::Dark };
@@ -8724,22 +8724,22 @@ async fn apple_key() {
 /// The glass of Music is chosen between its light side and the Spotify player, and only there.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_glass() {
+async fn studio_glass() {
     let mut w = Walk::playing((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     for (look, tag) in [(Appearance::Dark, "dark"), (Appearance::Light, "light")] {
         w.desk().extra.appearance = look;
         w.desk().v.pane = Pane::None;
         w.adjust().await;
         w.save(&format!("am-glass-{tag}-settings"));
-        assert_eq!(w.desk().v.apple.bright, look == Appearance::Light, "the color of the playlist before is gone");
+        assert_eq!(w.desk().v.studio.bright, look == Appearance::Light, "the color of the playlist before is gone");
         let y = |w: &Walk, label: &str| w.host.ctx.access_nodes().iter().find(|n| n.label == label).map(|n| n.rect.top());
         let (side, clear, player) = (y(&w, "Light"), y(&w, "Clear"), y(&w, "Bring back the Spotify player"));
         assert!(side.is_some() && side < clear && clear < player, "{side:?} {clear:?} {player:?}");
         for label in ["Transparency", "Blur", "Refraction", "Edge highlights"] {
             assert!(y(&w, label).is_some(), "{label}")
         }
-        for route in [Route::Settings, Route::Theme("apple-music".into()), Route::Themes] {
+        for route in [Route::Settings, Route::Theme("studio".into()), Route::Themes] {
             w.go(route.clone()).await;
             assert!(y(&w, "Bring back the Spotify player").is_none() && y(&w, "Transparency").is_none(), "{route:?} is no place for them");
         }
@@ -8765,9 +8765,9 @@ async fn apple_glass() {
 /// Music among the themes: it comes with its pictures, and its page leads to its light side.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_theme_page() {
+async fn studio_theme_page() {
     let mut w = Walk::playing((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.appearance = Appearance::Dark;
     i18n::set(i18n::Language::Russian);
     w.go(Route::home()).await;
@@ -8777,7 +8777,7 @@ async fn apple_theme_page() {
     w.wait().await;
     assert_eq!(w.desk().route, Route::Themes);
     w.save("am-theme-1-themes");
-    w.go(Route::Theme("apple-music".into())).await;
+    w.go(Route::Theme("studio".into())).await;
     w.save("am-theme-3-music");
     w.click(tr("Theme settings"));
     w.wait().await;
@@ -8785,12 +8785,12 @@ async fn apple_theme_page() {
     w.click(tr("Light"));
     w.wait().await;
     w.save("am-theme-3-music-light");
-    assert!(w.desk().extra.appearance == Appearance::Light && w.desk().v.apple.bright);
+    assert!(w.desk().extra.appearance == Appearance::Light && w.desk().v.studio.bright);
     w.scroll_up().await;
     w.click(tr("Themes"));
     w.wait().await;
     w.save("am-theme-2-themes-light");
-    w.go(Route::Theme("apple-music".into())).await;
+    w.go(Route::Theme("studio".into())).await;
     w.click(tr("Next picture"));
     w.wait().await;
     w.save("am-theme-4-music-next");
@@ -8802,7 +8802,7 @@ async fn apple_theme_page() {
     w.scroll_to(tr("Dark"), 300.).await;
     w.click(tr("Dark"));
     w.wait().await;
-    assert!(!w.desk().v.apple.bright);
+    assert!(!w.desk().v.studio.bright);
     let before = w.desk().extra.theme_switch("spotify-player");
     for on in [!before, before] {
         w.click(tr("Bring back the Spotify player"));
@@ -8815,10 +8815,10 @@ async fn apple_theme_page() {
     w.app.0.use_theme_named(&mut w.host.ctx, "sakura");
     w.wait().await;
     w.save("am-theme-6-sakura");
-    assert!(w.desk().extra.color_theme().is_some() && !w.desk().v.apple.bright);
+    assert!(w.desk().extra.color_theme().is_some() && !w.desk().v.studio.bright);
     w.click(tr("Light"));
     w.wait().await;
-    assert!(w.desk().extra.color_theme().is_none() && w.desk().v.apple.bright, "the light side comes");
+    assert!(w.desk().extra.color_theme().is_none() && w.desk().v.studio.bright, "the light side comes");
     w.click(tr("Dark"));
     w.wait().await;
     w.save("am-theme-5-music-dark");
@@ -8829,7 +8829,7 @@ async fn apple_theme_page() {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
 async fn the_mark_runs_between_filters() {
-    for (tag, skin) in [("glass", Skin::Glass), ("sp", Skin::Spotify)] {
+    for (tag, skin) in [("glass", Skin::Glass), ("sp", Skin::Classic)] {
         let mut w = Walk::playing(NORMAL).await;
         w.app.0.set_skin(&mut w.host.ctx, skin);
         w.go(Route::Search("vera".into())).await;
@@ -8890,7 +8890,7 @@ async fn the_mark_runs_between_filters() {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
 async fn partial_frames_match_full_ones() {
-    for (tag, skin) in [("glass", Skin::Glass), ("sp", Skin::Spotify)] {
+    for (tag, skin) in [("glass", Skin::Glass), ("sp", Skin::Classic)] {
         let mut w = Walk::playing(NORMAL).await;
         w.app.0.set_skin(&mut w.host.ctx, skin);
         for (n, route) in [Route::home(), list("m_rain"), Route::item("ym:artist:juno"), Route::library(), Route::Themes].into_iter().enumerate() {
@@ -8926,7 +8926,7 @@ async fn partial_frames_match_full_ones() {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
 async fn select_fields_flow_back() {
-    for (skin, tag) in [(Skin::Glass, "glass"), (Skin::Spotify, "sp")] {
+    for (skin, tag) in [(Skin::Glass, "glass"), (Skin::Classic, "sp")] {
         let mut w = Walk::playing(NORMAL).await;
         w.app.0.set_skin(&mut w.host.ctx, skin);
         w.go(Route::Settings).await;
@@ -8977,10 +8977,10 @@ async fn select_fields_flow_back() {
 /// Liked Songs cannot be shared, but the button for more is at the top there as on the page of a playlist.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_liked_more() {
+async fn studio_liked_more() {
     for (size, tag) in [((1496, 939), "wide"), ((760, 700), "narrow")] {
         let mut w = Walk::playing(size).await;
-        w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+        w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
         w.desk().extra.appearance = Appearance::Dark;
         w.go(Route::item(LIKED)).await;
         w.save(&format!("am-liked-{tag}-0"));
@@ -8996,9 +8996,9 @@ async fn apple_liked_more() {
 /// The editor of a transition has the place of the sheet, which gives way to it and comes back.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_mix_editor() {
+async fn studio_mix_editor() {
     let mut w = Walk::playing((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     for (tag, light) in [("dark", false), ("light", true)] {
         w.desk().extra.appearance = if light { Appearance::Light } else { Appearance::Dark };
         w.desk().extra.mixes.remove("ym:playlist:m_road");
@@ -9092,7 +9092,7 @@ async fn mix_editor_in_glass() {
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
 async fn mix_editor_visuals() {
     let mut w = Walk::new(WIDE).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Spotify);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Classic);
     w.desk().extra.mixes.remove("ym:playlist:m_road");
     w.desk().extra.mix_effects = false;
     w.go(list("m_road")).await;
@@ -9182,12 +9182,12 @@ async fn mix_editor_visuals() {
     w.wait().await;
     w.app.0.set_skin(&mut w.host.ctx, Skin::Glass);
     w.wait().await;
-    assert!(css::spotify() && w.desk().mixer.editor.is_some());
+    assert!(css::classic() && w.desk().mixer.editor.is_some());
     w.click("Discard");
     w.wait().await;
-    assert!(!css::spotify() && w.desk().mixer.editor.is_none());
+    assert!(!css::classic() && w.desk().mixer.editor.is_none());
     assert_eq!(w.desk().extra.mixes["ym:playlist:m_road"].pairs.values().next().copied(), stored);
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Spotify);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Classic);
     w.desk().extra.mix_effects = false;
     w.desk().extra.mixes.remove("ym:playlist:m_road");
 }
@@ -9195,10 +9195,10 @@ async fn mix_editor_visuals() {
 /// move in steps, so the words that light up on them do not draw the whole window in every frame.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_drawn_in_a_second() {
+async fn studio_drawn_in_a_second() {
     const FRAMES: usize = 120;
     let mut w = Walk::new((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.appearance = Appearance::Dark;
     w.play("water", 1, 74_000, false).await;
     let mut whole = HashMap::new();
@@ -9242,7 +9242,7 @@ async fn apple_drawn_in_a_second() {
 async fn what_the_lyrics_cost() {
     let soft = std::env::var_os("RUST_GLASS_SOFTWARE").is_some();
     let mut w = if soft { Walk::scaled((960, 540), 0.53).await } else { Walk::scaled((1920, 1080), 1.).await };
-    for (skin, name) in [(Skin::Spotify, "Spotify"), (Skin::Glass, "Liquid Glass"), (Skin::Apple, "Apple Music")] {
+    for (skin, name) in [(Skin::Classic, "Spotify"), (Skin::Glass, "Liquid Glass"), (Skin::Studio, "Studio")] {
         w.app.0.set_skin(&mut w.host.ctx, skin);
         w.play("water", 1, 74_000, false).await;
         for (place, wide) in [("panel", false), ("big player", true), ("whole screen", true)] {
@@ -9295,7 +9295,7 @@ async fn what_a_scroll_costs() {
     let soft = std::env::var_os("RUST_GLASS_SOFTWARE").is_some();
     let mut w = if soft { Walk::scaled((960, 520), 0.53).await } else { Walk::scaled((1920, 1040), 1.06).await };
     w.play("water", 1, 74_000, false).await;
-    for (skin, name) in [(Skin::Spotify, "Spotify"), (Skin::Glass, "Liquid Glass"), (Skin::Apple, "Apple Music")] {
+    for (skin, name) in [(Skin::Classic, "Spotify"), (Skin::Glass, "Liquid Glass"), (Skin::Studio, "Studio")] {
         w.app.0.set_skin(&mut w.host.ctx, skin);
         for (route, page) in [(list("m_road"), "playlist"), (Route::home(), "home"), (Route::item("ym:artist:juno"), "artist")] {
             w.go(route).await;
@@ -9327,7 +9327,7 @@ async fn what_a_scroll_costs() {
                 "SCROLL {name}, {page}, {kept} shapes kept: ui {:.2} ({:.2}), encode {:.2} ({:.2}), gpu {:.2} ({:.2}) ms, {:.2} million pixels, {:.2} behind glass, {} passes, {:.2} ms in all",
                 at(ui, 0.5), at(ui, 0.95), at(encode, 0.5), at(encode, 0.95), at(gpu, 0.5), at(gpu, 0.95), at(px, 0.5), at(captured, 0.5), at(passes, 0.5), at(whole, 0.5)
             );
-            assert!(kept > 0 || skin == Skin::Apple, "{name}, {page}: the picture behind the page is painted again and again");
+            assert!(kept > 0 || skin == Skin::Studio, "{name}, {page}: the picture behind the page is painted again and again");
             // The same moment, once as it is and once with nothing kept from the frames before.
             w.host.step(&mut w.app, 0., &[]);
             let quick = w.host.pixels();
@@ -9343,9 +9343,9 @@ async fn what_a_scroll_costs() {
 /// The names of the columns sort a record and a playlist: one way, the other way, and back.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_columns_sort() {
+async fn studio_columns_sort() {
     let mut w = Walk::new((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.appearance = Appearance::Dark;
     // Songs from the top down, by their lines.
     let songs = |w: &Walk, all: &[Track]| {
@@ -9376,7 +9376,7 @@ async fn apple_columns_sort() {
                 let wanted = playlist_sort_order(&all, sort);
                 let seen = songs(&w, &all);
                 assert_eq!(seen[..], wanted[..seen.len()], "{tag}, {name}, press {n}: {sort:?}");
-                let line = w.desk().v.apple.line.clone().expect("a picked line");
+                let line = w.desk().v.studio.line.clone().expect("a picked line");
                 assert_eq!(all[wanted[line.2]].uri, all[0].uri, "another line is picked");
                 w.save(&format!("am-sort-{tag}-{}-{n}", name.replace(' ', "")));
             }
@@ -9422,9 +9422,9 @@ async fn apple_columns_sort() {
 /// while the menu stays open, and the title takes the place of what is gone.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_columns_hide() {
+async fn studio_columns_hide() {
     let mut w = Walk::new((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.appearance = Appearance::Dark;
     let road = list("m_road");
     w.go(road.clone()).await;
@@ -9503,9 +9503,9 @@ async fn apple_columns_hide() {
 /// A right click opens a menu right below the pointer, and no line of it is lit or opens another one there.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_right_click() {
+async fn studio_right_click() {
     let mut w = Walk::playing((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.go(list("m_road")).await;
     w.wait().await;
     for (n, p) in [vec2(600., 400.), vec2(1300., 650.), vec2(600., 810.), vec2(600., 740.), vec2(80., 520.), vec2(80., 776.)].into_iter().enumerate() {
@@ -9524,7 +9524,7 @@ async fn apple_right_click() {
     }
     // In a low window the menu goes up, and its last line has something behind it.
     let mut w = Walk::playing((1000, 620)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.go(Route::item(LIKED)).await;
     w.wait().await;
     for y in [430., 450., 470., 490., 510.] {
@@ -9545,9 +9545,9 @@ async fn apple_right_click() {
 /// The menus behind the buttons of Music, which grow out of them, with a symbol for every entry.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_menus_have_symbols() {
+async fn studio_menus_have_symbols() {
     let mut w = Walk::playing((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     for (tag, look) in [("dark", Appearance::Dark), ("light", Appearance::Light)] {
         w.desk().extra.appearance = look;
         w.go(list("m_road")).await;
@@ -9581,11 +9581,11 @@ async fn apple_menus_have_symbols() {
 /// then to the page before.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
-async fn apple_artists_back() {
+async fn studio_artists_back() {
     let mut w = Walk::new((1496, 939)).await;
-    w.app.0.set_skin(&mut w.host.ctx, Skin::Apple);
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Studio);
     w.desk().extra.appearance = Appearance::Dark;
-    let (home, artists) = (Route::home(), apple::Place::Artists.route());
+    let (home, artists) = (Route::home(), studio::Place::Artists.route());
     w.go(home.clone()).await;
     w.go(artists.clone()).await;
     // The names stand in the column and, larger, above the records.
@@ -9620,7 +9620,7 @@ async fn apple_artists_back() {
     w.wait().await;
     assert!(w.desk().route == home, "the page before");
 }
-/// A color theme with a picture makes the Spotify version see-through, and one whose picture is gone does not.
+/// A color theme with a picture makes the Classic version see-through, and one whose picture is gone does not.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
 async fn a_theme_puts_a_picture_behind_the_window() {
@@ -9646,7 +9646,7 @@ async fn a_theme_puts_a_picture_behind_the_window() {
     }
     for (tag, size) in [("wide", WIDE), ("small", SMALL)] {
         let mut w = Walk::playing(size).await;
-        w.app.0.set_skin(&mut w.host.ctx, Skin::Spotify);
+        w.app.0.set_skin(&mut w.host.ctx, Skin::Classic);
         w.go(Route::Themes).await;
         w.app.0.use_theme_named(&mut w.host.ctx, "gone");
         tokio::time::sleep(Duration::from_millis(900)).await;
@@ -9670,7 +9670,7 @@ async fn a_theme_puts_a_picture_behind_the_window() {
         w.desk().extra.set_theme_setting("background", Some("From the theme".into()));
         tokio::time::sleep(Duration::from_millis(900)).await;
         w.wait().await;
-        assert!(!css::see_through(), "only the Spotify version is");
+        assert!(!css::see_through(), "only the Classic version is");
         w.save(&format!("picture-{tag}-glass"));
         w.app.0.leave_colors(&mut w.host.ctx)
     }

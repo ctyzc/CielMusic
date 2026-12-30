@@ -2542,7 +2542,7 @@ mod blends {
 }
 
 #[test]
-fn the_slider_goes_down_like_the_one_of_spotify() {
+fn the_slider_goes_down_like_the_one_of_classic() {
     assert_eq!((amplitude(0.), amplitude(1.), amplitude(9.)), (0., 1., 1.));
     assert!((amplitude(0.2) - 0.01).abs() < 1e-6 && (amplitude(0.6) - 0.1).abs() < 1e-6);
 }

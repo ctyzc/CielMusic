@@ -613,13 +613,6 @@ fn user_desktop(own: Option<&str>, exec: &str) -> String {
     out
 }
 
-/// What updates wrote to `imusic.desktop` when the packages already had another name for it.
-#[cfg(any(target_os = "linux", test))]
-fn is_old_user_desktop(text: &str) -> bool {
-    let lines: Vec<_> = text.lines().collect();
-    lines.len() == 8 && lines[3] == "Comment=Independent Spotify client" && lines[4].starts_with("Exec=") && lines[5] == "Icon=imusic"
-}
-
 #[cfg(target_os = "linux")]
 fn write_user_desktop(exe: &Path) {
     let base = std::env::var_os("XDG_DATA_HOME")
@@ -642,10 +635,6 @@ fn write_user_desktop(exe: &Path) {
         return;
     }
     let _ = fs::write(&path, user_desktop(own.as_deref(), &exec_quoted(&exe.to_string_lossy())));
-    let old = dir.join("imusic.desktop");
-    if fs::read_to_string(&old).is_ok_and(|text| is_old_user_desktop(&text)) {
-        let _ = fs::remove_file(old);
-    }
 }
 
 /// Whether the desktop has to be told about the program: no package did, or the file that one of ours
@@ -1443,7 +1432,7 @@ impl News {
         }
         let screen = ctx.screen;
         let layer = ctx.layer(Id::new("news-scrim"), Order::Modal);
-        let top = if css::spotify() && chrome::own_frame() { 0. } else { chrome::top_inset(36.) };
+        let top = if css::classic() && chrome::own_frame() { 0. } else { chrome::top_inset(36.) };
         let body = sub(screen, 0., top, screen.width(), screen.height() - top);
         ctx.interact(Id::new("news-block"), body, screen, layer, Sense::Click);
         let blur = !ctx.theme.reduce_motion && ctx.quality != Quality::Low;
@@ -1709,9 +1698,6 @@ mod tests {
         let own = "[Desktop Entry]\nName=My music\nTryExec=IMusic\nExec=IMusic\nIcon=mine\n\n[Desktop Action Quit]\nExec=pkill IMusic\n";
         assert_eq!(user_desktop(Some(own), "new"), "[Desktop Entry]\nName=My music\nExec=new\nIcon=mine\n\n[Desktop Action Quit]\nExec=pkill IMusic\n");
 
-        let old = "[Desktop Entry]\nType=Application\nName=IMusic\nComment=Independent Spotify client\nExec=\"/x\"\nIcon=imusic\nTerminal=false\nCategories=AudioVideo;Audio;Player;\n";
-        assert!(is_old_user_desktop(old));
-        assert!(!is_old_user_desktop(own) && !is_old_user_desktop(&entry) && !is_old_user_desktop(&old.replace("Icon=imusic", "Icon=mine")));
     }
 
     #[test]

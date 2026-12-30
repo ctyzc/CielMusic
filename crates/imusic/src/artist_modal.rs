@@ -1,9 +1,9 @@
 use super::*;
 use rust_glass::{context::HostCommand, paint::Feather, widgets::press::PressEffect};
 
-/// Width and corners of the window about an artist in the Apple Music version, the part of the height
+/// Width and corners of the window about an artist in the Studio version, the part of the height
 /// of the window that it takes at most, and the space on the left and right of what it says. These are
-/// the sizes that the web version of Apple Music has.
+/// the sizes that the web version of Studio has.
 pub const SHEET: f32 = 480.;
 pub const SHEET_CORNER: f32 = 26.;
 pub const SHEET_PART: f32 = 0.8;
@@ -73,12 +73,6 @@ impl Desk {
 
     fn modal_beta_lines(p: &ArtistPage, year: Option<u32>) -> Vec<(u8, String)> {
         let mut items: Vec<(u8, String)> = Vec::new();
-        if p.verified || p.is_registered {
-            items.push((
-                0,
-                tr("Spotify verified this artist's profile after confirming enough active fans and authentic activity. Learn more…").into(),
-            ));
-        }
         if p.release_count > 0 {
             let count = if p.release_count > 100 {
                 tr("over 100").to_string()
@@ -87,28 +81,15 @@ impl Desk {
             };
             let text = match year {
                 Some(y) => tf(
-                    "Releasing music since {year}, with {count} albums, EPs, singles or remixes on Spotify worldwide.",
+                    "Releasing music since {year}. Albums, EPs and singles in the catalog: {count}.",
                     &[("year", &y.to_string()), ("count", &count)],
                 ),
                 None => tf(
-                    "With {count} albums, EPs, singles or remixes available on Spotify worldwide.",
+                    "Albums, EPs and singles in the catalog: {count}.",
                     &[("count", &count)],
                 ),
             };
             items.push((1, text));
-        }
-        if !p.editorial_playlists.is_empty() {
-            let names = p.editorial_playlists.join(", ");
-            items.push((
-                2,
-                tf(
-                    "Spotify editors feature this artist on editorial playlists: {names}.",
-                    &[("names", &names)],
-                ),
-            ));
-        }
-        if p.verified || p.is_registered {
-            items.push((3, tr("Profile verified by Spotify for Artists.").into()));
         }
         items
     }
@@ -311,19 +292,6 @@ impl Desk {
             }
             ui.space(8.);
         }
-        let b = row(ui, 36.);
-        if pill(
-            ui,
-            ("artist-report", &p.uri),
-            sub(b, 0., 0., 112., 36.),
-            tr("Report"),
-            Some(Icon::Flag),
-            false,
-        ) {
-            ui.ctx.host_commands.push(HostCommand::OpenUrl(
-                "https://support.spotify.com/content-policy-reporting/".into(),
-            ));
-        }
         let _ = width;
     }
 
@@ -341,7 +309,7 @@ impl Desk {
         let uv = if flipped { Rect { min: vec2(uv.left(), uv.bottom()), max: vec2(uv.right(), uv.top()) } } else { uv };
         ui.painter().image(a, 0., id, uv, Color::WHITE.fade(alpha * seen))
     }
-    /// The window about an artist in the Apple Music version: their picture melts into its color, with
+    /// The window about an artist in the Studio version: their picture melts into its color, with
     /// the name on it, facts in two columns, and what is known about them.
     fn artist_sheet(&mut self, ctx: &mut Context, mut m: ArtistModal) {
         let (now, closing) = (ctx.time, m.closing_at.is_some());
@@ -411,7 +379,7 @@ impl Desk {
                     // Below it goes on upside down, too soft to make anything out.
                     self.sheet_photo(ui, zone, art, 1., false);
                     self.sheet_photo(ui, rect(zone.left(), zone.bottom(), w, w), art, 1., true);
-                    haze(ui, full, apple::PHOTO_BLUR * 0.74);
+                    haze(ui, full, studio::PHOTO_BLUR * 0.74);
                     ui.painter().fill(full, 0., ground.alpha(0.5));
                     ui.painter().fill(full, 0., Color::black(0.14 + 0.3 * gone))
                 }
@@ -427,7 +395,7 @@ impl Desk {
                 }
                 self.sheet_photo(ui, zone, art, ease * (1. - gone), false);
                 if soft && gone > 0. && gone < 1. {
-                    haze(ui, zone, apple::PHOTO_BLUR * 0.41 * gone)
+                    haze(ui, zone, studio::PHOTO_BLUR * 0.41 * gone)
                 }
                 ui.mask = whole
             }
@@ -461,13 +429,13 @@ impl Desk {
                     let Some(to) = m.gallery.checked_add_signed(step).filter(|n| *n < count) else { continue };
                     let at = vec2(full.left() + x, full.top() + w * 0.36);
                     ui.painter().fill(Rect::from_center_size(at, Vec2::splat(34.)), Corner::Capsule, Color::black(0.35));
-                    if apple::glyph(ui, key, at, 18., i, label, 0.85, false).clicked() && !closing {
+                    if studio::glyph(ui, key, at, 18., i, label, 0.85, false).clicked() && !closing {
                         (m.gallery, m.dir, m.at) = (to, step as f32, now)
                     }
                 }
                 ui.opacity = opacity
             }
-            close |= apple::glyph(ui, "close", vec2(full.left() + 29., full.top() + 25.), 16., Icon::Close, tr("Close"), 0.9, false).clicked()
+            close |= studio::glyph(ui, "close", vec2(full.left() + 29., full.top() + 25.), 16., Icon::Close, tr("Close"), 0.9, false).clicked()
         });
         ctx.set_negative(light);
         if let Some(uri) = nav.filter(|_| !closing) {
@@ -567,10 +535,6 @@ impl Desk {
             }
             ui.space(8.)
         }
-        let b = row(ui, 20.);
-        if link_text_ex(ui, "report", sub(b, SHEET_PAD, 0., wide, 20.), tr("Report"), 13., Weight::Medium, quiet).0 {
-            ui.ctx.host_commands.push(HostCommand::OpenUrl("https://support.spotify.com/content-policy-reporting/".into()))
-        }
         clicked
     }
 
@@ -578,7 +542,7 @@ impl Desk {
         let Some(mut m) = self.v.artist_modal.clone() else {
             return;
         };
-        if css::apple() {
+        if css::studio() {
             return self.artist_sheet(ctx, m);
         }
         let screen = ctx.screen;

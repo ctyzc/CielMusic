@@ -1,7 +1,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 mod appearance;
-mod apple;
-mod apple_devices;
+mod studio;
+mod studio_devices;
 mod artist_modal;
 #[cfg(windows)]
 mod autostart;
@@ -51,7 +51,7 @@ mod skin;
 mod sparks;
 #[cfg(test)]
 mod smoke;
-mod spotify;
+mod classic;
 mod themes;
 mod toolbar;
 mod song_tempo;
@@ -407,9 +407,9 @@ impl App for IMusic {
         }
         // Spotify's 100 % is about a step smaller than the glass layout's usual size.
         let usual = match self.skin() {
-            Some(Skin::Spotify) => USUAL * 0.9,
+            Some(Skin::Classic) => USUAL * 0.9,
             // As large as everything else on a Mac.
-            Some(Skin::Apple) => 1.,
+            Some(Skin::Studio) => 1.,
             _ => USUAL,
         };
         usual
@@ -431,7 +431,7 @@ impl App for IMusic {
         }
     }
     fn see_through(&self) -> bool {
-        // Keep the window itself opaque; macOS Apple Music uses a split transparent
+        // Keep the window itself opaque; macOS Studio uses a split transparent
         // sidebar layer via `see_through_left` so the main Metal layer stays opaque.
         false
     }
@@ -440,8 +440,8 @@ impl App for IMusic {
             return (0.0, true);
         }
         match self.desk.as_ref() {
-            Some(d) if css::apple() => (apple::SIDE, !d.v.apple.bright),
-            None if self.stored_skin == Some(Skin::Apple) => (apple::SIDE, true),
+            Some(d) if css::studio() => (studio::SIDE, !d.v.studio.bright),
+            None if self.stored_skin == Some(Skin::Studio) => (studio::SIDE, true),
             _ => (0.0, true),
         }
     }
@@ -559,7 +559,7 @@ impl App for IMusic {
         self.css.poll();
         css::apply_to_context(ctx, ACCENT);
         ctx.clear_color = ctx.clear_color.alpha(1.);
-        ctx.set(Id::new("apple-sheet-right"), 0.0f32);
+        ctx.set(Id::new("studio-sheet-right"), 0.0f32);
         if let Some(w) = self.window.as_deref() {
             icons::follow(w);
             self.mini.observe(w);
@@ -784,7 +784,7 @@ fn run_app() -> Result<(), String> {
         display: None,
         stored_zoom: stored.as_ref().map_or(0, |e| e.zoom),
         stored_reduce: stored.as_ref().is_some_and(|e| e.reduce),
-        stored_skin: stored.as_ref().and_then(|e| e.skin).or(user_data::OWN_NAME.map(|_| Skin::Apple)),
+        stored_skin: stored.as_ref().and_then(|e| e.skin).or(user_data::OWN_NAME.map(|_| Skin::Studio)),
         mini: mini::MiniWindow::default(),
     };
     let result = run(
