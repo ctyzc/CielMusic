@@ -69,7 +69,7 @@ function Now {
   'none'
 }
 function Attempt($name, $do) {
-  $r = foreach ($n in 1, 2) {
+  $r = foreach ($n in 1..5) {
     $was = Now; $c = Change; $w = [Diagnostics.Stopwatch]::StartNew(); & $do $c; $did = [int]$w.ElapsedMilliseconds
     $t = 'never'
     while ($w.ElapsedMilliseconds -lt 9000) { if ((Now) -eq $c) { $t = "$([int]$w.ElapsedMilliseconds)ms"; break }; Start-Sleep -Milliseconds 100 }
@@ -79,17 +79,10 @@ function Attempt($name, $do) {
 }
 function Both($ms) { Start-Sleep -Milliseconds $ms; foreach ($l in @($menu, $desk, $script:pin)) { if ($l) { Soft $l } } }
 function All($t) {
-  Attempt "$t nothing" { }
   Attempt "$t assoc" { Assoc }
-  Attempt "$t again 500" { Both 500 }
-  Attempt "$t again 1500" { Both 1500 }
-  Attempt "$t again 3000" { Both 3000 }
-  Attempt "$t menu only 1500" { Start-Sleep -Milliseconds 1500; Soft $menu }
-  if ($script:pin) { Attempt "$t pin only 1500" { Start-Sleep -Milliseconds 1500; Soft $script:pin }
-    Attempt "$t pin saved again 1500" { param($c) Start-Sleep -Milliseconds 1500; Link $script:pin "$d\$c.ico"; Soft $script:pin } }
-  else { Attempt "$t readd 300" { Tell 'readd|300' }
-    Attempt "$t 1000 readd 300" { Start-Sleep 1; Tell 'readd|300' }
-    Attempt "$t 1000 flip 300" { Start-Sleep 1; Tell 'flip|300' } }
+  Attempt "$t assoc, window later" { param($c) Assoc; Start-Sleep -Milliseconds 200; Tell "icon|$d\$c.ico" }
+  Attempt "$t assoc after 100" { Start-Sleep -Milliseconds 100; Assoc }
+  Attempt "$t assoc after 1000" { Start-Sleep -Milliseconds 1000; Assoc }
 }
 Link $menu "$d\red.ico"; Item $menu; Link $desk "$d\red.ico"; Item $desk; Start-Sleep 5
 $a = Start-Process $menu -PassThru; Start-Sleep 5; Look 'B start'
