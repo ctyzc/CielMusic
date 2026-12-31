@@ -3,6 +3,8 @@ name: Windows
 on:
   push:
     branches: [main]
+    # Каждая сборка main это новый релиз: ради одного описания его не нужно.
+    paths-ignore: [README.md, CLAUDE.md, "docs/**"]
   pull_request:
   workflow_dispatch:
 
