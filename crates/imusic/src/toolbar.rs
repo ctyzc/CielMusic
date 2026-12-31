@@ -20,19 +20,20 @@ struct Light {
     shown: Spring,
 }
 
-/// Where the parts are: the arrows, Home, the field and the picture.
-/// `beside` is the room that stays free before the picture, for the version.
-fn parts(a: Rect, beside: f32) -> [Rect; 4] {
+/// Where the parts are: the arrows, Home, the field and the picture. Without `home` its place is empty, at
+/// the start of the field. `beside` is the room that stays free before the picture, for the version.
+fn parts(a: Rect, home: bool, beside: f32) -> [Rect; 4] {
     let h = a.height();
     // Next to a side panel in a small window the search needs the room more than they do.
     let (pair, gap) = if a.width() < 430. { (68., 6.) } else { (2. * h, APART) };
     let back = sub(a, 0., 0., pair, h);
     let me = sub(a, a.width() - h, 0., h, h);
     let (from, to) = (back.right() + gap, me.left() - gap - if beside > 0. { beside + gap } else { 0. });
-    let field = (to - from - h - CLOSE).clamp(40., 520.);
-    let whole = h + CLOSE + field;
+    let before = if home { h + CLOSE } else { 0. };
+    let field = (to - from - before).clamp(40., 520.);
+    let whole = before + field;
     let x = (a.center().x - whole * 0.5).clamp(from, (to - whole).max(from)).round();
-    [back, rect(x, a.top(), h, h), rect(x + h + CLOSE, a.top(), field, h), me]
+    [back, rect(x, a.top(), if home { h } else { 0. }, h), rect(x + before, a.top(), field, h), me]
 }
 
 /// A layer above the page for something that brings its own glass.
@@ -56,11 +57,13 @@ impl Desk {
         let chip = self.version_chip_width(ctx, a.width() < 700.);
         // In a narrow window the search needs the room, unless there is something to tell.
         let chip = if a.width() >= 560. || self.updater.newer().is_some() && a.width() >= 430. { chip } else { 0. };
-        let [back, home, field, me] = parts(a, chip).map(|r| r.snap(ppp));
+        let [back, home, field, me] = parts(a, !self.extra.panel_home, chip).map(|r| r.snap(ppp));
         self.v.floating[1..4].copy_from_slice(&[back, home.union(field), me]);
         let thick = ctx.theme.thick;
         afloat(ctx, "history", back, shown, |ui| self.history_pair(ui, back, thick));
-        afloat(ctx, "home", home, shown, |ui| self.home_button(ui, home, thick));
+        if !self.extra.panel_home {
+            afloat(ctx, "home", home, shown, |ui| self.home_button(ui, home, thick))
+        }
         Panel::new("search", field).presence(shown).corner(button_corner(field.height())).padding(4.).show(ctx, |ui| {
             let opacity = ui.opacity;
             ui.opacity = opacity * lang_alpha;
@@ -207,7 +210,7 @@ mod tests {
     fn the_parts_never_touch_and_the_search_keeps_its_room() {
         for w in 286..1700 {
             let a = rect(20., 10., w as f32, 44.);
-            let [back, home, field, me] = parts(a, 0.);
+            let [back, home, field, me] = parts(a, true, 0.);
             assert!(back.right() < home.left() && home.right() < field.left() && field.right() < me.left(), "{w}");
             assert!(back.left() == a.left() && me.right() == a.right());
             assert!(me.width() == a.height());
@@ -215,6 +218,8 @@ mod tests {
             if w > 1000 {
                 assert!((home.left() + field.right() - 2. * a.center().x).abs() <= 1.01, "in the middle together");
             }
+            let [back, _, alone, me] = parts(a, false, 0.);
+            assert!(back.right() < alone.left() && alone.right() < me.left() && alone.width() >= field.width(), "{w}: {alone:?}");
         }
     }
 }

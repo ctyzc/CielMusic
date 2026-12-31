@@ -41,8 +41,8 @@ pub fn settings_mark() {
 /// Library filters. At most four choices; none selected means everything.
 pub const KINDS: [&str; 3] = ["Playlists", "Albums", "Artists"];
 /// What can be taken out of the column: the places above the library, and what the library lists.
-/// The library itself and the settings always stay.
-pub const PANEL_PLACES: [&str; 4] = ["Search", "Recents", "Local files", "Themes"];
+/// The library itself and the settings always stay. Home is only there when it is asked for.
+pub const PANEL_PLACES: [&str; 5] = ["Home", "Search", "Recents", "Local files", "Themes"];
 pub const PANEL_KINDS: [&str; 4] = ["Liked Songs", "Playlists", "Albums", "Artists"];
 /// Height of an entry in the column: with its cover, as a line of text, and as a cover in the rail.
 const ITEM: f32 = 46.;
@@ -66,6 +66,19 @@ pub struct Found {
     sort: LibrarySort,
     q: String,
     items: Rc<Vec<LibraryItem>>,
+}
+/// A place in the column: what [`sidebar_index`] says about it, and how it looks.
+#[derive(Clone)]
+struct Place {
+    index: usize,
+    icon: Icon,
+    label: &'static str,
+    route: Route,
+}
+impl std::hash::Hash for Place {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.label.hash(state)
+    }
 }
 /// How an entry is drawn: a line of text, a cover next to two lines, or just a cover this large.
 #[derive(Clone, Copy)]
@@ -301,11 +314,16 @@ impl Desk {
     }
     /// Whether the listener took this out of the column, see [`PANEL_PLACES`] and [`PANEL_KINDS`].
     pub fn panel_hides(&self, name: &str) -> bool {
+        if name == "Home" {
+            return !self.extra.panel_home;
+        }
         self.extra.panel_hidden.iter().any(|h| h == name)
     }
     /// Takes this out of the column or puts it back. `None` puts everything back.
     pub fn panel_flip(&mut self, name: Option<&str>) {
         match name {
+            // It is either here or above the page.
+            Some("Home") => self.extra.panel_home ^= true,
             Some(name) if !self.panel_hides(name) => {
                 self.extra.panel_hidden.push(name.into());
                 // Its filter leaves with it.
@@ -317,10 +335,72 @@ impl Desk {
         self.v.found = Default::default();
         self.save()
     }
-    /// The places that are left in the column, with what [`sidebar_index`] says about them.
-    fn panel_places(&self) -> Vec<(usize, Icon, &'static str, Route)> {
+    /// The places that are left in the column, in the order chosen there.
+    fn panel_places(&self) -> Vec<Place> {
+        let order = panel_order(&self.extra.panel_order);
         let all = self.places().into_iter().enumerate();
-        all.filter(|(_, p)| PANEL_PLACES.contains(&p.1) && !self.panel_hides(p.1)).map(|(n, (i, label, route))| (n, i, label, route)).collect()
+        let mut all: Vec<_> = all.filter(|(_, p)| PANEL_PLACES.contains(&p.1) && !self.panel_hides(p.1)).map(|(index, (icon, label, route))| Place { index, icon, label, route }).collect();
+        all.sort_by_key(|p| order.iter().position(|o| *o == p.label));
+        all
+    }
+    /// Where a page is from top to bottom, for the way it comes in: [`sidebar_index`], in the order of the
+    /// column where that can be changed.
+    pub fn side_place(&self, route: &Route) -> Option<usize> {
+        let n = sidebar_index(route)?;
+        if css::classic() || css::studio() || n >= PANEL_PLACES.len() {
+            return Some(n);
+        }
+        let mut order = panel_order(&self.extra.panel_order);
+        if !self.extra.panel_home {
+            order.sort_by_key(|p| *p != "Home")
+        }
+        order.iter().position(|p| *p == self.places()[n].1)
+    }
+    /// Draws the places one below the other with `draw`, which tells whether one was clicked. They are
+    /// dragged into another order. What can be dragged takes the pointer from the button in it, so `draw`
+    /// also gets whether that is over it and whether it is pressed.
+    fn panel_rows(&mut self, ui: &mut Ui, a: Rect, spacing: f32, mut places: Vec<Place>, mut draw: impl FnMut(&mut Ui, &Place, (bool, bool)) -> bool) {
+        // One that was dragged and put back is not clicked.
+        let id = ui.make_id("place-moved");
+        let mut moved: bool = ui.ctx.get(id);
+        if ui.ctx.input.pressed {
+            moved = false
+        }
+        let near_id = ui.make_id("place-near");
+        let near: Option<(&'static str, bool)> = ui.ctx.get(near_id);
+        let mut clicked = None;
+        let (changed, all) = ui.in_rect("places", a, |ui| {
+            ui.spacing = spacing;
+            ui.reorder_rows("place-order", &mut places, |ui, p| {
+                let near = near.filter(|n| n.0 == p.label);
+                if draw(ui, p, (near.is_some(), near.is_some_and(|n| n.1))) {
+                    clicked = Some(p.route.clone())
+                }
+            })
+        });
+        moved |= changed || all.iter().any(|r| r.changed);
+        ui.ctx.set(id, moved);
+        let now = all.iter().zip(&places).find(|(r, _)| r.hovered && !r.changed && !changed).map(|(r, p)| (p.label, r.held));
+        if now.is_some() {
+            ui.ctx.cursor = rust_glass::context::Cursor::Pointer
+        }
+        if now != near {
+            ui.ctx.set(near_id, now);
+            ui.ctx.request_repaint()
+        }
+        let clicked = clicked.or_else(|| all.iter().position(|r| r.clicked()).map(|n| places[n].route.clone()));
+        if changed {
+            let shown: Vec<_> = places.iter().map(|p| p.label).collect();
+            self.extra.panel_order = merge_order(&panel_order(&self.extra.panel_order), &shown);
+            self.save()
+        } else if let Some(route) = clicked.filter(|_| !moved) {
+            self.visit(route)
+        }
+    }
+    /// The places in their usual order again.
+    pub fn panel_unsort(&mut self) {
+        self.extra.panel_order.clear();
+        self.save()
     }
     /// A right click on the column where no entry has a menu of its own opens the choice of what is in it.
     /// It comes after everything else there.
@@ -339,7 +419,7 @@ impl Desk {
             self.v.files_tab = 0;
         }
         // Settings are below everything else.
-        let index = sidebar_index(&route).unwrap_or(usize::MAX);
+        let index = self.side_place(&route).unwrap_or(usize::MAX);
         self.navigate_side(route, index)
     }
     pub fn fold_library(&mut self, fold: bool) {
@@ -457,14 +537,20 @@ impl Desk {
         } else if !places.is_empty() {
             let at = sidebar_index(&self.route);
             let cell = (w - 4. * (count - 1.)) / count;
-            for (n, (_, i, label, route)) in places.iter().cloned().enumerate() {
+            // Names that have no room all go, and come with the pointer.
+            let named = places.iter().all(|p| ui.ctx.measure(tr(p.label), 11.5, Weight::Medium).x <= cell - 2.);
+            for (n, Place { icon: i, label, route, .. }) in places.iter().cloned().enumerate() {
                 let c = sub(a, 16. + n as f32 * (cell + 4.), y, cell, 48.);
                 let (r, h) = hit(ui, label, c, tr(label));
                 let t = ui.ctx.animate_bool(r.id.with("on"), at == sidebar_index(&route), Tuning::SNAP);
                 let color = muted_color().lerp(WHITE, h.max(t));
                 ui.painter().fill(c, 12., Color::white(0.13 * t + 0.07 * h * (1. - t)));
-                ui.painter().icon(vec2(c.center().x, c.top() + 17.), 18., i, color);
-                center(ui, sub(c, 1., 27., cell - 2., 16.), tr(label), 11.5, Weight::Medium, color);
+                ui.painter().icon(vec2(c.center().x, if named { c.top() + 17. } else { c.center().y }), if named { 18. } else { 20. }, i, color);
+                if named {
+                    center(ui, sub(c, 1., 27., cell - 2., 16.), tr(label), 11.5, Weight::Medium, color)
+                } else if r.hovered {
+                    tooltip(ui.ctx, r.id, c, tr(label))
+                }
                 if r.clicked() {
                     self.visit(route)
                 }
@@ -500,7 +586,7 @@ impl Desk {
         // Whole pixels, so that all that moves keeps its distance.
         let ppp = ui.ctx.pixels_per_point;
         let gone = ((w - 92.) * t * ppp).round() / ppp;
-        let name = place_moved(ui, a, self.nested(8., PLACE), Icon::Books, "Library", whole, (!on, gone, 1. - smoothstep(0.1, 0.75, t)));
+        let name = place_moved(ui, a, self.nested(8., PLACE), Icon::Books, "Library", whole, (!on, gone, 1. - smoothstep(0.1, 0.75, t)), (false, false));
         // The second click of a double click on the cross is not meant for the name that comes back.
         if name && t < 0.5 {
             self.visit(Route::library())
@@ -522,28 +608,31 @@ impl Desk {
     }
     /// The places as lines. The mark of the open one slides from line to line, and to the library
     /// below them.
-    fn place_rows(&mut self, ui: &mut Ui, a: Rect, places: &[(usize, Icon, &'static str, Route)]) {
+    fn place_rows(&mut self, ui: &mut Ui, a: Rect, places: &[Place]) {
         // A folder has a line of its own in the list.
         let at = if self.route == Route::library() {
             Some(places.len())
         } else {
-            sidebar_index(&self.route).and_then(|n| places.iter().position(|p| p.0 == n))
+            sidebar_index(&self.route).and_then(|n| places.iter().position(|p| p.index == n))
         };
+        // It does not stay behind when its line is dragged away.
+        let moved = ui.make_id("place-moved");
+        let carried = ui.ctx.get::<bool>(moved) && ui.ctx.input.down;
         let last = ui.make_id("place-last");
         if let Some(n) = at {
             ui.ctx.set(last, n as f32 * PLACE + if n == places.len() && n > 0 { LIBRARY_GAP } else { 0. })
         }
         let to: f32 = ui.ctx.get(last);
         let y = ui.ctx.animate(ui.make_id("place-at"), to, Tuning::SNAP);
-        let shown = ui.ctx.animate_bool(ui.make_id("place-shown"), at.is_some(), Tuning::SNAP).clamp(0., 1.);
+        let shown = ui.ctx.animate_bool(ui.make_id("place-shown"), at.is_some() && !carried, Tuning::SNAP).clamp(0., 1.);
         let mark = sub(a, 0., y, a.width(), PLACE);
         let round = self.nested(8., PLACE);
         ui.painter().fill(mark, round, accent_color().fade(0.16 * shown));
-        for (n, (_, i, label, route)) in places.iter().cloned().enumerate() {
-            if place(ui, sub(a, 0., n as f32 * PLACE, a.width(), PLACE), round, i, label, at == Some(n)) {
-                self.visit(route)
-            }
-        }
+        let here = at.and_then(|n| places.get(n)).map(|p| p.index);
+        self.panel_rows(ui, a, 0., places.to_vec(), |ui, p, near| {
+            let b = row(ui, PLACE);
+            place_moved(ui, b, round, p.icon, p.label, here == Some(p.index), (true, 0., 1.), near)
+        })
     }
     /// The search field of the library alone, which is `whole` points wide once `t` is 1.
     pub fn library_field(&mut self, ui: &mut Ui, a: Rect, whole: f32, t: f32) {
@@ -856,30 +945,34 @@ impl Desk {
         let a = sub(a, 0., shift, a.width(), a.height() - shift);
         let at = sidebar_index(&self.route);
         let round = self.nested((a.width() - 44.) * 0.5, 34.);
-        let line = |ui: &mut Ui, y: f32, i: Icon, label: &'static str, on: bool| {
-            let b = sub(a, a.width() * 0.5 - 22., y, 44., 34.);
+        let at_y = |y: f32| sub(a, a.width() * 0.5 - 22., y, 44., 34.);
+        let line = |ui: &mut Ui, b: Rect, i: Icon, label: &'static str, on: bool, near: bool| {
             let (r, h) = hit(ui, label, b, tr(label));
+            let h = h.max(ui.ctx.animate_bool(r.id.with("near"), near, Tuning::SNAP));
             let t = ui.ctx.animate_bool(r.id.with("on"), on, Tuning::SNAP);
             ui.painter().fill(b, round, Color::white(0.07 * h * (1. - t)));
             ui.painter().fill(b, round, accent_color().fade(0.16 * t));
             ui.painter().icon(b.center(), 19., i, place_color(i, h, t));
-            if r.hovered {
+            if r.hovered || near {
                 beside(ui, r.id, b, tr(label))
             }
             r.clicked()
         };
         let mut y = 12.;
-        let mut places = self.panel_places();
-        places.push((5, Icon::Books, "Library", Route::library()));
-        for (n, i, label, route) in places {
-            if line(ui, y, i, label, at == Some(n)) {
-                self.visit(route)
-            }
-            y += 36.
+        let places = self.panel_places();
+        let tall = 36. * places.len() as f32;
+        self.panel_rows(ui, sub(at_y(y), 0., 0., 44., tall), 2., places, |ui, p, near| {
+            let b = row(ui, 34.);
+            line(ui, b, p.icon, p.label, at == Some(p.index), near.0)
+        });
+        y += tall;
+        if line(ui, at_y(y), Icon::Books, "Library", at == Some(5), false) {
+            self.visit(Route::library())
         }
+        y += 36.;
         let mut bottom = a.bottom();
         if a.height() >= TALL {
-            if line(ui, a.height() - 46., Icon::Gear, "Settings", self.route == Route::Settings) {
+            if line(ui, at_y(a.height() - 46.), Icon::Gear, "Settings", self.route == Route::Settings, false) {
                 self.visit(Route::Settings)
             }
             bottom -= 50.
@@ -2220,13 +2313,34 @@ impl Desk {
         }
     }
 }
+/// All of [`PANEL_PLACES`] in the order that was `saved`. What that does not know comes where it usually is
+/// next to the one before it.
+fn panel_order(saved: &[String]) -> Vec<&'static str> {
+    let mut out: Vec<&'static str> = Vec::new();
+    for s in saved {
+        out.extend(PANEL_PLACES.iter().find(|p| *p == s && !out.contains(p)))
+    }
+    for (n, p) in PANEL_PLACES.into_iter().enumerate() {
+        if !out.contains(&p) {
+            let after = n.checked_sub(1).and_then(|b| out.iter().position(|o| *o == PANEL_PLACES[b]));
+            out.insert(after.map_or(0, |a| a + 1), p)
+        }
+    }
+    out
+}
+/// The order of `all` after those that are `shown` were put in this order. The hidden ones keep their places.
+fn merge_order(all: &[&'static str], shown: &[&'static str]) -> Vec<String> {
+    let mut next = shown.iter();
+    all.iter().map(|p| if shown.contains(p) { next.next().unwrap_or(p) } else { p }.to_string()).collect()
+}
 /// One line of the places. `label` is not translated yet.
 fn place(ui: &mut Ui, a: Rect, round: f32, i: Icon, label: &'static str, on: bool) -> bool {
-    place_moved(ui, a, round, i, label, on, (true, 0., 1.))
+    place_moved(ui, a, round, i, label, on, (true, 0., 1.), (false, false))
 }
 /// [`place`], with whether it can be pressed, how far its name has gone to the left, and how much of
-/// that can still be seen.
-fn place_moved(ui: &mut Ui, a: Rect, round: f32, i: Icon, label: &'static str, on: bool, (live, gone, shown): (bool, f32, f32)) -> bool {
+/// that can still be seen. `near` is for one that can be dragged, see [`Desk::panel_rows`].
+#[allow(clippy::too_many_arguments)]
+fn place_moved(ui: &mut Ui, a: Rect, round: f32, i: Icon, label: &'static str, on: bool, (live, gone, shown): (bool, f32, f32), near: (bool, bool)) -> bool {
     let id = ui.make_id(label);
     let (clicked, h, down) = if live {
         let (r, h) = hit(ui, label, a, tr(label));
@@ -2236,6 +2350,8 @@ fn place_moved(ui: &mut Ui, a: Rect, round: f32, i: Icon, label: &'static str, o
         let [h, down] = [("hover", Tuning::SNAP), ("down", Tuning::PRESS)].map(|(key, tuning)| ui.ctx.animate_bool(id.with(key), false, tuning));
         (false, h, down)
     };
+    let h = h.max(ui.ctx.animate_bool(id.with("near"), near.0, Tuning::SNAP));
+    let down = down.max(ui.ctx.animate_bool(id.with("near-down"), near.1, Tuning::PRESS));
     let t = ui.ctx.animate_bool(id.with("on"), on, Tuning::SNAP).clamp(0., 1.);
     ui.painter().fill(a.shrink(down * 2.), round, Color::white(0.07 * h * (1. - t)));
     if shown > 0.001 {
@@ -2399,6 +2515,16 @@ fn group(ui: &mut Ui, s: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hidden_places_keep_their_place_in_the_order() {
+        assert_eq!(panel_order(&[]), PANEL_PLACES);
+        let all = panel_order(&["Themes".into(), "Search".into(), "Of tomorrow".into(), "Themes".into()]);
+        assert_eq!(all, ["Home", "Themes", "Search", "Recents", "Local files"]);
+        let saved = merge_order(&all, &["Local files", "Themes", "Search"]);
+        assert_eq!(saved, ["Home", "Local files", "Themes", "Recents", "Search"]);
+        assert_eq!(panel_order(&saved), ["Home", "Local files", "Themes", "Recents", "Search"]);
+    }
     #[test]
     fn library_lines_say_each_thing_once_and_hide_generated_names() {
         let line = |kind, subtitle: &str| item_line(&LibraryItem { kind, subtitle: subtitle.into(), ..Default::default() });
