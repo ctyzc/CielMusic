@@ -288,7 +288,12 @@ impl Desk {
             // The picture of the listener stands before the buttons of the window.
             let me = w - chrome::buttons(ui.ctx, self.v.fullscreen).width() - 8. - PLACE;
             let names = [0, 1, 2].map(|n| n as f32 * (PLACE + APART) + Self::named_place(ui, n)).into_iter().fold(0., f32::max);
-            let edge = me - 8.;
+            let chip = self.version_chip_width(ui.ctx, w < 1100.);
+            let chip = if w >= 900. || self.updater.newer().is_some() { chip } else { 0. };
+            if chip > 0. {
+                self.version_chip(ui, sub(a, me - 8. - chip, 17., chip, 30.));
+            }
+            let edge = me - 8. - if chip > 0. { chip + 8. } else { 0. };
             // In the middle, and shorter where that leaves no room for the names on its other side. In a
             // small window it goes to the left, and in the smallest there is room for the pictures alone.
             let usual = (w * 0.36).clamp(220., 474.);

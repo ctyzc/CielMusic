@@ -1325,6 +1325,12 @@ impl Desk {
                 // Windows has the name of the app there. macOS has the buttons of the window.
                 text(ui, rect(a.left() + 18., TOOLS - 14., a.width() - 36., 28.), "CielMusic", 13., Weight::Semibold, Color::white(0.75))
             }
+            // Next to the name, and on macOS past the buttons of the window.
+            let long = self.version_chip_width(ui.ctx, false);
+            let chip = if long <= a.width() - 96. { long } else { self.version_chip_width(ui.ctx, true) };
+            if chip <= a.width() - 96. {
+                self.version_chip(ui, rect(a.right() - 10. - chip, TOOLS - 13., chip, 26.));
+            }
             let foot = a.bottom() - 58.;
             let top = TOP - 1.;
             let shift = self.download_header(ui, rect(a.left(), top, a.width(), offline::DOWNLOAD_HEADER));

@@ -5638,6 +5638,11 @@ async fn update_views_in_every_theme() {
             w.frames(45);
             w.host.settle(&mut w.app, 1.);
             w.save(&format!("update-{tag}-{mode}"));
+            let now = w.host.ctx.time;
+            w.desk().updater.dismiss(now);
+            w.frames(45);
+            w.host.settle(&mut w.app, 1.);
+            w.save(&format!("chip-{tag}-{mode}"));
             w.desk().updater = Default::default();
             w.desk().news = Some(crate::updater::News::preview());
             w.frames(45);
