@@ -24,6 +24,12 @@ python scripts/app-icons.py             # иконки
 
 Интерфейс рисуется заново каждый кадр: функция страницы получает `ui` и сразу возвращает нажатия. Запросы уходят в `Jobs`, ответы приходят событиями.
 
+## Версии и обновления
+
+Версия `0.2.N`, где N это номер сборки в GitHub Actions (`IMUSIC_BUILD_NUMBER`, см. `crates/imusic/build.rs`). Без него версия из `Cargo.toml`. Две первые цифры менять в `Cargo.toml` и в заголовке `RELEASE_NOTES.md`.
+
+Обновления программа берёт из релизов `ctyzc/CielMusic`. Релиз создаёт workflow из `main`, пока репозиторий закрыт, релизов нет.
+
 Адреса внутри программы: `ym:track:1`, `ym:album:1`, `ym:artist:1`, `ym:playlist:владелец_номер`, `ym:collection:tracks`, `ym:wave:…`, `ym:local:…`.
 
 ## Имя

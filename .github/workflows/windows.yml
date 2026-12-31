@@ -25,6 +25,9 @@ jobs:
           - { arch: arm64, os: windows-11-arm }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    env:
+      # Версия программы: 0.2.<номер сборки>.
+      IMUSIC_BUILD_NUMBER: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -72,3 +75,29 @@ jobs:
           path: dist/windows/*.exe
           retention-days: 14
           if-no-files-found: error
+
+  # Обновления, которые видит программа. Только из main и только когда репозиторий открыт:
+  # из закрытого она ничего не скачает.
+  release:
+    name: Релиз
+    needs: windows
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !github.event.repository.private
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: CielMusic-windows-*
+          path: dist
+          merge-multiple: true
+      - name: Публикация
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.run_number }}
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)\.[0-9]*"/\1/p' Cargo.toml).$NUMBER"
+          (cd dist && sha256sum CielMusic-* > SHA256SUMS.txt)
+          gh release create "v$version" dist/* --target "$GITHUB_SHA" \
+            --title "CielMusic $version" --notes-file RELEASE_NOTES.md

@@ -27,8 +27,24 @@ fn build_id() {
     println!("cargo:rustc-env=IMUSIC_BUILD={}", id.join(" "));
 }
 
+/// `0.2.25` in build 25 of GitHub Actions, and the version of Cargo.toml anywhere else. The last
+/// number is the build, so a later build is always a newer version.
+fn version() -> String {
+    println!("cargo:rerun-if-env-changed=IMUSIC_BUILD_NUMBER");
+    let package = std::env::var("CARGO_PKG_VERSION").expect("package version");
+    let number = std::env::var("IMUSIC_BUILD_NUMBER").ok().filter(|n| n.parse::<u16>().is_ok());
+    let version = match &number {
+        Some(n) => format!("{}.{n}", package.rsplit_once('.').expect("x.y.z").0),
+        None => package,
+    };
+    println!("cargo:rustc-env=IMUSIC_VERSION={version}");
+    println!("cargo:rustc-env=IMUSIC_NUMBER={}", number.unwrap_or_default());
+    version
+}
+
 fn main() {
     build_id();
+    let version = version();
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
@@ -41,6 +57,11 @@ fn main() {
 
     let mut res = winresource::WindowsResource::new();
     res.set_language(0x0409);
+    let packed = version.split('.').map(|p| p.parse::<u64>().unwrap_or(0)).chain([0]).take(4).fold(0, |all, p| all << 16 | p);
+    for (name, info) in [("FileVersion", winresource::VersionInfo::FILEVERSION), ("ProductVersion", winresource::VersionInfo::PRODUCTVERSION)] {
+        res.set(name, &version);
+        res.set_version_info(info, packed);
+    }
     res.set_icon(icon.to_str().expect("icon path"));
     res.set("ProductName", "CielMusic");
     res.set("FileDescription", "CielMusic");

@@ -21,13 +21,14 @@ struct Light {
 }
 
 /// Where the parts are: the arrows, Home, the field and the picture.
-fn parts(a: Rect) -> [Rect; 4] {
+/// `beside` is the room that stays free before the picture, for the version.
+fn parts(a: Rect, beside: f32) -> [Rect; 4] {
     let h = a.height();
     // Next to a side panel in a small window the search needs the room more than they do.
     let (pair, gap) = if a.width() < 430. { (68., 6.) } else { (2. * h, APART) };
     let back = sub(a, 0., 0., pair, h);
     let me = sub(a, a.width() - h, 0., h, h);
-    let (from, to) = (back.right() + gap, me.left() - gap);
+    let (from, to) = (back.right() + gap, me.left() - gap - if beside > 0. { beside + gap } else { 0. });
     let field = (to - from - h - CLOSE).clamp(40., 520.);
     let whole = h + CLOSE + field;
     let x = (a.center().x - whole * 0.5).clamp(from, (to - whole).max(from)).round();
@@ -52,7 +53,10 @@ pub fn search_hint(ui: &mut Ui, w: f32) -> &'static str {
 impl Desk {
     pub fn toolbar(&mut self, ctx: &mut Context, a: Rect, shown: f32, lang_alpha: f32) {
         let ppp = ctx.pixels_per_point;
-        let [back, home, field, me] = parts(a).map(|r| r.snap(ppp));
+        let chip = self.version_chip_width(ctx, a.width() < 700.);
+        // In a narrow window the search needs the room, unless there is something to tell.
+        let chip = if a.width() >= 560. || self.updater.newer().is_some() && a.width() >= 430. { chip } else { 0. };
+        let [back, home, field, me] = parts(a, chip).map(|r| r.snap(ppp));
         self.v.floating[1..4].copy_from_slice(&[back, home.union(field), me]);
         let thick = ctx.theme.thick;
         afloat(ctx, "history", back, shown, |ui| self.history_pair(ui, back, thick));
@@ -65,6 +69,13 @@ impl Desk {
             self.search_box(ui, w - 8., hint);
             ui.opacity = opacity;
         });
+        if chip > 0. {
+            let place = rect(me.left() - APART - chip, me.center().y - 15., chip, 30.).snap(ppp);
+            region(ctx, "version", place, |ui| {
+                ui.opacity = shown;
+                self.version_chip(ui, place)
+            });
+        }
         region(ctx, "me", me, |ui| {
             ui.opacity = shown;
             self.me(ui, me.shrink(3.))
@@ -196,7 +207,7 @@ mod tests {
     fn the_parts_never_touch_and_the_search_keeps_its_room() {
         for w in 286..1700 {
             let a = rect(20., 10., w as f32, 44.);
-            let [back, home, field, me] = parts(a);
+            let [back, home, field, me] = parts(a, 0.);
             assert!(back.right() < home.left() && home.right() < field.left() && field.right() < me.left(), "{w}");
             assert!(back.left() == a.left() && me.right() == a.right());
             assert!(me.width() == a.height());

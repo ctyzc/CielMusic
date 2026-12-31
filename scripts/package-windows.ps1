@@ -1,6 +1,8 @@
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $version = (Select-String '^version = "([^"]+)"' "$root/Cargo.toml").Matches[0].Groups[1].Value
+# The same rule as in crates/imusic/build.rs: the build number of GitHub Actions is the last number.
+if ($env:IMUSIC_BUILD_NUMBER) { $version = $version -replace '\.\d+$', ".$($env:IMUSIC_BUILD_NUMBER)" }
 $out = New-Item -ItemType Directory -Force -Path "$root/dist/windows"
 # x86_64 или aarch64, смотря для чего собирает rustc.
 $arch = (rustc -vV | Select-String '^host: ([^-]+)').Matches[0].Groups[1].Value

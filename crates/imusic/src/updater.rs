@@ -9,10 +9,16 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
-const RELEASES_API: &str = "https://api.github.com/repos/ctyzc/imusic/releases/latest";
+pub const CURRENT_VERSION: &str = env!("IMUSIC_VERSION");
+/// The number of the build in GitHub Actions, empty in one made elsewhere.
+pub const BUILD_NUMBER: &str = env!("IMUSIC_NUMBER");
+const RELEASES_API: &str = "https://api.github.com/repos/ctyzc/CielMusic/releases/latest";
+/// GitHub answers that while there is no release, and while the repository is private.
+const NOTHING_PUBLISHED: &str = "nothing published";
+/// How often a program that stays open looks again.
+const CHECK_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
 const MAX_UPDATE_BYTES: u64 = 400 * 1024 * 1024;
 
 #[derive(Clone, Debug, serde::Deserialize)]
@@ -118,12 +124,16 @@ pub(super) fn http_client(seconds: u64) -> Result<reqwest::blocking::Client, Str
 
 fn fetch_latest() -> Result<Option<UpdateRelease>, String> {
     let client = http_client(18)?;
-    let release: ReleaseJson = client
+    let response = client
         .get(RELEASES_API)
         .header("Accept", "application/vnd.github+json")
         .header("Cache-Control", "no-cache")
         .send()
-        .map_err(|e| format!("update check: {e}"))?
+        .map_err(|e| format!("update check: {e}"))?;
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Err(NOTHING_PUBLISHED.into());
+    }
+    let release: ReleaseJson = response
         .error_for_status()
         .map_err(|e| format!("update check: {e}"))?
         .json()
@@ -131,8 +141,7 @@ fn fetch_latest() -> Result<Option<UpdateRelease>, String> {
     if !version_newer(&release.tag_name, CURRENT_VERSION) {
         return Ok(None);
     }
-    let tag = release.tag_name.trim().to_string();
-    let version = tag.trim_start_matches(['v', 'V']).to_string();
+    let version = release.tag_name.trim().trim_start_matches(['v', 'V']).to_string();
     let wanted = asset_name(&version);
     let asset = release
         .assets
@@ -157,7 +166,6 @@ fn fetch_latest() -> Result<Option<UpdateRelease>, String> {
         .map_err(|e| format!("checksum download: {e}"))?;
     let sha256 = checksum_from_sums(&sums, &asset.name)
         .ok_or_else(|| format!("no checksum for {}", asset.name))?;
-    let _ = tag;
     Ok(Some(UpdateRelease {
         version,
         asset: asset.name.clone(),
@@ -794,6 +802,9 @@ pub struct Updater {
     check_rx: Option<Receiver<Result<Option<UpdateRelease>, String>>>,
     manual: bool,
     offer: Option<UpdateRelease>,
+    /// The newer version found last, also after the sheet was closed.
+    known: Option<UpdateRelease>,
+    checked: Option<Instant>,
     transfer: Option<Transfer>,
     ready: Option<StagedUpdate>,
     /// The new version has started and takes over once this one is gone.
@@ -811,6 +822,8 @@ impl Default for Updater {
             check_rx: None,
             manual: false,
             offer: None,
+            known: None,
+            checked: None,
             transfer: None,
             ready: None,
             installed: false,
@@ -847,6 +860,7 @@ impl Updater {
         self.ready = None;
         self.status = tr("Checking for updates…").into();
         self.manual = manual;
+        self.checked = Some(Instant::now());
         let (tx, rx) = mpsc::channel();
         self.check_rx = Some(rx);
         std::thread::spawn(move || {
@@ -870,13 +884,14 @@ impl Updater {
     /// Shows an update offer in the lab without asking GitHub.
     #[cfg(any(test, feature = "lab"))]
     pub fn preview_offer(&mut self, version: &str, size: u64) {
-        self.offer = Some(UpdateRelease {
+        self.known = Some(UpdateRelease {
             version: version.into(),
             asset: format!("CielMusic-{version}-windows-x86_64.exe"),
             url: String::new(),
             size,
             sha256: String::new(),
         });
+        self.offer = self.known.clone();
         self.opened = 0.;
         self.closing_at = None;
         self.failed = None;
@@ -889,6 +904,20 @@ impl Updater {
 
     pub fn visible(&self) -> bool {
         self.offer.is_some() && self.closing_at.is_none()
+    }
+
+    /// The newer version to point out in the window.
+    pub fn newer(&self) -> Option<&str> {
+        self.known.as_ref().map(|r| r.version.as_str())
+    }
+
+    /// Opens the sheet again for [`Self::newer`].
+    pub fn reopen(&mut self, now: f64) {
+        if let Some(release) = self.known.clone().filter(|_| !self.visible()) {
+            self.offer = Some(release);
+            self.opened = now;
+            self.closing_at = None;
+        }
     }
 
     pub fn checking(&self) -> bool {
@@ -967,6 +996,13 @@ impl Updater {
 
     pub fn show(&mut self, ctx: &mut Context, reduce: bool) -> bool {
         let now = ctx.time;
+        // Not under an open sheet: a new look would drop what it has downloaded.
+        if let Some(checked) = self.checked.filter(|_| !self.visible()) {
+            match CHECK_EVERY.checked_sub(checked.elapsed()) {
+                Some(left) => ctx.request_repaint_after(left),
+                None => self.check(false),
+            }
+        }
         // Poll the background update check.
         if self.check_rx.is_some() {
             let polled = match self.check_rx.as_ref().unwrap().try_recv() {
@@ -986,16 +1022,27 @@ impl Updater {
                                 "Update available: CielMusic {version}",
                                 &[("version", &release.version)],
                             );
-                            self.offer = Some(release);
-                            self.opened = now;
-                            self.closing_at = None;
-                            self.failed = None;
-                            self.ready = None;
+                            // A later look does not bring back a sheet that was closed.
+                            let seen = self.newer() == Some(release.version.as_str());
+                            self.known = Some(release.clone());
+                            if self.manual || !seen {
+                                self.offer = Some(release);
+                                self.opened = now;
+                                self.closing_at = None;
+                                self.failed = None;
+                                self.ready = None;
+                            }
                         }
                         Ok(Ok(None)) => {
                             self.status = tr("CielMusic is up to date").into();
                             if self.manual {
                                 ctx.toast(Some(Icon::Check), tr("CielMusic is up to date"));
+                            }
+                        }
+                        Ok(Err(error)) if error == NOTHING_PUBLISHED => {
+                            self.status = tr("No updates are published yet").into();
+                            if self.manual {
+                                ctx.toast(Some(Icon::Info), tr("No updates are published yet"));
                             }
                         }
                         Ok(Err(_)) | Err(_) => {
@@ -1226,6 +1273,52 @@ impl Updater {
             ctx.request_repaint();
         }
         true
+    }
+}
+
+/// The number of this version in the window, and the newer one once there is one.
+impl Desk {
+    /// `short` leaves a newer version as its number next to the download sign.
+    fn version_words(&self, short: bool) -> String {
+        match self.updater.newer() {
+            Some(version) if short => version.into(),
+            Some(version) => tf("Version {version} is out", &[("version", version)]),
+            None => CURRENT_VERSION.into(),
+        }
+    }
+
+    pub fn version_chip_width(&self, ctx: &mut Context, short: bool) -> f32 {
+        let icon = if self.updater.newer().is_some() { 22. } else { 0. };
+        (ctx.measure(&self.version_words(short), 13., Weight::Semibold).x + icon + 24.).ceil()
+    }
+
+    /// A newer version opens the sheet that installs it, this one leads to the settings.
+    pub fn version_chip(&mut self, ui: &mut Ui, a: Rect) {
+        // The place was measured for the long words or the short ones.
+        let words = self.version_words(a.width() < self.version_chip_width(ui.ctx, false));
+        let newer = self.updater.newer().is_some();
+        let (r, h) = hit(ui, "version-chip", a, &words);
+        let fill = if newer { accent_color().fade(0.82 + 0.18 * h) } else { text_color().fade(0.08 + 0.07 * h) };
+        ui.painter().fill(a, Corner::Capsule, fill);
+        let color = if newer { always_white(ui.ctx) } else { muted_color().lerp(text_color(), h) };
+        let inner = if newer {
+            ui.painter().icon(vec2(a.left() + 19., a.center().y), 15., Icon::Download, color);
+            Rect { min: vec2(a.left() + 22., a.top()), max: a.max }
+        } else {
+            a
+        };
+        let width = ui.ctx.measure(&words, 13., Weight::Semibold).x;
+        let place = Rect::from_center_size(inner.center(), vec2(width.ceil() + 1., a.height()));
+        let layout = ui.layout_text(&words, &TextStyle::new(13.).weight(Weight::Semibold));
+        ui.painter().text(vec2(place.left(), a.center().y - layout.size.y * 0.5), &layout, color);
+        ui.focus_ring(r.id, a, Corner::Capsule);
+        if r.hovered && !BUILD_NUMBER.is_empty() {
+            tooltip(ui.ctx, r.id, a, &tf("build {number}", &[("number", BUILD_NUMBER)]))
+        }
+        if r.clicked() {
+            let now = ui.ctx.time;
+            if newer { self.updater.reopen(now) } else { self.visit(Route::Settings) }
+        }
     }
 }
 
@@ -1573,7 +1666,7 @@ mod tests {
         assert!(!pending_news(&dir, CURRENT_VERSION));
         fs::remove_dir_all(dir).unwrap();
         assert!(include_str!("../../../RELEASE_NOTES.md")
-            .starts_with(&format!("# CielMusic {CURRENT_VERSION}")));
+            .starts_with(&format!("# CielMusic {}", env!("CARGO_PKG_VERSION"))));
         assert!((1..=3).contains(&highlights().count()));
     }
 
@@ -1581,6 +1674,7 @@ mod tests {
     fn compares_versions() {
         assert!(version_newer("v0.2.0", "0.1.0"));
         assert!(version_newer("0.2.10", "0.2.9"));
+        assert!(version_newer("v0.2.100", "0.2.99"));
         assert!(!version_newer("v0.2.0", "0.2.0"));
         assert!(!version_newer("0.1.9", "0.2.0"));
         assert_eq!(parse_version("v1.2.3-beta").0, (1, 2, 3));
