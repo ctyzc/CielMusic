@@ -132,12 +132,18 @@ fn link_target(path: &Path) -> Result<PathBuf> {
 pub fn show_icon(exe: &Path, own: &Path, file: Option<&Path>) -> Result<()> {
     let _apt = apartment()?;
     let pinned = folder(&FOLDERID_RoamingAppData).map(|p| p.join(r"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"));
+    let mut changed = false;
     for dir in [folder(&FOLDERID_Programs), folder(&FOLDERID_Desktop), pinned].into_iter().flatten() {
         for link in fs::read_dir(dir).into_iter().flatten().flatten().map(|f| f.path()) {
             if link.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk")) {
-                let _ = dress(&link, exe, own, file);
+                changed |= dress(&link, exe, own, file).unwrap_or(false);
             }
         }
+    }
+    if changed {
+        // The taskbar shows the icon of the shortcut in place of the one of the window, pinned or not, and keeps
+        // the old one after news of the shortcut alone. This has to come right after the shortcuts are saved.
+        unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST | SHCNF_FLUSH, None, None) };
     }
     if installed(exe) {
         let icon = format!("\"{}\",0", file.unwrap_or(exe).display());
