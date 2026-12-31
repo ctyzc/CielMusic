@@ -6,6 +6,8 @@
 | [rust-glass](https://github.com/MasterKPG/rust-glass) | `vendor/rust-glass`, с изменениями из Rustify | MasterKPG, MIT или Apache-2.0, тексты лежат в папке |
 | [symphonia-codec-vorbis](https://github.com/pdeljanov/Symphonia) | `vendor/symphonia-codec-vorbis`, с одним исправлением | Philip Deljanov, MPL-2.0 |
 | [Onest](https://github.com/google/fonts/tree/main/ofl/onest) | `assets/fonts` | The Onest Project Authors, SIL OFL 1.1, текст в `OFL.txt` |
+| [IPADIC](https://deb.debian.org/debian/pool/main/m/mecab-ipadic/) 2.7.0 | `crates/imusic-core/src/readings/data/japanese.bin`, чтения японских слов | Nara Institute of Science and Technology, своя свободная лицензия, [текст](crates/imusic-core/src/readings/data/NOTICE.md) |
+| [Unihan](https://www.unicode.org/) 16.0.0 | `crates/imusic-core/src/readings/data/chinese.bin`, чтения иероглифов | Unicode, Inc., Unicode License V3, [текст](crates/imusic-core/src/readings/data/NOTICE.md) |
 
 Остальные библиотеки подключены через Cargo, их версии записаны в `Cargo.lock`.
 

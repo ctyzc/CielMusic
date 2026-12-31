@@ -10,7 +10,7 @@ use rust_glass::context::HostCommand;
 use std::{path::Path, rc::Rc, time::SystemTime};
 
 /// Where GitHub lets anybody propose a new file.
-const SHARE: &str = "https://github.com/ctyzc/imusic/new/main/themes";
+const SHARE: &str = "https://github.com/ctyzc/CielMusic/new/main/themes";
 /// What people hand to an assistant that makes a theme or a color theme with them, for everyone.
 const GUIDE: &str = include_str!("../../../themes/AGENTS.md");
 /// The same for a change of their own.
