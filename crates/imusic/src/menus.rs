@@ -310,6 +310,8 @@ enum Do {
     Column(bool, usize),
     /// Takes this out of the column on the left or puts it back, and `None` puts everything back.
     Panel(Option<&'static str>),
+    /// Puts its places in their usual order.
+    PanelUnsort,
     /// Show only the songs that are liked, or all of them again.
     Loved(bool),
     SongOptions,
@@ -1022,6 +1024,10 @@ impl Desk {
                 if !self.extra.panel_hidden.is_empty() {
                     list.push(Entry::new(Icon::Eye, tr("Show all"), Do::Panel(None)).divider())
                 }
+                if !places.is_empty() && !self.extra.panel_order.is_empty() {
+                    let entry = Entry::new(Icon::Undo, tr("Usual order"), Do::PanelUnsort);
+                    list.push(if self.extra.panel_hidden.is_empty() { entry.divider() } else { entry })
+                }
             }
             Columns { album, last } => {
                 let names = if *album { ["Artist", "Plays"] } else { ["Album", "Date added"] };
@@ -1653,6 +1659,10 @@ impl Desk {
             self.panel_flip(name);
             self.v.menu = Some(m);
             ctx.request_repaint()
+        } else if let Some(Do::PanelUnsort) = selected {
+            self.panel_unsort();
+            self.v.menu = Some(m);
+            ctx.request_repaint()
         } else if let Some(d) = selected {
             let seen = m.clone();
             ctx.set_focus(None);
@@ -1665,7 +1675,7 @@ impl Desk {
                 Do::Play(r) => self.play_route(ctx, r),
                 Do::Next(menu) => self.popup_from(ctx, menu, self.v.menu_anchor),
                 Do::Order(what, pick) => self.set_order(&what, pick),
-                Do::Column(..) | Do::Panel(_) => (),
+                Do::Column(..) | Do::Panel(_) | Do::PanelUnsort => (),
                 Do::Loved(on) => {
                     self.v.studio.loved = on;
                     if on {

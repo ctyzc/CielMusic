@@ -259,7 +259,7 @@ impl Desk {
             self.fold_library(next)
         }
         // The Studio version has menus for that in the sidebar itself.
-        if !css::studio() && self.finds(&["Customize panel", "sidebar", "Library", "Search", "Recents", "Local files", "Themes", "Liked Songs", "Playlists", "Albums", "Artists"]) {
+        if !css::studio() && self.finds(&["Customize panel", "sidebar", "order", "Home", "Library", "Search", "Recents", "Local files", "Themes", "Liked Songs", "Playlists", "Albums", "Artists"]) {
             let label = tr("Customize panel");
             let words = tr("Choose");
             let size = ui.ctx.measure(words, 14., Weight::Semibold).x + 51.;
@@ -267,7 +267,7 @@ impl Desk {
             if pill(ui, "customize-panel", b, words, Some(Icon::Sliders), false) {
                 self.popup(ui.ctx, menus::Menu::SidePanel)
             }
-            self.say(ui, tr("What the panel on the left shows, open and folded. A right click on the panel opens the same list."))
+            self.say(ui, tr("What the panel on the left shows, open and folded. A right click on the panel opens the same list. Drag the buttons there to change their order."))
         }
         let labels = ArtworkQuality::ALL.map(|q| tr(q.label()));
         if let Some(b) = self.setting_of(ui, tr("Artwork quality"), &labels) {
