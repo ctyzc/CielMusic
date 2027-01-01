@@ -1667,7 +1667,9 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
         assert!(include_str!("../../../RELEASE_NOTES.md")
             .starts_with(&format!("# CielMusic {}", env!("CARGO_PKG_VERSION"))));
-        assert!((1..=3).contains(&highlights().count()));
+        // The window shows three at most, and none may be cut off.
+        let written = include_str!("../../../RELEASE_NOTES.md").lines().filter(|line| line.starts_with("- ")).count();
+        assert!((1..=3).contains(&written) && highlights().count() >= 1);
     }
 
     #[test]

@@ -116,7 +116,7 @@ struct CielMusic {
     /// Saved interface settings used before the account session is ready.
     stored_zoom: i8,
     stored_reduce: bool,
-    stored_skin: Option<Skin>,
+    stored_skin: Skin,
     mini: mini::MiniWindow,
 }
 /// The smallest window the layout is made for, in points.
@@ -386,12 +386,12 @@ impl CielMusic {
     }
 }
 impl CielMusic {
-    /// The chosen version of the interface. `None` before the first choice.
-    fn skin(&self) -> Option<Skin> {
-        self.desk.as_ref().map_or(self.stored_skin, |d| d.extra.skin)
+    /// The chosen version of the interface.
+    fn skin(&self) -> Skin {
+        self.desk.as_ref().map_or(self.stored_skin, |d| d.extra.skin.unwrap_or_default())
     }
     fn apply_skin(&self, ctx: &mut Context) {
-        let skin = self.skin().unwrap_or_default();
+        let skin = self.skin();
         css::set_skin(skin);
         fonts(ctx, skin);
         Look::of(skin).apply(ctx)
@@ -409,9 +409,9 @@ impl App for CielMusic {
         }
         // Spotify's 100 % is about a step smaller than the glass layout's usual size.
         let usual = match self.skin() {
-            Some(Skin::Classic) => USUAL * 0.9,
+            Skin::Classic => USUAL * 0.9,
             // As large as everything else on a Mac.
-            Some(Skin::Studio) => 1.,
+            Skin::Studio => 1.,
             _ => USUAL,
         };
         usual
@@ -443,7 +443,7 @@ impl App for CielMusic {
         }
         match self.desk.as_ref() {
             Some(d) if css::studio() => (studio::SIDE, !d.v.studio.bright),
-            None if self.stored_skin == Some(Skin::Studio) => (studio::SIDE, true),
+            None if self.stored_skin == Skin::Studio => (studio::SIDE, true),
             _ => (0.0, true),
         }
     }
@@ -575,19 +575,7 @@ impl App for CielMusic {
             }
         }
         let mut drew_mini = false;
-        if self.skin().is_none() {
-            if let Some(d) = self.desk.as_mut() {
-                d.tick(ctx)
-            }
-            background(ctx, self.glow.unwrap(), 0x8056fa);
-            if let Some(skin) = skin::choose(ctx) {
-                self.stored_skin = Some(skin);
-                match self.desk.as_mut() {
-                    Some(d) => d.set_skin(ctx, skin),
-                    None => skin::store(skin),
-                }
-            }
-        } else if let Some(d) = self.desk.as_mut() {
+        if let Some(d) = self.desk.as_mut() {
             d.tick(ctx);
             if self.mini.active() && !d.can_mini_player() {
                 if let Some(w) = self.window.as_deref() { self.mini.exit(w); }
@@ -649,7 +637,7 @@ impl App for CielMusic {
                     d.v.mini_lyrics.clear();
                     self.stored_zoom = d.extra.zoom;
                     self.stored_reduce = d.extra.reduce;
-                    self.stored_skin = d.extra.skin;
+                    self.stored_skin = d.extra.skin.unwrap_or_default();
                     d.extra.local_recent.clear();
                     d.extra.hidden_recent.clear();
                     d.shutdown(ctx);
@@ -666,7 +654,7 @@ impl App for CielMusic {
             if let Some(d) = self.desk.as_mut().filter(|d| d.v.reconnect) {
                 self.stored_zoom = d.extra.zoom;
                 self.stored_reduce = d.extra.reduce;
-                self.stored_skin = d.extra.skin;
+                self.stored_skin = d.extra.skin.unwrap_or_default();
                 d.shutdown(ctx);
                 self.desk = None;
                 self.connect();
@@ -800,7 +788,7 @@ fn run_app() -> Result<(), String> {
         display: None,
         stored_zoom: stored.as_ref().map_or(0, |e| e.zoom),
         stored_reduce: stored.as_ref().is_some_and(|e| e.reduce),
-        stored_skin: stored.as_ref().and_then(|e| e.skin).or(user_data::OWN_NAME.map(|_| Skin::Studio)),
+        stored_skin: stored.as_ref().and_then(|e| e.skin).or(user_data::OWN_NAME.map(|_| Skin::Studio)).unwrap_or_default(),
         mini: mini::MiniWindow::default(),
     };
     let result = run(

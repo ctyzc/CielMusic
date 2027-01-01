@@ -26,8 +26,8 @@ const SHAPE: f32 = 0.625;
 
 /// The themes. Their files only say who made them, and in numbers what [`Look::usual`] is.
 const OFFICIAL: [(&str, Skin, &str); 3] = [
-    ("classic", Skin::Classic, include_str!("../../../themes/classic.css")),
     ("liquid-glass", Skin::Glass, include_str!("../../../themes/liquid-glass.css")),
+    ("classic", Skin::Classic, include_str!("../../../themes/classic.css")),
     ("studio", Skin::Studio, include_str!("../../../themes/studio.css")),
 ];
 /// The color themes of the `themes` folder.
@@ -50,7 +50,7 @@ macro_rules! pictures {
     ($theme:literal: $($n:literal)*) => { &[$(include_bytes!(concat!("../../../assets/themes/", $theme, "/", $n, ".jpg"))),*] };
 }
 /// In the order of [`OFFICIAL`].
-const PICTURES: [&[&[u8]]; 3] = [pictures!("classic": 1 2 3 4 5 6), pictures!("liquid-glass": 1 2 3 4 5 6), pictures!("studio": 1 2 3 4 5 6 7)];
+const PICTURES: [&[&[u8]]; 3] = [pictures!("liquid-glass": 1 2 3 4 5 6), pictures!("classic": 1 2 3 4 5 6), pictures!("studio": 1 2 3 4 5 6 7)];
 const BUNDLED: &str = "bundled:";
 /// A picture that comes with the app, by its address.
 pub fn bundled(url: &str) -> Option<Vec<u8>> {
@@ -419,6 +419,12 @@ impl Themes {
             old: here && shared.is_some_and(|s| s.fits() && updater::version_newer(&s.version, &theme.version)),
             ahead: !here && !theme.fits(),
         }
+    }
+    /// Who made a theme, where that is shown: not for those that come with the app, also not for the
+    /// copy of one in the folder.
+    fn signature<'a>(&self, theme: &'a Theme) -> Option<&'a str> {
+        let bundled = is_official(&theme.id) || self.shared(&theme.id).is_some_and(|t| t.author == theme.author);
+        (!bundled && !theme.is_unsigned()).then_some(theme.author.as_str())
     }
     fn facts(&self, theme: &Theme) -> Facts {
         self.shared(&theme.id).map_or_else(|| theme.facts.clone(), |t| t.facts.clone())
@@ -999,7 +1005,7 @@ impl Desk {
         } else if theme.is_unsigned() {
             tr("Your own theme").to_owned()
         } else {
-            theme.author.clone()
+            self.themes.signature(theme).unwrap_or_default().to_owned()
         };
         let room = a.width() - 26. - 20. * on;
         let size = snug(ui, theme.title(), TextStyle::new(14.5).weight(Weight::Semibold), room).size;
@@ -1038,11 +1044,12 @@ impl Desk {
             text(ui, a, &s, size, Weight::Regular, MUTED);
             return ui.ctx.measure(&s, size, Weight::Regular).x.min(a.width());
         }
+        let Some(author) = self.themes.signature(theme) else { return 0. };
         let by = tr("By|theme");
         let x = ui.ctx.measure(by, size, Weight::Regular).x + 6.;
         text(ui, sub(a, 0., 0., x, a.height()), by, size, Weight::Regular, MUTED);
-        text(ui, sub(a, x, 0., a.width() - x, a.height()), &theme.author, size, Weight::Medium, muted_color().lerp(text_color(), 0.5));
-        (x + ui.ctx.measure(&theme.author, size, Weight::Medium).x).min(a.width())
+        text(ui, sub(a, x, 0., a.width() - x, a.height()), author, size, Weight::Medium, muted_color().lerp(text_color(), 0.5));
+        (x + ui.ctx.measure(author, size, Weight::Medium).x).min(a.width())
     }
     /// One theme: what it looks like, who made it and when.
     pub fn theme_page(&mut self, ui: &mut Ui, id: &str) {
@@ -1059,13 +1066,17 @@ impl Desk {
         ui.space(4.);
         let a = row(ui, 24.);
         let mut x = self.theme_author(ui, a, &theme, state, 14.);
+        // Nothing stands before the first of these where no author is shown.
+        let after = |x: f32, gap: f32| if x > 0. { x + gap } else { 0. };
         if theme.is_official() {
-            x += 14. + official_mark(ui, a.min + vec2(x + 14., 0.), false)
+            x = after(x, 14.);
+            x += official_mark(ui, a.min + vec2(x, 0.), false)
         }
         if state.on {
             let c = accent_color();
-            ui.painter().icon(vec2(a.left() + x + 24., a.center().y), 15., Icon::Check, c);
-            text(ui, sub(a, x + 36., 0., a.width() - x - 36., 24.), tr("In use"), 14., Weight::Semibold, c)
+            let x = after(x, 16.);
+            ui.painter().icon(vec2(a.left() + x + 8., a.center().y), 15., Icon::Check, c);
+            text(ui, sub(a, x + 20., 0., a.width() - x - 20., 24.), tr("In use"), 14., Weight::Semibold, c)
         }
         if !theme.about.is_empty() {
             ui.space(12.);
@@ -1180,8 +1191,8 @@ impl Desk {
     /// Who made the theme, and its version.
     fn theme_maker(&mut self, ui: &mut Ui, theme: &Theme) {
         let mut lines: Vec<(&str, String)> = Vec::new();
-        if !theme.is_unsigned() {
-            lines.push((tr("Author"), theme.author.clone()))
+        if let Some(author) = self.themes.signature(theme) {
+            lines.push((tr("Author"), author.to_owned()))
         }
         lines.push((tr("Version|theme"), theme.version.clone()));
         lines.retain(|(_, s)| !s.is_empty());
@@ -1364,7 +1375,11 @@ mod tests {
             }
             assert_eq!(Skin::ALL.iter().find(|s| s.0 == skin).unwrap().1, t.name);
         }
-        let all = Themes::default().official;
+        let gallery = Themes::default();
+        let all = &gallery.official;
+        // What comes with the app is not signed, what somebody else made is.
+        assert!(all.iter().chain(&gallery.shared).all(|t| gallery.signature(t).is_none()));
+        assert_eq!(gallery.signature(&Theme::read("mine", "/** @name Mine\n * @author somebody */")), Some("somebody"));
         assert!(all.iter().all(|t| !t.author.is_empty() && !t.about.is_empty()));
         let music = all.iter().find(|t| t.base == Some(Skin::Studio)).unwrap();
         assert!(!music.is_official());

@@ -2,11 +2,11 @@
 
 | | What it is | Who gets it |
 | --- | --- | --- |
-| **A theme** | A whole look, like Classic, Liquid Glass and Studio. Written in Rust, a part of the app | Everyone, with the next version of CielMusic |
+| **A theme** | A whole look, like Spotify, Classic and Studio. Written in Rust, a part of the app | Everyone, with the next version of CielMusic |
 | **A color theme** | One CSS file in this folder that only names colors. It changes the colors of the theme it is used with; every theme keeps the one chosen for it. | Everyone, with the next version of CielMusic |
 | **A change for yourself** | The settings of the theme in use, and Custom CSS over every theme | Only you |
 
-CSS does not make a theme. A file that gives Liquid Glass other corners and colors stays with you, and a pull
+CSS does not make a theme. A file that gives Classic other corners and colors stays with you, and a pull
 request with one is not merged. Its colors alone can become a color theme.
 
 ## Suggest a theme
@@ -31,7 +31,7 @@ links only needs its address.
 1. Press **New color theme** on the Themes page. It begins with the colors you have now, and you change them on
    its page. **Open file** there shows its file, which can do more: [AGENTS.md](AGENTS.md#all-colors) lists all
    colors.
-2. Put your user name on GitHub after `@author` in the file. It is shown under the color theme.
+2. Put your user name on GitHub after `@author` in the file. It stays in the file; the app does not show it for the themes that come with it.
 3. Press **Suggest for everyone** on its page. GitHub opens with the file filled in, and it is on your
    clipboard too, in case the page comes up empty. Press **Commit changes**, and GitHub guides you to a pull
    request. You can also add `themes/<name>.css` in a pull request yourself, with the title

@@ -613,28 +613,11 @@ async fn audit_of_small_windows() {
             i18n::set(i18n::Language::English);
         }
     }
-    let out = PathBuf::from(std::env::var("LAB_OUT").unwrap_or("target/ui-lab/shots".into()));
-    for (size, tag) in [(SMALL, "small"), (NORMAL, "normal")] {
-        let (mut host, mut usual) = (Headless::new(size.0, size.1, 1.).expect("a GPU"), HashSet::new());
-        host.ctx.theme.dark = true;
-        load_fonts(&mut host.ctx);
-        fonts(&mut host.ctx, Skin::Glass);
-        host.ctx.set_accessibility(true);
-        for (language, words) in &words {
-            i18n::set(*language);
-            host.settle(&mut Choice(None), 0.6);
-            note(&format!("choice {tag}"), *language, faults(&host.ctx, words, &[]), &mut usual);
-            if matches!(language, i18n::Language::Russian) {
-                let image = image::RgbaImage::from_raw(size.0, size.1, host.pixels()).expect("a full frame");
-                image.save(out.join(format!("au-choice-{tag}-{language:?}.png"))).expect("a writable folder");
-            }
-        }
-        i18n::set(i18n::Language::English);
-    }
     css::set_skin(Skin::Glass);
     let mut text = String::new();
     for ((kind, key), (seen, languages)) in &found {
         let _ = writeln!(text, "{kind}  [{key}]  {seen:?}\n    {}", languages.iter().cloned().collect::<Vec<_>>().join(", "));
     }
+    let out = PathBuf::from(std::env::var("LAB_OUT").unwrap_or("target/ui-lab/shots".into()));
     std::fs::write(out.join("audit-small.txt"), text).expect("a writable folder");
 }

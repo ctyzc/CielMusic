@@ -655,15 +655,6 @@ async fn a_mix_plays_through() {
     w.desk().player.set_repeat(RepeatMode::Off);
     w.desk().toggle_mix(uri);
 }
-/// The choice of the first start, on its own.
-struct Choice(Option<Skin>);
-impl App for Choice {
-    fn update(&mut self, ctx: &mut Context, _: &FrameInfo) {
-        let all = ctx.screen;
-        ctx.background().fill(all, 0., Color::hex(0x15131f));
-        self.0 = self.0.or(skin::choose(ctx));
-    }
-}
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
 async fn studio_version_at_every_size() {
@@ -3313,29 +3304,6 @@ async fn the_page_keeps_its_width_between_two_panels() {
     }
 }
 
-#[test]
-#[ignore = "needs a GPU"]
-fn the_first_start_asks_for_a_version() {
-    for (size, tag) in [(SMALL, "small"), (NORMAL, "normal")] {
-        let mut host = Headless::new(size.0, size.1, 1.).expect("a GPU");
-        host.ctx.theme.dark = true;
-        host.ctx.set_accessibility(true);
-        let mut app = Choice(None);
-        host.settle(&mut app, 0.5);
-        let image = image::RgbaImage::from_raw(size.0, size.1, host.pixels()).expect("a full frame");
-        let out = PathBuf::from(std::env::var("LAB_OUT").unwrap_or("target/ui-lab/shots".into()));
-        image.save(out.join(format!("sp-00-{tag}-choice.png"))).expect("a writable folder");
-        let named = |role, start: &str| host.ctx.access_nodes().iter().find(|n| n.role == role && n.label.starts_with(start)).map(|n| n.rect);
-        assert!(named(Role::Heading, "How should").is_some() && named(Role::Label, "You can switch").is_some());
-        let card = named(Role::Button, "Classic. Looks").expect("a card");
-        assert!(host.ctx.screen.contains(card.min) && host.ctx.screen.contains(card.max), "{tag}: {card:?}");
-        for e in [E::PointerMoved(card.center()), E::PointerDown, E::PointerUp] {
-            host.step(&mut app, 1. / 60., &[e]);
-        }
-        host.step(&mut app, 1. / 60., &[]);
-        assert_eq!(app.0, Some(Skin::Classic));
-    }
-}
 /// In Liquid Glass a cover rises a little below the pointer, and its page opens from there.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs IMUSIC_FIXTURE and a GPU"]
@@ -5207,9 +5175,9 @@ async fn themes_are_a_page() {
     w.wait().await;
     w.save("63-themes-glass");
     let label = |w: &Walk, s: &str| w.host.ctx.access_nodes().iter().any(|n| n.label == s);
-    assert!(w.desk().route == Route::Themes && label(&w, "Liquid Glass") && label(&w, "Classic"));
+    assert!(w.desk().route == Route::Themes && label(&w, "Classic") && label(&w, "Spotify"));
     // The page of a theme has pictures, the author and the days.
-    w.click("Liquid Glass");
+    w.click("Classic");
     w.wait().await;
     assert!(w.desk().route == Route::Theme("liquid-glass".into()) && !label(&w, "Open file") && !label(&w, "Use theme"));
     w.save("63-theme-page");
@@ -5223,7 +5191,7 @@ async fn themes_are_a_page() {
     w.go(Route::Themes).await;
     // The button on the picture wears a theme at once.
     let usual = css::active();
-    let card = w.node("Classic").unwrap().rect;
+    let card = w.node("Spotify").unwrap().rect;
     w.at(card.center());
     w.frames(40);
     w.save("63-themes-over");
@@ -5232,15 +5200,15 @@ async fn themes_are_a_page() {
     w.save("63-themes-over-ru");
     i18n::set(i18n::Language::English);
     w.frames(40);
-    w.click("Use “Classic”");
+    w.click("Use “Spotify”");
     w.wait().await;
     assert!(css::classic() && w.desk().route == Route::Themes);
     w.save("63-themes-classic");
     assert!(!label(&w, "From the theme"), "there is no cover behind the panels");
-    let card = w.node("Liquid Glass").unwrap().rect;
+    let card = w.node("Classic").unwrap().rect;
     w.at(card.center());
     w.frames(40);
-    w.click("Use “Liquid Glass”");
+    w.click("Use “Classic”");
     w.wait().await;
     assert!(!css::classic() && css::active() == usual);
     // A theme without a background of its own shows the usual one instead of the music.
@@ -5307,7 +5275,7 @@ async fn themes_are_a_page() {
     // The shape of the theme in use is changed on the other tab. Its card and its page lead there. There is
     // no other theme because of that.
     w.scroll_up().await;
-    let card = w.node("Liquid Glass").unwrap().rect;
+    let card = w.node("Classic").unwrap().rect;
     w.at(card.center());
     w.frames(40);
     w.save("63-themes-over-worn");
@@ -5317,8 +5285,8 @@ async fn themes_are_a_page() {
     w.save("63-appearance");
     w.click("Themes");
     w.wait().await;
-    assert!(!w.desk().themes.adjusting && label(&w, "Liquid Glass"));
-    w.click("Liquid Glass");
+    assert!(!w.desk().themes.adjusting && label(&w, "Classic"));
+    w.click("Classic");
     w.wait().await;
     w.click("Theme settings");
     w.wait().await;
@@ -6794,7 +6762,7 @@ async fn studio_drawn_in_a_second() {
 async fn what_the_lyrics_cost() {
     let soft = std::env::var_os("RUST_GLASS_SOFTWARE").is_some();
     let mut w = if soft { Walk::scaled((960, 540), 0.53).await } else { Walk::scaled((1920, 1080), 1.).await };
-    for (skin, name) in [(Skin::Classic, "Classic"), (Skin::Glass, "Liquid Glass"), (Skin::Studio, "Studio")] {
+    for (skin, name) in [(Skin::Classic, "Spotify"), (Skin::Glass, "Classic"), (Skin::Studio, "Studio")] {
         w.app.0.set_skin(&mut w.host.ctx, skin);
         w.play("water", 1, 74_000, false).await;
         for (place, wide) in [("panel", false), ("big player", true), ("whole screen", true)] {
@@ -6847,7 +6815,7 @@ async fn what_a_scroll_costs() {
     let soft = std::env::var_os("RUST_GLASS_SOFTWARE").is_some();
     let mut w = if soft { Walk::scaled((960, 520), 0.53).await } else { Walk::scaled((1920, 1040), 1.06).await };
     w.play("water", 1, 74_000, false).await;
-    for (skin, name) in [(Skin::Classic, "Classic"), (Skin::Glass, "Liquid Glass"), (Skin::Studio, "Studio")] {
+    for (skin, name) in [(Skin::Classic, "Spotify"), (Skin::Glass, "Classic"), (Skin::Studio, "Studio")] {
         w.app.0.set_skin(&mut w.host.ctx, skin);
         for (route, page) in [(list("m_road"), "playlist"), (Route::home(), "home"), (Route::item("ym:artist:juno"), "artist")] {
             w.go(route).await;

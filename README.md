@@ -21,7 +21,7 @@
   <a href="#сборка-из-исходников">Сборка</a>
 </p>
 
-<p align="center"><img src="docs/screenshots/glass.jpg" width="860" alt="Тема Liquid Glass"></p>
+<p align="center"><img src="docs/screenshots/glass.jpg" width="860" alt="Тема Classic"></p>
 
 > [!NOTE]
 > CielMusic не связан с Яндексом и не одобрен им. Нужен свой аккаунт Яндекс Музыки, для части треков нужна подписка Плюс.
@@ -31,7 +31,7 @@
 | | |
 | --- | --- |
 | 🌊 **Яндекс Музыка** | «Моя волна», волны по треку, альбому и артисту, поиск, «Мне нравится», плейлисты. Лайки и изменения плейлистов сохраняются в аккаунте |
-| 🎨 **Три темы** | Liquid Glass, Classic и Studio, 12 цветовых схем и свои цвета |
+| 🎨 **Три темы** | Classic, Spotify и Studio, 12 цветовых схем и свои цвета |
 | 🎤 **Тексты песен** | Синхронные из Яндекса, а если их нет, обычные с Genius |
 | 🎚️ **Звук** | Эквалайзер, плавные переходы, темп и тональность, выравнивание громкости, выбор устройства |
 | 🪟 **Windows** | Мини-плеер, значок в трее, медиаклавиши, глобальные горячие клавиши, автозапуск |
@@ -41,9 +41,9 @@
 
 ## Как выглядит
 
-| Classic | Studio |
+| Spotify | Studio |
 | --- | --- |
-| ![Тема Classic](docs/screenshots/classic.jpg) | ![Тема Studio](docs/screenshots/studio.jpg) |
+| ![Тема Spotify](docs/screenshots/classic.jpg) | ![Тема Studio](docs/screenshots/studio.jpg) |
 | **Страница артиста** | **Статистика** |
 | ![Страница артиста](docs/screenshots/artist.jpg) | ![Статистика прослушиваний](docs/screenshots/statistics.jpg) |
 

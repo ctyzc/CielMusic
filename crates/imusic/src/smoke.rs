@@ -22,7 +22,7 @@ fn signed_out_app(host: &mut Headless) -> CielMusic {
         display: None,
         stored_zoom: 0,
         stored_reduce: false,
-        stored_skin: Some(Skin::Glass),
+        stored_skin: Skin::Glass,
         mini: mini::MiniWindow::default(),
     }
 }
