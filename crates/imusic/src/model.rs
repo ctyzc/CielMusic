@@ -362,7 +362,8 @@ pub enum Appearance {
 impl Appearance {
     pub const ALL: [(Self, &'static str); 3] = [(Self::System, "System"), (Self::Light, "Light"), (Self::Dark, "Dark")];
 }
-/// The versions of the interface.
+/// The versions of the interface. The settings keep them by the names here, which are not all shown:
+/// `Glass` is the theme "Classic" and `Classic` is the theme "Spotify".
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Skin {
     #[default]
@@ -371,7 +372,7 @@ pub enum Skin {
     Studio,
 }
 impl Skin {
-    pub const ALL: [(Self, &'static str); 3] = [(Self::Studio, "Studio"), (Self::Classic, "Classic"), (Self::Glass, "Liquid Glass")];
+    pub const ALL: [(Self, &'static str); 3] = [(Self::Glass, "Classic"), (Self::Classic, "Spotify"), (Self::Studio, "Studio")];
 }
 /// How the line that is being sung lights up.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

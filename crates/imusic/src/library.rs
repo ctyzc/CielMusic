@@ -1813,7 +1813,7 @@ impl Desk {
             )
         }
         if !searching { group(ui, tr("Appearance")); }
-        if settings_hit_any(&q, &["Appearance", "Themes", "skin", "Studio", "Classic", "Liquid Glass", "interface", "Colors"]) {
+        if settings_hit_any(&q, &["Appearance", "Themes", "skin", "Studio", "Classic", "Spotify", "Liquid Glass", "interface", "Colors"]) {
             if searching {
                 settings_mark();
             }
@@ -2281,7 +2281,7 @@ impl Desk {
             Collapsing::new(tr("Element colors")).show(ui, |ui| {
                 para(
                     ui,
-                    tr("Pick colors for interface elements. They apply to Classic and Liquid Glass; reset a color to return to the current version's default."),
+                    tr("Pick colors for interface elements. They apply to Classic and Spotify; reset a color to return to the current version's default."),
                 );
                 draw_rows(ui, &mut palette, true, &mut changed);
             });
