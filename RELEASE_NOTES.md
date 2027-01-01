@@ -2,6 +2,4 @@
 
 ## What’s new
 
-- **New theme names:** Liquid Glass is now called Classic, and the former Classic is now called Spotify. The theme you chose stays.
-- **Glass comes first:** It is first among the themes, and a new installation starts with it without asking.
-- **No author names:** The themes that come with the app no longer show who made them.
+- **Quick search:** Ctrl+Shift+Space opens a small search window above any program. Enter plays the song at once, and a wave from it goes on after it. The keys are changed or turned off in Settings.

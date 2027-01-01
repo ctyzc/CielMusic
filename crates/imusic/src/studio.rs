@@ -746,7 +746,7 @@ pub fn explicit(ui: &mut Ui, x: f32, mid: f32) -> f32 {
 
 impl Desk {
     /// Whether what has no color of its own is light.
-    fn light(&mut self, now: f64) -> bool {
+    pub(crate) fn light(&mut self, now: f64) -> bool {
         // Themes with colors are made for a dark window.
         if css::theme_has_bg() {
             return false;

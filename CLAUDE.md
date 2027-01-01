@@ -19,7 +19,7 @@ python scripts/app-icons.py             # иконки
 - `crates/imusic-core`: сервер Яндекса. `client.rs` запросы, `yandex.rs` разбор ответов, `audio.rs` ссылка на поток, `wave.rs` «Моя волна», `actions.rs` лайки и плейлисты, `lyrics.rs` и `genius.rs` тексты, `login.rs` токен, `local_files.rs` файлы с диска.
 - `crates/imusic-audio`: декодер, эквалайзер, переходы, темп, спектр, вывод звука.
 - `crates/imusic-player`: очередь, повтор, предзагрузка, отзывы о прослушивании.
-- `crates/imusic`: окно. `main.rs` запуск и вход, `yandex_login.rs` окно входа (отдельный процесс `--login`), `model.rs` настройки и маршруты, `worker.rs` фоновые запросы, `shell.rs` общая раскладка и Liquid Glass, `classic.rs`, `studio.rs` две другие темы, `pages.rs` и `library.rs` страницы, `lab/` тестовые прогоны.
+- `crates/imusic`: окно. `main.rs` запуск и вход, `yandex_login.rs` окно входа (отдельный процесс `--login`), `model.rs` настройки и маршруты, `worker.rs` фоновые запросы, `shell.rs` общая раскладка и Liquid Glass, `classic.rs`, `studio.rs` две другие темы, `pages.rs` и `library.rs` страницы, `quick.rs` быстрый поиск во втором окне, `lab/` тестовые прогоны.
 - `vendor/rust-glass`: библиотека интерфейса на wgpu.
 
 Интерфейс рисуется заново каждый кадр: функция страницы получает `ui` и сразу возвращает нажатия. Запросы уходят в `Jobs`, ответы приходят событиями.

@@ -41,6 +41,7 @@ mod pages;
 mod picture;
 mod playback;
 mod proxy;
+mod quick;
 mod session;
 #[cfg(windows)]
 mod setup;
@@ -531,6 +532,33 @@ impl App for CielMusic {
         }
     }
 
+    fn popup(&self) -> Option<rust_glass::Popup> {
+        let open = self.desk.as_ref().is_some_and(|d| d.quick.open);
+        open.then(|| rust_glass::Popup { title: tr("Quick search").into(), size: quick::SIZE })
+    }
+    fn popup_setup(&mut self, ctx: &mut Context, fresh: bool) {
+        if fresh {
+            load_fonts(ctx);
+        }
+        ctx.theme.accent = ACCENT;
+        let glow = glow(ctx);
+        if let Some(d) = self.desk.as_mut() {
+            d.quick.set_glow(glow)
+        }
+    }
+    fn popup_update(&mut self, ctx: &mut Context, _: &FrameInfo) {
+        if let Some(d) = self.desk.as_mut() {
+            d.quick_ui(ctx)
+        }
+    }
+    fn popup_window(&mut self, window: &Window) {
+        Desk::quick_window(window)
+    }
+    fn popup_closed(&mut self) {
+        if let Some(d) = self.desk.as_mut() {
+            d.quick.closed()
+        }
+    }
     fn setup(&mut self, ctx: &mut Context) {
         tray::set_waker(ctx.waker());
         ctx.theme.dark = true;
@@ -885,6 +913,7 @@ struct Desk {
     dislikes: HashSet<String>,
     pending: Option<changes::Undo>,
     art: Art,
+    quick: quick::Quick,
     mixer: mixer::Mixer,
     themes: themes::Themes,
     picture: picture::Picture,

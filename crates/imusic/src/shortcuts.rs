@@ -40,9 +40,11 @@ pub enum Action {
     GlobalLike,
     GlobalDislike,
     GlobalMini,
+    /// Opens quick search above all windows. It has a switch of its own.
+    GlobalSearch,
 }
 /// Every action with its name and its usual keys.
-const ACTIONS: [(Action, &str, &str); 31] = [
+const ACTIONS: [(Action, &str, &str); 32] = [
     (Action::Play, "Play or pause", "Space"),
     (Action::Previous, "Previous track", "Ctrl+Left"),
     (Action::Next, "Next track", "Ctrl+Right"),
@@ -74,6 +76,7 @@ const ACTIONS: [(Action, &str, &str); 31] = [
     (Action::GlobalLike, "Like", "Ctrl+Alt+Shift+L"),
     (Action::GlobalDislike, "Dislike", "Ctrl+Alt+Shift+D"),
     (Action::GlobalMini, "Mini player", "Ctrl+Alt+Shift+M"),
+    (Action::GlobalSearch, "Quick search", "Ctrl+Shift+Space"),
 ];
 impl Action {
     /// Those for the window, or those for other windows.
@@ -354,6 +357,7 @@ impl Desk {
                 self.full_screen()
             }
             Action::MiniPlayer | Action::GlobalMini => self.v.mini_requested |= self.can_mini_player(),
+            Action::GlobalSearch => self.quick_toggle(),
             Action::Larger => self.rescale(ctx, 1),
             Action::Smaller => self.rescale(ctx, -1),
             Action::UsualSize => self.rescale(ctx, 0),
@@ -363,7 +367,11 @@ impl Desk {
     pub fn pump_hotkeys(&mut self, ctx: &mut Context) {
         // While the listener presses new keys, the old ones have to come here like any other.
         let paused = self.v.recording.is_some() && !hotkeys::kept_by_desktop();
-        let wanted = (self.extra.hotkeys && !paused).then(|| self.extra.shortcuts.global());
+        // A desktop that keeps the keys asks the listener for them, so nothing is asked for unwanted.
+        let quick = !self.extra.no_quick_search && (self.extra.hotkeys || !hotkeys::kept_by_desktop());
+        let mut keys = self.extra.shortcuts.global();
+        keys.retain(|(a, _)| if *a == Action::GlobalSearch { quick } else { self.extra.hotkeys });
+        let wanted = (!keys.is_empty() && !paused).then_some(keys);
         if self.v.hotkeys_for != wanted {
             // The old ones are free before the new ones are asked for.
             self.hotkeys = None;
@@ -415,6 +423,7 @@ impl Desk {
     /// The part of the settings with all shortcuts, or what a search for `q` finds of it.
     pub fn shortcut_settings(&mut self, ui: &mut Ui, q: &str) {
         let mut lines = false;
+        self.quick_search_settings(ui, q);
         for global in [false, true] {
             if global {
                 if self.setting_switch(ui, tr(OTHER_WINDOWS), self.extra.hotkeys) {
@@ -428,7 +437,7 @@ impl Desk {
             let group = if global { OTHER_WINDOWS } else { "Keyboard shortcuts" };
             let keys = &self.extra.shortcuts;
             let label = |a| self.desktop_caps(a).map_or_else(|| keys.label(a), |caps| caps.join("+"));
-            let actions: Vec<_> = Action::all(global).filter(|a| settings_hit_any(q, &[a.label(), &label(*a), "Keyboard", group])).collect();
+            let actions: Vec<_> = Action::all(global).filter(|a| *a != Action::GlobalSearch && settings_hit_any(q, &[a.label(), &label(*a), "Keyboard", group])).collect();
             if actions.is_empty() {
                 continue;
             }
@@ -449,6 +458,34 @@ impl Desk {
             let id = ui.make_id(("shortcuts", global));
             ui.scope_id(id, |ui| self.shortcut_lines(ui, &actions, global));
         }
+    }
+    /// The switch of quick search, and its keys.
+    fn quick_search_settings(&mut self, ui: &mut Ui, q: &str) {
+        const SWITCH: &str = "Quick search from any window";
+        let keys = self.extra.shortcuts.label(Action::GlobalSearch);
+        if !settings_hit_any(q, &[SWITCH, "Quick search", &keys, "Keyboard"]) {
+            return;
+        }
+        if !q.is_empty() {
+            settings_mark();
+        }
+        let on = !self.extra.no_quick_search;
+        if self.setting_switch(ui, tr(SWITCH), on) {
+            self.extra.no_quick_search ^= true;
+            self.save()
+        }
+        if !on {
+            return;
+        }
+        para(ui, tr("A song chosen there plays at once, and a wave from it goes on after it."));
+        if let Some(Status::Ready { taken }) = self.hotkeys.as_ref().map(Hotkeys::status) {
+            if taken.contains(&Action::GlobalSearch) {
+                para(ui, &tf("Used by another program: {keys}", &[("keys", &keys)]))
+            }
+        }
+        let id = ui.make_id("quick-search-keys");
+        ui.scope_id(id, |ui| self.shortcut_lines(ui, &[Action::GlobalSearch], true));
+        ui.space(8.)
     }
     /// Says what the system made of the keys for other windows, and whether there are any to show.
     fn hotkey_status(&self, ui: &mut Ui) -> bool {
@@ -562,7 +599,7 @@ mod tests {
     #[test]
     fn keys_for_other_windows_have_one_action_too() {
         let mut keys = Shortcuts::default();
-        assert_eq!(keys.global().len(), 8);
+        assert_eq!(keys.global().len(), 9);
         let s = Shortcut::parse("F11").unwrap();
         assert_eq!(keys.give(Action::GlobalMute, s), Some(Action::FullScreen), "they would not reach the window any more");
         assert_eq!((keys.action(s), keys.owner(s, true)), (None, Some(Action::GlobalMute)));
@@ -572,7 +609,7 @@ mod tests {
         let s = Shortcut::parse("Ctrl+Right").unwrap();
         assert_eq!(keys.give(Action::GlobalMute, s), Some(Action::Next));
         assert_eq!(keys.give(Action::GlobalPlay, s), Some(Action::GlobalMute));
-        assert!(keys.global().contains(&(Action::GlobalPlay, s)) && keys.global().len() == 8);
+        assert!(keys.global().contains(&(Action::GlobalPlay, s)) && keys.global().len() == 9);
         let first = Action::GlobalPlay.usual().unwrap();
         assert!(keys.action(first).is_none());
         assert!(keys.changed(true) && keys.changed(false));
