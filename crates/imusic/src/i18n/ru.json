@@ -1052,5 +1052,15 @@
   "Choose": "Выбрать",
   "Customize panel": "Настроить панель",
   "What the panel on the left shows, open and folded. A right click on the panel opens the same list. Drag the buttons there to change their order.": "Что показывает панель слева, раскрытая и сложенная. Правая кнопка мыши на самой панели открывает тот же список. Порядок кнопок меняется перетаскиванием.",
-  "Usual order": "Обычный порядок"
+  "Usual order": "Обычный порядок",
+  "Quick search": "Быстрый поиск",
+  "Quick search from any window": "Быстрый поиск из любого окна",
+  "A song chosen there plays at once, and a wave from it goes on after it.": "Выбранный трек включается сразу, а после него идёт волна по нему.",
+  "Wave from “{title}”": "Волна по треку «{title}»",
+  "What to play?": "Что включить?",
+  "Nothing found": "Ничего не найдено",
+  "Searching…": "Ищем…",
+  "Type the name of a song or an artist": "Введите название трека или артиста",
+  "Playing. A wave from this song goes on after it.": "Играет. Дальше пойдёт волна по этому треку.",
+  "Enter plays the song and then a wave from it   ·   ↑ ↓ to choose   ·   Esc to close": "Enter: трек и волна по нему   ·   ↑ ↓ выбор   ·   Esc: закрыть"
 }

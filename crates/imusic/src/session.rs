@@ -296,6 +296,7 @@ impl Desk {
             dislikes: HashSet::new(),
             pending: None,
             art: Art::default(),
+            quick: Default::default(),
             mixer: Default::default(),
             themes: Default::default(),
             picture: Default::default(),

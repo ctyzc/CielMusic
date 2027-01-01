@@ -55,6 +55,51 @@ pub fn show_minimized(w: &Window) {
     w.set_minimized(true);
 }
 
+/// The window that has the keyboard, which only Windows tells.
+pub fn foreground() -> isize {
+    #[cfg(windows)]
+    return unsafe { GetForegroundWindow().0 as isize };
+    #[cfg(not(windows))]
+    0
+}
+
+/// Gives the keyboard back to it.
+pub fn set_foreground(_window: isize) {
+    #[cfg(windows)]
+    if _window != 0 {
+        unsafe {
+            let _ = SetForegroundWindow(HWND(_window as _));
+        }
+    }
+}
+
+/// Rounds the corners of a window without a frame, and puts it on the monitor with the pointer.
+pub fn popup_frame(_w: &Window) {
+    #[cfg(windows)]
+    if let Ok(RawWindowHandle::Win32(raw)) = _w.window_handle().map(|h| h.as_raw()) {
+        use rust_glass::winit::dpi::{PhysicalPosition, PhysicalSize};
+        use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+        let corner: i32 = 2; // DWMWCP_ROUND
+        unsafe {
+            let _ = DwmSetWindowAttribute(raw.hwnd.get(), 33, (&corner as *const i32).cast(), size_of::<i32>() as u32);
+        }
+        let mut pointer = POINT::default();
+        let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        let found = unsafe { GetCursorPos(&mut pointer).is_ok() && GetMonitorInfoW(MonitorFromPoint(pointer, MONITOR_DEFAULTTONEAREST), &mut info).as_bool() };
+        if found {
+            let area = info.rcWork;
+            let place = |size: PhysicalSize<u32>| {
+                let x = area.left + ((area.right - area.left) - size.width as i32).max(0) / 2;
+                let y = area.top + ((area.bottom - area.top) - size.height as i32).max(0) / 4;
+                _w.set_outer_position(PhysicalPosition::new(x, y))
+            };
+            // A monitor with another scale gives the window another size once it is there.
+            place(_w.outer_size());
+            place(_w.outer_size());
+        }
+    }
+}
+
 /// Zoom of the interface in percent. On Windows the title strip grows with it, and the hit test
 /// below learns it from here. On macOS the title bar does not.
 static ZOOM: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(100);

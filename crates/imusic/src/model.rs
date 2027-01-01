@@ -681,6 +681,8 @@ pub struct Extras {
     /// Shortcuts that work in other windows too.
     #[serde(default)]
     pub hotkeys: bool,
+    /// Keeps the shortcut of quick search from being taken.
+    pub no_quick_search: bool,
     /// The shuffle button only shuffles.
     pub no_smart_shuffle: bool,
     pub custom_css: bool,

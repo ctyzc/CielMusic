@@ -52,6 +52,12 @@ async fn portion(api: &ApiClient, station: &str, after: Option<&str>) -> Result<
     Ok(tracks)
 }
 
+/// Сообщает, что волна пошла: нужно, когда её играют без [`page`].
+pub async fn started(api: &ApiClient, uri: &str) -> Result<(), ApiError> {
+    let name = station(uri).ok_or_else(|| ApiError::other(404, "bad address"))?;
+    feedback(api, &name, "radioStarted", None, 0.).await
+}
+
 /// Волна в виде списка: её начало. Дальше треки подбрасывает [`load_more`].
 pub async fn page(api: &ApiClient, uri: &str) -> Result<PlaylistPage, ApiError> {
     let name = station(uri).ok_or_else(|| ApiError::other(404, "bad address"))?;

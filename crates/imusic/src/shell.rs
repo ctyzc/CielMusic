@@ -203,7 +203,7 @@ impl Desk {
         show_news
     }
     /// Blurred artwork behind everything.
-    fn backdrop(&mut self, ctx: &mut Context, g: ImageId) {
+    pub(crate) fn backdrop(&mut self, ctx: &mut Context, g: ImageId) {
         // While a page loads there is no telling what it looks like, so all stays as it was.
         if self.pages.contains_key(&self.route) && self.v.wall_route.as_ref() != Some(&self.route) {
             self.v.wall_route = Some(self.route.clone())

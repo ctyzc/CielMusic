@@ -149,6 +149,19 @@ pub trait App {
     fn close_requested(&mut self, _ctx: &mut Context) -> bool {
         true
     }
+    /// While this is `Some`, a second window without a frame is open above all others, for example
+    /// a quick search. It has a [`Context`] of its own, which is drawn by [`Self::popup_update`].
+    /// Ask for a frame of the main window after it changes, for example with its [`Waker`].
+    fn popup(&self) -> Option<Popup> { None }
+    /// The second window is about to show its first frame. Images of an earlier one are gone, so
+    /// add them here. `fresh` is true the first time, when the context has no fonts yet.
+    fn popup_setup(&mut self, _ctx: &mut Context, _fresh: bool) {}
+    /// [`Self::update`] for the second window.
+    fn popup_update(&mut self, _ctx: &mut Context, _info: &FrameInfo) {}
+    /// The second window is there and still hidden: the place for native calls.
+    fn popup_window(&mut self, _window: &winit::window::Window) {}
+    /// The second window is gone, with every image that was added to its context.
+    fn popup_closed(&mut self) {}
     /// Called once with the window, after it is created and before it is
     /// shown. It gives the platform handle for calls rust-glass does not make
     /// itself, through `winit::raw_window_handle::HasWindowHandle`.
@@ -165,6 +178,15 @@ pub struct WindowIcon {
     pub height: u32,
     /// The pixels, row by row.
     pub rgba: Vec<u8>,
+}
+
+/// The second window of [`App::popup`].
+#[derive(Clone, Debug)]
+pub struct Popup {
+    /// Title, which is only seen by screen readers and lists of windows.
+    pub title: String,
+    /// Size in points, before the zoom of the app.
+    pub size: (f32, f32),
 }
 
 /// Settings of the window opened by [`run`].
@@ -248,6 +270,20 @@ impl Trace {
     }
 }
 
+fn cursor_icon(cursor: Cursor) -> CursorIcon {
+    match cursor {
+        Cursor::Default => CursorIcon::Default,
+        Cursor::Pointer => CursorIcon::Pointer,
+        Cursor::Text => CursorIcon::Text,
+        Cursor::Grab => CursorIcon::Default,
+        Cursor::ResizeHorizontal => CursorIcon::EwResize,
+        Cursor::ResizeVertical => CursorIcon::NsResize,
+        Cursor::ResizeNwSe => CursorIcon::NwseResize,
+        Cursor::ResizeNeSw => CursorIcon::NeswResize,
+        Cursor::NotAllowed => CursorIcon::NotAllowed,
+    }
+}
+
 /// Runs one frame of UI code, again when sizes were guessed.
 pub(crate) fn run_ui(
     ctx: &mut Context,
@@ -302,6 +338,25 @@ struct Graphics {
     corner: f32,
     #[cfg(target_os = "macos")]
     split: Option<macos_split::SplitViews>,
+}
+
+/// The second window while it is open.
+struct PopupLive {
+    window: Arc<Window>,
+    /// Where it was put while hidden.
+    at: Option<PhysicalPosition<i32>>,
+    surface: wgpu::Surface<'static>,
+    config: wgpu::SurfaceConfiguration,
+    renderer: Option<Renderer>,
+    raster: Option<crate::raster::Raster>,
+    corner: f32,
+    cursor: Cursor,
+    events: Vec<Event>,
+    redraw: bool,
+    last: Instant,
+    wake_at: Option<Instant>,
+    info: FrameInfo,
+    shown: bool,
 }
 
 /// What outlives a destroyed window, so that images and glyphs are still there in the next one.
@@ -481,6 +536,11 @@ struct Host<A: App> {
     peaks: Peaks,
     trace: Option<Trace>,
     window_dark: Option<bool>,
+    popup: Option<PopupLive>,
+    /// Kept between openings, as loading fonts takes a while.
+    popup_ctx: Option<Context>,
+    /// Set when the second window could not be made, until the app stops asking for it.
+    popup_failed: bool,
 }
 
 /// Opens a window and runs `app` until the window closes.
@@ -517,6 +577,9 @@ pub fn run(options: Options, app: impl App + 'static) -> Result<(), String> {
         peaks: Peaks::default(),
         trace: Trace::open(),
         window_dark: None,
+        popup: None,
+        popup_ctx: None,
+        popup_failed: false,
     };
     let ran = el.run_app(&mut host).map_err(|e| e.to_string());
     host.app.closed();
@@ -692,6 +755,10 @@ impl<A: App> Host<A> {
     /// Replaces a graphics device that is gone, for example after a driver update, and all that was
     /// made with it. A driver that restarts takes a moment, so this tries for some seconds.
     fn restore(&mut self) -> bool {
+        // It uses the device that goes, and opens again with the new one.
+        if self.popup.take().is_some() {
+            self.app.popup_closed();
+        }
         let Some(live) = self.live.take() else { return false };
         let Live { window, access, gpu, surface, renderer, cursor, ime, #[cfg(target_os = "macos")] split, .. } = live;
         // The window takes a new surface only when the old one is gone.
@@ -1142,23 +1209,285 @@ impl<A: App> Host<A> {
 
         if live.cursor != self.ctx.cursor {
             live.cursor = self.ctx.cursor;
-            live.window.set_cursor(match live.cursor {
-                Cursor::Default => CursorIcon::Default,
-                Cursor::Pointer => CursorIcon::Pointer,
-                Cursor::Text => CursorIcon::Text,
-                Cursor::Grab => CursorIcon::Default,
-                Cursor::ResizeHorizontal => CursorIcon::EwResize,
-                Cursor::ResizeVertical => CursorIcon::NsResize,
-                Cursor::ResizeNwSe => CursorIcon::NwseResize,
-                Cursor::ResizeNeSw => CursorIcon::NeswResize,
-                Cursor::NotAllowed => CursorIcon::NotAllowed,
-            });
+            live.window.set_cursor(cursor_icon(live.cursor));
         }
         self.was_animating = self.ctx.wants_repaint();
         self.redraw |= self.was_animating;
         self.wake_at =
             self.ctx.repaint_deadline().map(|at| self.start + Duration::from_secs_f64(at.max(0.0)));
         self.sync_window_theme();
+    }
+
+    /// Opens or closes the second window, as the app asks.
+    fn sync_popup(&mut self, el: &ActiveEventLoop) {
+        let Some(spec) = self.app.popup().filter(|_| !el.exiting()) else {
+            self.popup_failed = false;
+            if self.popup.take().is_some() {
+                self.app.popup_closed();
+            }
+            return;
+        };
+        if self.popup.is_some() || self.popup_failed {
+            return;
+        }
+        match self.open_popup(el, &spec) {
+            Ok(popup) => {
+                self.popup = Some(popup);
+                // The first picture is there before the window is.
+                self.popup_frame(el);
+                self.popup_frame(el);
+                if let Some(p) = &mut self.popup {
+                    p.shown = true;
+                    p.window.set_visible(true);
+                    // Some window managers place every window that appears.
+                    if let Some(at) = p.at {
+                        p.window.set_outer_position(at);
+                    }
+                    p.window.focus_window();
+                    p.redraw = true;
+                }
+            }
+            Err(e) => {
+                log::error!("the second window cannot be opened: {e}");
+                self.popup_failed = true;
+                self.app.popup_closed();
+            }
+        }
+    }
+
+    /// The device of the main window, also while that one is destroyed to hide it.
+    fn gpu(&self) -> Option<(&Gpu, wgpu::TextureFormat)> {
+        match (&self.live, &self.parked) {
+            (Some(l), _) => Some((&l.gpu, l.config.format)),
+            (_, Some(p)) => Some((&p.gpu, p.config.format)),
+            _ => None,
+        }
+    }
+
+    fn open_popup(&mut self, el: &ActiveEventLoop, spec: &Popup) -> Result<PopupLive, String> {
+        let zoom = self.app.zoom().max(1.0);
+        let size = LogicalSize::new(spec.size.0 * zoom, spec.size.1 * zoom);
+        let radius = self.app.corner_radius();
+        let attrs = Window::default_attributes()
+            .with_title(&spec.title)
+            .with_decorations(false)
+            .with_resizable(false)
+            .with_transparent(radius > 0.0)
+            .with_window_level(winit::window::WindowLevel::AlwaysOnTop)
+            .with_inner_size(size)
+            .with_visible(false);
+        #[cfg(target_os = "windows")]
+        let attrs = winit::platform::windows::WindowAttributesExtWindows::with_skip_taskbar(attrs, true);
+        #[cfg(target_os = "linux")]
+        let attrs = winit::platform::wayland::WindowAttributesExtWayland::with_name(attrs, &self.options.app_id, &self.options.app_id);
+        let window = Arc::new(el.create_window(attrs).map_err(|e| e.to_string())?);
+        // In the upper half of its monitor, unless the app moves it in `popup_window`.
+        if let Some(m) = window.current_monitor().or_else(|| window.primary_monitor()) {
+            let (area, at, own) = (m.size(), m.position(), window.outer_size());
+            let x = at.x + (area.width.saturating_sub(own.width) / 2) as i32;
+            let y = at.y + (area.height.saturating_sub(own.height) / 4) as i32;
+            window.set_outer_position(PhysicalPosition::new(x, y));
+        }
+        let see_through = self.app.see_through();
+        let software = self.ctx.paint.software;
+        let raster = self.ctx.paint.raster;
+        let (gpu, format) = self.gpu().ok_or("there is no graphics device")?;
+        let surface = gpu.instance.create_surface(window.clone()).map_err(|e| e.to_string())?;
+        let caps = surface.get_capabilities(&gpu.adapter);
+        if !caps.formats.contains(&format) {
+            return Err("the surface has another format than the main one".into());
+        }
+        let inner = window.inner_size();
+        let mut config = surface
+            .get_default_config(&gpu.adapter, inner.width.max(1), inner.height.max(1))
+            .ok_or("the surface is not supported by the adapter")?;
+        config.format = format;
+        config.present_mode =
+            if self.options.vsync { wgpu::PresentMode::AutoVsync } else { wgpu::PresentMode::AutoNoVsync };
+        config.desired_maximum_frame_latency = 1;
+        let corner = round_corners(&window, &caps, &mut config, radius, see_through);
+        if !raster {
+            surface.configure(&gpu.device, &config);
+        }
+        let renderer = (!raster).then(|| Renderer::new(gpu, format, false));
+        let fresh = self.popup_ctx.is_none();
+        let ctx = self.popup_ctx.get_or_insert_with(Context::new);
+        ctx.forget_drawing();
+        ctx.paint.software = software;
+        ctx.paint.raster = raster;
+        let proxy = self.proxy.clone();
+        ctx.set_waker(Waker(Arc::new(move || {
+            let _ = proxy.send_event(HostEvent::Wake);
+        })));
+        self.app.popup_setup(ctx, fresh);
+        self.app.popup_window(&window);
+        let at = window.outer_position().ok();
+        window.set_ime_allowed(true);
+        Ok(PopupLive {
+            at,
+            window,
+            surface,
+            config,
+            renderer,
+            raster: raster.then(crate::raster::Raster::default),
+            corner,
+            cursor: Cursor::Default,
+            events: vec![Event::Focus(true)],
+            redraw: true,
+            last: Instant::now(),
+            wake_at: None,
+            info: FrameInfo::default(),
+            shown: false,
+        })
+    }
+
+    fn popup_ppp(&self) -> Option<f32> {
+        let p = self.popup.as_ref()?;
+        Some(p.window.scale_factor() as f32 * self.app.zoom().max(1.0))
+    }
+
+    fn popup_frame(&mut self, el: &ActiveEventLoop) {
+        let Some(ppp) = self.popup_ppp() else { return };
+        let (Some(mut p), Some(mut ctx)) = (self.popup.take(), self.popup_ctx.take()) else { return };
+        let PhysicalSize { width, height } = p.window.inner_size();
+        p.redraw = false;
+        p.wake_at = None;
+        p.last = Instant::now();
+        if width > 0 && height > 0 {
+            let size = vec2(width as f32, height as f32) / ppp;
+            let time = (p.last - self.start).as_secs_f64();
+            let events = std::mem::take(&mut p.events);
+            ctx.begin_frame(size, ppp, time, &events);
+            self.app.popup_update(&mut ctx, &p.info);
+            ctx.end_frame();
+            let mut tries = 0;
+            while ctx.wants_relayout() && tries < 3 {
+                tries += 1;
+                ctx.begin_frame(size, ppp, time, &[]);
+                self.app.popup_update(&mut ctx, &p.info);
+                ctx.end_frame();
+            }
+            p.info.ui_ms = p.last.elapsed().as_secs_f32() * 1000.0;
+            let resized = (width, height) != (p.config.width, p.config.height);
+            (p.config.width, p.config.height) = (width, height);
+            if let Some(renderer) = &mut p.renderer
+                && let Some((gpu, _)) = self.gpu()
+            {
+                if resized {
+                    p.surface.configure(&gpu.device, &p.config);
+                }
+                send_images(renderer, &mut ctx);
+                use wgpu::CurrentSurfaceTexture as C;
+                match p.surface.get_current_texture() {
+                    C::Success(frame) | C::Suboptimal(frame) => {
+                        let view = frame.texture.create_view(&Default::default());
+                        renderer.corner = p.corner * ppp;
+                        renderer.render(&ctx.paint.data, &view, width, height);
+                        p.window.pre_present_notify();
+                        gpu.queue.present(frame);
+                    }
+                    C::Outdated | C::Lost => {
+                        p.surface.configure(&gpu.device, &p.config);
+                        renderer.forget();
+                        p.redraw = true;
+                    }
+                    _ => {
+                        renderer.forget();
+                        p.wake_at = Some(p.last + UNPACED_INTERVAL);
+                    }
+                }
+            }
+            #[cfg(windows)]
+            if let Some(raster) = &mut p.raster {
+                raster.upload(&mut ctx);
+                let (pixels, mut parts) = raster.draw(&ctx, width as usize, height as usize);
+                if !p.shown || resized {
+                    parts = vec![[0, 0, width as usize, height as usize]]
+                }
+                if !parts.is_empty() {
+                    p.window.pre_present_notify();
+                    crate::raster::present(&p.window, pixels, width, height, &parts)
+                }
+            }
+            if p.cursor != ctx.cursor {
+                p.cursor = ctx.cursor;
+                p.window.set_cursor(cursor_icon(ctx.cursor));
+            }
+            p.redraw |= ctx.wants_repaint();
+            if let Some(at) = ctx.repaint_deadline() {
+                let at = self.start + Duration::from_secs_f64(at.max(0.0));
+                p.wake_at = Some(p.wake_at.map_or(at, |w| w.min(at)));
+            }
+        }
+        // Only text can be copied from there.
+        for c in std::mem::take(&mut ctx.host_commands) {
+            if let HostCommand::Copy(s) = c {
+                if self.clipboard.is_none() {
+                    self.clipboard = Clipboard::new(el);
+                }
+                if let Some(cb) = &mut self.clipboard {
+                    cb.set_text(s);
+                }
+            }
+        }
+        self.popup = Some(p);
+        self.popup_ctx = Some(ctx);
+    }
+
+    fn popup_event(&mut self, el: &ActiveEventLoop, ev: WindowEvent) {
+        let Some(ppp) = self.popup_ppp() else { return };
+        match ev {
+            WindowEvent::RedrawRequested => self.popup_frame(el),
+            // The app is told like this that it should close the window.
+            WindowEvent::CloseRequested => {
+                if let Some(p) = &mut self.popup {
+                    p.events.push(Event::Focus(false));
+                    p.redraw = true;
+                }
+            }
+            WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } | WindowEvent::Occluded(false) => {
+                if let Some(p) = &mut self.popup {
+                    p.redraw = true;
+                }
+            }
+            ev => {
+                let mut events = self.popup.as_mut().map(|p| std::mem::take(&mut p.events)).unwrap_or_default();
+                let modifiers = self.popup_ctx.as_ref().map_or_else(Modifiers::default, |c| c.input.modifiers);
+                let dirty = self.input_event(el, &ev, ppp.into(), modifiers, &mut events);
+                if let Some(p) = &mut self.popup {
+                    p.events = events;
+                    p.redraw |= dirty;
+                }
+            }
+        }
+    }
+
+    /// Asks for the next frame of the second window, or lets the loop wake in time for it.
+    fn popup_wait(&mut self, el: &ActiveEventLoop) {
+        let limit = self.app.frame_limit();
+        let Some(p) = &mut self.popup else { return };
+        let now = Instant::now();
+        if p.wake_at.is_some_and(|at| at <= now) {
+            p.wake_at = None;
+            p.redraw = true;
+        }
+        let mut at = p.wake_at;
+        if p.redraw {
+            let interval = if p.raster.is_some() { software_interval(limit, p.info.ui_ms) } else { limit.unwrap_or_default().max(UNPACED_INTERVAL / 2) };
+            let ready = p.last + interval;
+            if now < ready {
+                at = Some(ready);
+            } else {
+                p.window.request_redraw();
+            }
+        }
+        if let Some(at) = at {
+            match el.control_flow() {
+                ControlFlow::Wait => el.set_control_flow(ControlFlow::WaitUntil(at)),
+                ControlFlow::WaitUntil(t) => el.set_control_flow(ControlFlow::WaitUntil(t.min(at))),
+                ControlFlow::Poll => {}
+            }
+        }
     }
 
     /// A dark title bar on a dark theme, and the title bar colors of the
@@ -1224,6 +1553,103 @@ impl<A: App> Host<A> {
                 }
             }
         }
+    }
+
+    /// Adds what an event of a window means for its interface. Returns whether it asks for a frame.
+    fn input_event(&mut self, el: &ActiveEventLoop, ev: &WindowEvent, ppp: f64, modifiers: Modifiers, events: &mut Vec<Event>) -> bool {
+        match ev {
+            WindowEvent::CursorMoved { position, .. } => {
+                let p = position.to_logical::<f32>(ppp);
+                events.push(Event::PointerMoved(vec2(p.x, p.y)));
+            }
+            WindowEvent::CursorLeft { .. } => events.push(Event::PointerLeft),
+            WindowEvent::MouseInput { state, button, .. } => match (*state, *button) {
+                (ElementState::Pressed, MouseButton::Left) => events.push(Event::PointerDown),
+                (ElementState::Released, MouseButton::Left) => events.push(Event::PointerUp),
+                (ElementState::Pressed, MouseButton::Right) => events.push(Event::SecondaryDown),
+                (ElementState::Pressed, MouseButton::Back) => events.push(Event::Back),
+                (ElementState::Pressed, MouseButton::Forward) => events.push(Event::Forward),
+                _ => return false,
+            },
+            WindowEvent::Touch(t) => {
+                let p = t.location.to_logical::<f32>(ppp);
+                events.push(Event::PointerMoved(vec2(p.x, p.y)));
+                match t.phase {
+                    winit::event::TouchPhase::Started => events.push(Event::PointerDown),
+                    winit::event::TouchPhase::Moved => {}
+                    winit::event::TouchPhase::Ended => {
+                        events.push(Event::PointerUp);
+                        events.push(Event::PointerLeft);
+                    }
+                    winit::event::TouchPhase::Cancelled => {
+                        events.push(Event::PointerCanceled);
+                        events.push(Event::PointerLeft);
+                    }
+                }
+            }
+            WindowEvent::MouseWheel { delta, .. } => {
+                let ev = match *delta {
+                    // Also touchpads on Windows and X11, in parts of a line. They send fewer events than a
+                    // fast display has frames, so they glide like the wheel.
+                    MouseScrollDelta::LineDelta(x, y) => Event::Scroll(vec2(x, y) * 56.0),
+                    MouseScrollDelta::PixelDelta(p) => {
+                        let p = p.to_logical::<f32>(ppp);
+                        let d = vec2(p.x, p.y);
+                        // Only macOS sends one for every frame, with the inertia in it.
+                        if cfg!(target_os = "macos") { Event::ScrollPrecise(d) } else { Event::Scroll(d) }
+                    }
+                };
+                events.push(ev);
+            }
+            WindowEvent::ModifiersChanged(m) => {
+                let s = m.state();
+                events.push(Event::Modifiers(Modifiers {
+                    shift: s.shift_key(),
+                    ctrl: s.control_key(),
+                    alt: s.alt_key(),
+                    command: if cfg!(target_os = "macos") { s.super_key() } else { s.control_key() },
+                    system: !cfg!(target_os = "macos") && s.super_key(),
+                }));
+            }
+            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
+                // A whole chord may arrive between redraws. Use the most
+                // recent queued modifiers, not just the previous frame.
+                let m = events.iter().rev().find_map(|e| match e {
+                    Event::Modifiers(m) => Some(*m),
+                    _ => None,
+                }).unwrap_or(modifiers);
+                if let Some(k) = self.key(&event.logical_key, event.physical_key) {
+                    if let Some(c) = place(event.physical_key) {
+                        events.push(Event::Place(c));
+                    }
+                    if k == Key::Char('v') && m.command && !m.alt {
+                        if self.clipboard.is_none() {
+                            self.clipboard = Clipboard::new(el);
+                        }
+                        if let Some(t) = self.clipboard.as_mut().and_then(Clipboard::text) {
+                            events.push(Event::Paste(t));
+                        }
+                    } else {
+                        events.push(if event.repeat { Event::Repeat(k) } else { Event::Key(k) });
+                    }
+                }
+                if !m.command
+                    && let Some(t) = &event.text
+                    && !t.chars().all(char::is_control)
+                {
+                    events.push(Event::Text(t.to_string()));
+                }
+            }
+            WindowEvent::Ime(Ime::Commit(t)) => {
+                events.push(Event::Preedit(String::new(), None));
+                events.push(Event::Text(t.clone()));
+            }
+            WindowEvent::Ime(Ime::Preedit(t, c)) => events.push(Event::Preedit(t.clone(), *c)),
+            WindowEvent::Ime(Ime::Disabled) => events.push(Event::Preedit(String::new(), None)),
+            WindowEvent::Focused(f) => events.push(Event::Focus(*f)),
+            _ => return false,
+        }
+        true
     }
 
     fn key(&mut self, k: &WKey, physical: PhysicalKey) -> Option<Key> {
@@ -1374,6 +1800,10 @@ impl<A: App> ApplicationHandler<HostEvent> for Host<A> {
                 self.redraw = true;
                 self.app.woken(&mut self.ctx);
                 self.run_commands(el);
+                self.sync_popup(el);
+                if let Some(p) = &mut self.popup {
+                    p.redraw = true;
+                }
                 return;
             }
         };
@@ -1390,6 +1820,7 @@ impl<A: App> ApplicationHandler<HostEvent> for Host<A> {
     }
 
     fn exiting(&mut self, _: &ActiveEventLoop) {
+        self.popup = None;
         self.clipboard = None;
     }
 
@@ -1420,6 +1851,12 @@ impl<A: App> ApplicationHandler<HostEvent> for Host<A> {
     }
 
     fn window_event(&mut self, el: &ActiveEventLoop, id: WindowId, ev: WindowEvent) {
+        if !el.exiting() && self.popup.as_ref().is_some_and(|p| p.window.id() == id) {
+            self.popup_event(el, ev);
+            self.run_commands(el);
+            self.sync_popup(el);
+            return;
+        }
         // The app has shut down, or this is the rest of a window that was destroyed to hide it.
         if el.exiting() || self.live.as_ref().is_none_or(|l| l.window.id() != id) {
             return;
@@ -1455,96 +1892,20 @@ impl<A: App> ApplicationHandler<HostEvent> for Host<A> {
                 self.frame();
                 dirty = false;
             }
-            WindowEvent::CursorMoved { position, .. } => {
-                let p = position.to_logical::<f32>(ppp);
-                self.events.push(Event::PointerMoved(vec2(p.x, p.y)));
-            }
-            WindowEvent::CursorLeft { .. } => self.events.push(Event::PointerLeft),
-            WindowEvent::MouseInput { state, button, .. } => match (state, button) {
-                (ElementState::Pressed, MouseButton::Left) => self.events.push(Event::PointerDown),
-                (ElementState::Released, MouseButton::Left) => self.events.push(Event::PointerUp),
-                (ElementState::Pressed, MouseButton::Right) => self.events.push(Event::SecondaryDown),
-                (ElementState::Pressed, MouseButton::Back) => self.events.push(Event::Back),
-                (ElementState::Pressed, MouseButton::Forward) => self.events.push(Event::Forward),
-                _ => dirty = false,
-            },
-            WindowEvent::Touch(t) => {
-                let p = t.location.to_logical::<f32>(ppp);
-                self.events.push(Event::PointerMoved(vec2(p.x, p.y)));
-                match t.phase {
-                    winit::event::TouchPhase::Started => self.events.push(Event::PointerDown),
-                    winit::event::TouchPhase::Moved => {}
-                    winit::event::TouchPhase::Ended => {
-                        self.events.push(Event::PointerUp);
-                        self.events.push(Event::PointerLeft);
-                    }
-                    winit::event::TouchPhase::Cancelled => {
-                        self.events.push(Event::PointerCanceled);
-                        self.events.push(Event::PointerLeft);
-                    }
-                }
-            }
-            WindowEvent::MouseWheel { delta, .. } => {
-                let ev = match delta {
-                    // Also touchpads on Windows and X11, in parts of a line. They send fewer events than a
-                    // fast display has frames, so they glide like the wheel.
-                    MouseScrollDelta::LineDelta(x, y) => Event::Scroll(vec2(x, y) * 56.0),
-                    MouseScrollDelta::PixelDelta(p) => {
-                        let p = p.to_logical::<f32>(ppp);
-                        let d = vec2(p.x, p.y);
-                        // Only macOS sends one for every frame, with the inertia in it.
-                        if cfg!(target_os = "macos") { Event::ScrollPrecise(d) } else { Event::Scroll(d) }
-                    }
-                };
-                self.events.push(ev);
-            }
-            WindowEvent::ModifiersChanged(m) => {
-                let s = m.state();
-                self.events.push(Event::Modifiers(Modifiers {
-                    shift: s.shift_key(),
-                    ctrl: s.control_key(),
-                    alt: s.alt_key(),
-                    command: if cfg!(target_os = "macos") { s.super_key() } else { s.control_key() },
-                    system: !cfg!(target_os = "macos") && s.super_key(),
-                }));
-            }
-            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
-                // A whole chord may arrive between redraws. Use the most
-                // recent queued modifiers, not just the previous frame.
-                let m = self.events.iter().rev().find_map(|e| match e {
-                    Event::Modifiers(m) => Some(*m),
-                    _ => None,
-                }).unwrap_or(self.ctx.input.modifiers);
-                if let Some(k) = self.key(&event.logical_key, event.physical_key) {
-                    if let Some(c) = place(event.physical_key) {
-                        self.events.push(Event::Place(c));
-                    }
-                    if k == Key::Char('v') && m.command && !m.alt {
-                        if self.clipboard.is_none() {
-                            self.clipboard = Clipboard::new(el);
-                        }
-                        if let Some(t) = self.clipboard.as_mut().and_then(Clipboard::text) {
-                            self.events.push(Event::Paste(t));
-                        }
-                    } else {
-                        self.events.push(if event.repeat { Event::Repeat(k) } else { Event::Key(k) });
-                    }
-                }
-                if !m.command
-                    && let Some(t) = &event.text
-                    && !t.chars().all(char::is_control)
-                {
-                    self.events.push(Event::Text(t.to_string()));
-                }
-            }
-            WindowEvent::Ime(Ime::Commit(t)) => {
-                self.events.push(Event::Preedit(String::new(), None));
-                self.events.push(Event::Text(t));
-            }
-            WindowEvent::Ime(Ime::Preedit(t, c)) => self.events.push(Event::Preedit(t, c)),
-            WindowEvent::Ime(Ime::Disabled) => self.events.push(Event::Preedit(String::new(), None)),
-            WindowEvent::Focused(f) => self.events.push(Event::Focus(f)),
             WindowEvent::DroppedFile(p) => self.app.file_dropped(&mut self.ctx, &p),
+            WindowEvent::CursorMoved { .. }
+            | WindowEvent::CursorLeft { .. }
+            | WindowEvent::MouseInput { .. }
+            | WindowEvent::Touch(_)
+            | WindowEvent::MouseWheel { .. }
+            | WindowEvent::ModifiersChanged(_)
+            | WindowEvent::KeyboardInput { .. }
+            | WindowEvent::Ime(_)
+            | WindowEvent::Focused(_) => {
+                let mut events = std::mem::take(&mut self.events);
+                dirty = self.input_event(el, &ev, ppp, self.ctx.input.modifiers, &mut events);
+                self.events = events;
+            }
             WindowEvent::Moved(_) => {
                 self.look_at = Instant::now();
                 dirty = false
@@ -1566,6 +1927,17 @@ impl<A: App> ApplicationHandler<HostEvent> for Host<A> {
     }
 
     fn about_to_wait(&mut self, el: &ActiveEventLoop) {
+        self.main_wait(el);
+        if !el.exiting() {
+            self.sync_popup(el);
+            self.popup_wait(el);
+        }
+    }
+
+}
+
+impl<A: App> Host<A> {
+    fn main_wait(&mut self, el: &ActiveEventLoop) {
         self.run_commands(el);
         if self.error.is_some() {
             el.exit();

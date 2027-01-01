@@ -4944,7 +4944,10 @@ async fn keys_for_other_windows() {
     w.go(Route::Settings).await;
     w.scroll_to("Shortcuts in other windows", 200.).await;
     w.save("94-other");
-    assert!(w.node("Play or pause, Ctrl+Alt+Shift+Space").is_none() && w.desk().hotkeys.is_none());
+    // Only quick search takes its keys while the others are off.
+    let asked = w.desk().v.hotkeys_for.clone().unwrap_or_default();
+    assert!(w.node("Play or pause, Ctrl+Alt+Shift+Space").is_none());
+    assert_eq!(asked.iter().map(|k| k.0).collect::<Vec<_>>(), [Action::GlobalSearch]);
     w.click("Shortcuts in other windows");
     w.wait().await;
     w.save("94-other-on");
@@ -7776,4 +7779,52 @@ async fn the_panel_is_sorted() {
     w.wait().await;
     w.save("order-11-low-russian");
     i18n::set(i18n::Language::English);
+}
+
+/// Quick search, which has a window of its own.
+struct Quickly<'a>(&'a mut Desk);
+impl App for Quickly<'_> {
+    fn update(&mut self, ctx: &mut Context, _: &FrameInfo) {
+        self.0.tick(ctx);
+        self.0.quick_ui(ctx);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "lab walk"]
+async fn quick_search() {
+    let (w, h) = crate::quick::SIZE;
+    let size = (w as u32 * 2, h as u32 * 2);
+    for (name, skin, light) in [("glass", Skin::Glass, false), ("classic", Skin::Classic, false), ("studio", Skin::Studio, false), ("studio-light", Skin::Studio, true)] {
+        let mut walk = Walk::scaled(size, 2.).await;
+        walk.app.0.extra.skin = Some(skin);
+        walk.app.0.extra.appearance = if light { Appearance::Light } else { Appearance::Dark };
+        walk.app.0.extra.language = Some(i18n::Language::Russian);
+        i18n::set(i18n::Language::Russian);
+        walk.play("water", 1, 74_000, true).await;
+        walk.app.0.quick_toggle();
+        let glow = walk.app.1;
+        walk.app.0.quick.set_glow(glow);
+        let mut step = async |walk: &mut Walk, events: &[E], frames: usize| {
+            walk.host.step(&mut Quickly(&mut walk.app.0), 1. / 60., events);
+            for _ in 0..frames {
+                tokio::time::sleep(Duration::from_millis(12)).await;
+                walk.host.step(&mut Quickly(&mut walk.app.0), 1. / 60., &[]);
+            }
+        };
+        step(&mut walk, &[E::Focus(true)], 90).await;
+        walk.save(&format!("quick-{name}-1-recent"));
+        step(&mut walk, &[E::Text("water".into())], 90).await;
+        walk.save(&format!("quick-{name}-2-found"));
+        step(&mut walk, &[E::Key(Key::Down)], 30).await;
+        walk.save(&format!("quick-{name}-3-second"));
+        step(&mut walk, &[E::Key(Key::Enter)], 4).await;
+        walk.save(&format!("quick-{name}-4-chosen"));
+        let playing = walk.app.0.player.snapshot();
+        let track = playing.now_playing.as_ref().expect("a song");
+        assert_eq!(track.title, "Water Tower");
+        assert!(playing.context_uri.starts_with("ym:wave:track_"), "{}", playing.context_uri);
+        step(&mut walk, &[], 40).await;
+        assert!(!walk.app.0.quick.open, "it closes by itself");
+    }
 }
