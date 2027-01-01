@@ -27,14 +27,14 @@ fn build_id() {
     println!("cargo:rustc-env=IMUSIC_BUILD={}", id.join(" "));
 }
 
-/// `0.2.25` in build 25 of GitHub Actions, and the version of Cargo.toml anywhere else. The last
-/// number is the build, so a later build is always a newer version.
+/// In GitHub Actions the digits of the build number: build 38 is `0.3.8`, build 40 `0.4.0` and build
+/// 100 `1.0.0`, so a later build is always a newer version. The version of Cargo.toml anywhere else.
 fn version() -> String {
     println!("cargo:rerun-if-env-changed=IMUSIC_BUILD_NUMBER");
     let package = std::env::var("CARGO_PKG_VERSION").expect("package version");
     let number = std::env::var("IMUSIC_BUILD_NUMBER").ok().filter(|n| n.parse::<u16>().is_ok());
-    let version = match &number {
-        Some(n) => format!("{}.{n}", package.rsplit_once('.').expect("x.y.z").0),
+    let version = match number.as_ref().and_then(|n| n.parse::<u16>().ok()) {
+        Some(n) => format!("{}.{}.{}", n / 100, n / 10 % 10, n % 10),
         None => package,
     };
     println!("cargo:rustc-env=IMUSIC_VERSION={version}");

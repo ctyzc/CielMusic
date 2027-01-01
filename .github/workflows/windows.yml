@@ -28,7 +28,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env:
-      # Версия программы: 0.2.<номер сборки>.
+      # Из него версия программы: сборка 38 это 0.3.8.
       IMUSIC_BUILD_NUMBER: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
@@ -97,9 +97,11 @@ jobs:
       - name: Публикация
         env:
           GH_TOKEN: ${{ github.token }}
-          NUMBER: ${{ github.run_number }}
         run: |
-          version="$(sed -n 's/^version = "\(.*\)\.[0-9]*"/\1/p' Cargo.toml).$NUMBER"
+          # Версия та же, что в именах файлов.
+          version="$(cd dist && ls CielMusic-*-windows-x86_64.exe | cut -d- -f2)"
           (cd dist && sha256sum CielMusic-* > SHA256SUMS.txt)
+          # Без заголовка файла: в нём версия из Cargo.toml.
+          sed '1{/^# /d}' RELEASE_NOTES.md > notes.md
           gh release create "v$version" dist/* --target "$GITHUB_SHA" \
-            --title "CielMusic $version" --notes-file RELEASE_NOTES.md
+            --title "CielMusic $version" --notes-file notes.md
