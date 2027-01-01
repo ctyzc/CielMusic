@@ -41,11 +41,13 @@
 
 ## Как выглядит
 
-| Spotify | Studio |
+| Classic | Spotify |
 | --- | --- |
-| ![Тема Spotify](docs/screenshots/classic.jpg) | ![Тема Studio](docs/screenshots/studio.jpg) |
-| **Страница артиста** | **Статистика** |
-| ![Страница артиста](docs/screenshots/artist.jpg) | ![Статистика прослушиваний](docs/screenshots/statistics.jpg) |
+| ![Тема Classic](docs/screenshots/classic.jpg) | ![Тема Spotify](docs/screenshots/spotify.jpg) |
+| **Studio** | **Страница артиста** |
+| ![Тема Studio](docs/screenshots/studio.jpg) | ![Страница артиста](docs/screenshots/artist.jpg) |
+| **Статистика** | **Выбор темы** |
+| ![Статистика прослушиваний](docs/screenshots/statistics.jpg) | ![Страница тем](docs/screenshots/themes.jpg) |
 
 <sub>На снимках выдуманная тестовая библиотека.</sub>
 

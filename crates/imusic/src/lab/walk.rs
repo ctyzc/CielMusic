@@ -5630,7 +5630,8 @@ async fn screenshots_for_readme() {
     w.desk().extra.appearance = Appearance::Dark;
     let shots = [
         ("glass", Skin::Glass, Route::home(), Pane::Lyrics),
-        ("classic", Skin::Classic, list("m_rain"), Pane::Queue),
+        ("classic", Skin::Glass, list("m_rain"), Pane::Queue),
+        ("spotify", Skin::Classic, list("m_rain"), Pane::Queue),
         ("studio", Skin::Studio, Route::home(), Pane::None),
         ("artist", Skin::Studio, Route::item("ym:artist:juno"), Pane::None),
         ("statistics", Skin::Glass, Route::Recents(0), Pane::None),
