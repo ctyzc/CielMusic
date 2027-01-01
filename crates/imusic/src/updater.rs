@@ -1671,10 +1671,20 @@ mod tests {
     }
 
     #[test]
+    fn the_version_is_the_digits_of_the_build_number() {
+        if !BUILD_NUMBER.is_empty() {
+            assert_eq!(CURRENT_VERSION.replace('.', "").trim_start_matches('0'), BUILD_NUMBER);
+        }
+    }
+
+    #[test]
     fn compares_versions() {
         assert!(version_newer("v0.2.0", "0.1.0"));
         assert!(version_newer("0.2.10", "0.2.9"));
-        assert!(version_newer("v0.2.100", "0.2.99"));
+        // Builds 38, 40 and 100, and the releases that were numbered 0.2.<build>.
+        assert!(version_newer("v0.3.8", "0.2.38"));
+        assert!(version_newer("v0.4.0", "0.3.9"));
+        assert!(version_newer("v1.0.0", "0.9.9"));
         assert!(!version_newer("v0.2.0", "0.2.0"));
         assert!(!version_newer("0.1.9", "0.2.0"));
         assert_eq!(parse_version("v1.2.3-beta").0, (1, 2, 3));

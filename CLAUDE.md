@@ -26,7 +26,7 @@ python scripts/app-icons.py             # иконки
 
 ## Версии и обновления
 
-Версия `0.2.N`, где N это номер сборки в GitHub Actions (`IMUSIC_BUILD_NUMBER`, см. `crates/imusic/build.rs`). Без него версия из `Cargo.toml`. Две первые цифры менять в `Cargo.toml` и в заголовке `RELEASE_NOTES.md`.
+Версия это цифры номера сборки в GitHub Actions: сборка 38 = `0.3.8`, 40 = `0.4.0`, 100 = `1.0.0` (`IMUSIC_BUILD_NUMBER`, см. `crates/imusic/build.rs` и `scripts/package-windows.ps1`). Без него версия из `Cargo.toml`, она же в заголовке `RELEASE_NOTES.md`.
 
 Обновления программа берёт из релизов `ctyzc/CielMusic`. Релиз создаёт workflow из `main`, пока репозиторий закрыт, релизов нет.
 
