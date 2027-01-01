@@ -3,8 +3,11 @@
 use super::*;
 use rust_glass::winit::window::Window;
 
-/// Size of the window, in points.
-pub const SIZE: (f32, f32) = (640., 436.);
+/// Size of the window, in points: as high as all the rows and the line of help below them take.
+pub const SIZE: (f32, f32) = (640., LIST_TOP + ROWS as f32 * ROW + UNDER);
+/// Where the rows begin, and what is left below them.
+const LIST_TOP: f32 = 104.;
+const UNDER: f32 = 44.;
 /// Songs that are shown.
 const ROWS: usize = 6;
 const ROW: f32 = 52.;
@@ -317,7 +320,8 @@ impl Desk {
                 // Flat like the rest of Music.
                 let flat = css::studio();
                 if flat {
-                    ui.painter().fill(field.shrink(2.), Corner::Capsule, Color::white(0.08));
+                    // Just inside the field itself, which is 36 points high.
+                    ui.painter().fill(rect(field.left() + 2., field.top() + 2., field.width() - 4., 32.), Corner::Capsule, Color::white(0.08));
                 }
                 let r = ui.add(if flat { edit.bare() } else { edit });
                 ui.ctx.access_label(r.id, tr("Search"));
@@ -349,7 +353,7 @@ impl Desk {
             if stale {
                 sized_spinner(ui, vec2(head.right() - 8., head.center().y), 0.8, 8.);
             }
-            let list = rect(x, top + 24., w, ROWS as f32 * ROW);
+            let list = rect(x, below.top() + LIST_TOP - 68., w, ROWS as f32 * ROW);
             let mut chosen = None;
             if songs.is_empty() {
                 let line = match (typed, stale, self.quick.error) {

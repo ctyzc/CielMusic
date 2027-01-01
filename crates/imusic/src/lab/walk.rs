@@ -7828,3 +7828,63 @@ async fn quick_search() {
         assert!(!walk.app.0.quick.open, "it closes by itself");
     }
 }
+
+/// Six songs found: the line of help stays clear of the last one, at every scale. And what closes the window.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore]
+async fn quick_search_full() {
+    let (w, h) = crate::quick::SIZE;
+    for (name, skin, light) in [("glass", Skin::Glass, false), ("classic", Skin::Classic, false), ("studio", Skin::Studio, false), ("studio-light", Skin::Studio, true)] {
+        for (scale, language) in [(1., i18n::Language::Russian), (1.5, i18n::Language::English), (2., i18n::Language::Russian)] {
+            let size = ((w * scale) as u32, (h * scale) as u32);
+            let mut walk = Walk::scaled(size, scale).await;
+            walk.app.0.extra.skin = Some(skin);
+            walk.app.0.extra.appearance = if light { Appearance::Light } else { Appearance::Dark };
+            walk.app.0.extra.language = Some(language);
+            i18n::set(language);
+            walk.play("water", 1, 74_000, true).await;
+            let glow = walk.app.1;
+            let mut step = async |walk: &mut Walk, events: &[E], frames: usize| {
+                walk.host.step(&mut Quickly(&mut walk.app.0), 1. / 60., events);
+                for _ in 0..frames {
+                    tokio::time::sleep(Duration::from_millis(12)).await;
+                    walk.host.step(&mut Quickly(&mut walk.app.0), 1. / 60., &[]);
+                }
+            };
+            let mut open = |walk: &mut Walk| {
+                walk.app.0.quick_toggle();
+                walk.app.0.quick.set_glow(glow);
+            };
+            open(&mut walk);
+            step(&mut walk, &[E::Focus(true)], 60).await;
+            step(&mut walk, &[E::Text("a".into())], 90).await;
+            walk.save(&format!("full-{name}-{scale}"));
+            // The rows are the buttons whose name is "title, artists".
+            let rows: Vec<_> = walk.host.ctx.access_nodes().iter().filter(|n| n.label.contains(", ") && n.rect.height() == 52.).map(|n| n.rect).collect();
+            assert_eq!(rows.len(), 6, "{name}: six songs");
+            let last = rows.iter().map(|r| r.bottom()).fold(0., f32::max);
+            // The line of help is the 20 points that end 36 above the bottom.
+            assert!(last <= h - 36., "{name}: the list ends at {last}, and the help begins at {}", h - 36.);
+            // Up from the first line goes to the last one.
+            step(&mut walk, &[E::Key(Key::Up)], 30).await;
+            walk.save(&format!("full-{name}-{scale}-last"));
+            // The shortcut once more closes it.
+            walk.app.0.quick_toggle();
+            assert!(!walk.app.0.quick.open);
+            // So does a click elsewhere, which takes the keyboard away.
+            open(&mut walk);
+            step(&mut walk, &[E::Focus(true)], 40).await;
+            step(&mut walk, &[E::Focus(false)], 4).await;
+            assert!(!walk.app.0.quick.open, "{name}: it stayed without the keyboard");
+            // Russian letters find a song, and it plays with its wave to follow.
+            open(&mut walk);
+            step(&mut walk, &[E::Focus(true)], 40).await;
+            step(&mut walk, &[E::Text("Комната".into())], 90).await;
+            step(&mut walk, &[E::Key(Key::Enter)], 60).await;
+            let on = walk.app.0.player.snapshot();
+            assert_eq!(on.now_playing.as_ref().expect("a song").title, "Комната");
+            assert!(on.context_uri.starts_with("ym:wave:track_"), "{}", on.context_uri);
+            assert_eq!(on.repeat, RepeatMode::Off);
+        }
+    }
+}

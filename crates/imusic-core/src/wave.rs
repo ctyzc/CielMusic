@@ -235,4 +235,19 @@ mod tests {
         assert!(seen[4].starts_with("POST /play-audio ") && seen[4].contains("total-played-seconds=60.000"));
         assert!(seen[5].contains("/feedback?batch-id=b902 ") && seen[5].contains(r#""type":"skip""#));
     }
+
+    /// Quick search plays one song and leaves the rest to its wave.
+    #[tokio::test]
+    async fn a_wave_from_one_song_asks_for_what_follows_it() {
+        let next = json!({"result": {"batchId": "b1", "sequence": [{"track": {"id": 8, "albums": [{"id": 1}]}}]}}).to_string();
+        let (base, seen) = server(vec![(200, r#"{"result":"ok"}"#.to_string()), (200, next)]);
+        let api = ApiClient::from_session(&AuthSession::of("t", "9")).at(&base);
+        let wave = wave_for("ym:track:7").unwrap();
+        started(&api, &wave).await.unwrap();
+        let songs = load_more(&api, &wave, "ym:track:7").await.unwrap();
+        assert_eq!(songs.iter().map(|t| t.uri.as_str()).collect::<Vec<_>>(), ["ym:track:8"]);
+        let seen = seen.join().unwrap();
+        assert!(seen[0].starts_with("POST /rotor/station/track:7/feedback") && seen[0].contains("radioStarted"));
+        assert!(seen[1].starts_with("GET /rotor/station/track:7/tracks?settings2=true&queue=7 "), "{}", seen[1]);
+    }
 }
